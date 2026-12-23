@@ -1,178 +1,258 @@
 <div align="center">
 
-[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어** | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+<img src="../assets/logo.svg" width="112" alt="Ream logo">
 
 # Ream
 
-**단일 바이너리로 `.docx`를 `.pdf`로 결정적으로 변환한다.**
+**단일 네이티브 바이너리로 `.docx`를 결정론적으로 `.pdf`로 변환한다.**
 
-Office도, LibreOffice도, Chromium도, Skia도, Typst도 필요 없다.
+순수 Rust 레이아웃 엔진, TrueType/CFF 서브셋터, PDF 1.7 라이터 — Office, LibreOffice, 브라우저 런타임이 필요 없다.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#라이선스)
-[![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#빌드)
-[![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#빌드)
-[![Binary](https://img.shields.io/badge/binary-751%20KB-success.svg)](#측정값)
-[![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#번역)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-751%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
-[목차](#목차) · [빌드](#빌드) · [사용법](#사용법) · [폰트](#폰트) · [측정값](#측정값) · [알려진 차이](#알려진-차이) · [기여](#기여)
+[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어**<br>
+[Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+
+[지원 범위](#지원-범위) · [아키텍처](#아키텍처) · [빠른 시작](#빠른-시작) · [측정값](#측정값) · [페이지 분할](#페이지-분할-모델) · [알려진 차이](#알려진-차이)
 
 </div>
 
 ---
 
-Ream은 단일 정적 바이너리로 `.docx`를 PDF로 렌더링한다. ZIP 읽기, OOXML 파싱, 줄 나눔, TrueType 서브셋 생성, PDF 작성을 모두 내장하므로 호스트에 Office, LibreOffice, Chromium, Skia, Typst를 설치할 필요가 없고 릴리스 바이너리는 2 MB 미만이다.
+Ream은 **769,024 B(751 KiB)** 크기의 스트립된 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 렌더링한다. 레이아웃, 줄 나눔, 글꼴 해석, 서브셋팅, PDF 출력은 모두 `ream-core`에 있으며 직접 의존하는 크레이트는 deflate만 활성화한 `zip`, `quick-xml`, `ttf-parser`, `miniz_oxide` **4개**이고 일반 의존 트리 전체로도 `16`개 크레이트뿐이다. 워크스페이스 전체에 `unsafe_code = "forbid"`가 적용되며, 같은 입력과 같은 글꼴 파일로 반복 변환하면 바이트 단위로 동일한 PDF가 생성된다.
 
-## 목차
+![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
-- [범위](#범위)
-- [빌드](#빌드)
-- [사용법](#사용법)
-- [폰트](#폰트)
-- [측정값](#측정값)
-- [페이지 나눔 규칙](#페이지-나눔-규칙)
-- [알려진 차이](#알려진-차이)
-- [저장소 구조](#저장소-구조)
-- [번역](#번역)
-- [기여](#기여)
-- [라이선스](#라이선스)
-- [스타 기록](#스타-기록)
-## 범위
+왼쪽은 Word `ExportAsFixedFormat`으로 낸 기준 PDF이고, 오른쪽은 `--font` 없이 기본 글꼴 해석을 사용한 Ream 릴리스 바이너리다. 두 페이지의 비공백 문자가 같으며 `zh-10p`는 14페이지 전부 페이지 수가 일치한다.
 
-| 입력 | 출력 |
+## 지원 범위
+
+| 영역 | 지원 내용 |
 |---|---|
-| Word, LibreOffice 또는 다른 OOXML 도구가 만든 `.docx` 패키지 | PDF 1.7, 실제 사용한 서체마다 CID 폰트 하나, 글리프 서브셋 내장 |
-| 구역, 표, 머리글/바닥글을 포함한 수백 페이지 문서 | 텍스트, 테두리, 음영, 인라인 이미지, 머리글/바닥글, 페이지 번호 필드 |
+| 문서 구조 | `sectPr`로 섹션별 용지 크기·여백·방향 변경, `docDefaults` 및 `basedOn`을 따라 상속되는 단락·글자·표 스타일. |
+| 글자 스타일 | 라틴·CJK·다국어 혼용에서 글자 크기, 색상, 굵게, 기울임, 밑줄, 취소선. |
+| 타이포그래피와 문자 체계 | 글자별 CJK/라틴 슬롯 선택, `rFonts`와 `theme1.xml` `fontScheme`(`themeFontLang` 스크립트 글꼴 포함), 동아시아 금칙 규칙, `autoSpaceDE`/`autoSpaceDN`의 1/4 em 자동 간격. |
+| 표 | `tblStyle`과 기본 표 스타일 상속, `gridSpan`, `vMerge`, 변별 `tcBorders`(`nil` 포함), `tcMar`/`tblCellMar`, 셀 음영, `trHeight`(`atLeast`/`exact`), `cantSplit`, `tblHeader` 머리글 행 반복. |
+| 간격과 페이지 나눔 | `w:spacing`의 `auto`/`atLeast`/`exact`, `docGrid`(`type="lines"`) 그리드 스냅, 고아·과부 행 제어, 인접 단락 간 `max(after, before)` 간격, 왼쪽/가울데/오른쪽/양쪽 정렬, 탭과 점 리더. |
+| 머리글·바닥글과 필드 | 기본·첫 페이지·짝수/홀수 페이지 머리글과 바닥글(`titlePg`, `evenAndOddHeaders`), 참조 페이지 하단에 배치되는 각주, `PAGE`·`NUMPAGES`·`PAGEREF` 필드. |
+| 이미지 | JPEG는 디코딩하지 않고 DCTDecode로 바로 임베드하며, 8비트 비인터레이스 PNG(RGB/RGBA)는 디코딩해 임베드한다. |
+| PDF 출력 | PDF 1.7. 임베드된 글꼴 면(face)마다 `glyf` 서브셋을 가진 Type0 CID 글꼴 하나를 만들고(CFF 윤곽선은 TrueType 2차 곡선으로 변환) FlateDecode 스트림을 쓴다. |
 
-설계상 제외: VBA, 암호화 패키지, 변경 내용 표시를 그대로 렌더링, `OMML` 수식의 도형화, 떠 있는 도형과 텍스트 둘러싸기, EMF/WMF/GIF 이미지.
+**설계상 지원하지 않는 범위:** VBA 매크로, 암호화된 패키지, 변경 추적 마크의 있는 그대로 렌더링, OMML 수식 조판, 부동 도형과 텍스트 줄바꿈, EMF/WMF/GIF 이미지, 양방향 텍스트 재배열 및 아랍어·인도 문자 복합 셰이핑.
 
-`w:hyperlink` 하이퍼링크는 같은 글자 범위를 덮는 링크 주석으로 출력한다.
+`w:hyperlink`은 텍스트 사각형 위에 URI 링크 주석을 만들고, 앵커 링크(`w:anchor`와 목차 북마크)는 북마크가 있는 페이지로 연결한다.
 
-## 빌드
+## 아키텍처
 
-```
+변환은 `ream-core/src`의 일직선 파이프라인으로 진행되며, 글꼴 로딩은 `lib.rs`가 통괄한다. 레이아웃은 OS 그래픽 API를 전혀 호출하지 않는다.
+
+![Ream conversion pipeline](../assets/architecture.svg)
+
+| 모듈 | 책임 |
+|---|---|
+| `container.rs` · `xml.rs` | `zip`(deflate 기능만 활성화)을 통한 ZIP 항목 읽기와 `quick-xml` 기반 XML 순회 헬퍼. |
+| `doc.rs` | 본문, 표, 머리글·바닥글, 각주 XML을 run, 단락, 행, 섹션으로 파싱. |
+| `styles.rs` · `theme.rs` | 스타일 캐스케이드(`basedOn` 체인, `docDefaults`, `tblStyle`)와 `theme1.xml`의 스크립트별 글꼴 스킴 해석. |
+| `model.rs` | 파서, 레이아웃 엔진, PDF 라이터가 공유하는 메모리상 문서 구조. |
+| `font.rs` | 별칭 테이블, 지연 생성되는 글꼴 디렉터리 인덱스, `rFonts` 폴리백, `themeFontLang` 스크립트 조회, 글꼴 면(face)별 `Metrics`(`em_height`, `ascent`, `descender`, `line_gap`). |
+| `layout.rs` | 줄 나눔, 금칙 규칙, 그리드 스냅, 줄 간격과 양쪽 정렬, 페이지 분할, 표, 각주, 탭, 리더, 기준선 배치. |
+| `subset.rs` | TrueType `glyf` 서브셋팅과 1/500 em 허용 오차의 CFF 3차 곡선→2차 곡선 변환(출력은 TrueType 윤곽선). |
+| `image.rs` · `pdf.rs` | JPEG/PNG 판별과 디코딩, PDF 1.7 객체 그래프, 콘텐츠 스트림, Type0 CID 글꼴 임베딩과 링크 주석. |
+
+### 설계 불변 조건
+
+- **조걸부 2패스 레이아웃**: 첫 패스에서 북마크 페이지를 수집하고, `PAGEREF` 참조가 있을 때만 두 번째 레이아웃을 수행한다.
+- **결정론적 반복 순서**: 글꼴 이름, 문자 집합, 사용된 글리프 ID를 모두 `BTreeSet`/`BTreeMap`에 넣어 순서를 고정한다. 18/18 수기 샘플에서 두 번 연속 실행한 PDF의 SHA-256이 일치했다.
+- **작고 감사 가능한 의존 표면**: 직접 의존성 4개. `zip`은 `default-features = false`에서 `deflate`만 활성화하고 `unsafe_code`는 워크스페이스 전역 금지.
+
+## 빠른 시작
+
+### 빌드
+
+Rust stable(edition 2021)이 필요하다. 저장소 루트에서 실행한다:
+
+```sh
 cargo build --release
+# target/release/ream (.exe on Windows)
 ```
 
-산출물은 `target/release/ream`(Windows는 `ream.exe`). 릴리스 프로파일은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic=abort`를 사용하며 크기는 769,024 B.
+릴리스 프로필은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic="abort"`를 설정하며 결과 크기는 769,024 B다. `scripts/cargo.ps1`은 `RUSTUP_HOME`을 상속하지 않는 셸에서 rustup 환경을 복원하고 인자를 전달한다. Windows에서 프로젝트 경로에 ASCII가 아닌 문자가 있으면 lld 링크가 실패하므로, git에 추적되지 않는 `.cargo/config.toml`에서 `target-dir`을 ASCII 경로로 지정한다.
 
-Rust stable, edition 2021. `scripts/cargo.ps1`은 rustup 위치를 복원하고 인자를 전달한다. 툴체인 환경을 상속하지 않는 셸용이다. Windows에서 프로젝트 경로에 비 ASCII 문자가 있으면 `target-dir`을 ASCII 경로로 지정해야 한다. 그렇지 않으면 lld 링크가 실패한다. 이 설정은 로컬 `.cargo/config.toml`에 두며 추적하지 않는다.
+### CLI
 
-## 사용법
-
-```
+```sh
 ream convert input.docx output.pdf
 ream parse input.docx
 ream --help
 ream --version
 ```
 
-`convert` 옵션:
-
 | 옵션 | 의미 |
 |---|---|
-| `--font <path>` | 폰트 파일(`.ttf`, `.ttc`, `.otf`). 기본값은 플랫폼 후보, 그다음 `REAM_FONT` |
-| `--size <pt>` | 문서가 크기를 지정하지 않을 때 쓰는 값, 10.5 pt |
-| `--single` | 모든 문자를 한 서체로 조판, Word와 글리프 단위 비교용 |
+| `--font <path>` | 기본 글꼴 파일(`.ttf`, `.ttc`, `.otf`). 우선순위는 `--font` > `REAM_FONT` 환경 변수 > OS별 후보 목록 순이다. |
+| `--size <pt>` | 문서에 크기가 지정되지 않았을 때 쓰는 크기이며 기본값은 `10.5` pt다. |
+| `--single` | 모든 글자를 하나의 글꼴로 그린다(Word와 글리프 단위로 비교할 때 사용). |
 
-`parse`는 PDF를 쓰지 않고 구조 개수만 보고한다. 두 명령 모두 통계 한 줄을 출력한다: 페이지, 줄, 글리프, 표, 이미지, 폰트, 바이트, 단계별 소요 시간.
+OS별 후보 순서는 Windows가 DengXian / Microsoft YaHei / SimSun / SimHei, macOS가 PingFang / Hiragino Sans GB, Linux가 Noto Sans CJK / WenQuanYi다. `parse`는 PDF를 쓰지 않고 구조 통계(단락, 표, run, 문자 수, 글꼴 이름, 크기, 색상)만 출력한다.
 
-## 폰트
+두 서브커맨드 모두 출력 규모와 단계별 소요 시간(ms)을 한 줄 통계로 출력한다 (1회 실행 결과이며 원래 한 줄짜리 통계 출력을 보기 좋게 줄 바꿈했음. 중앙값은 측정값 절 참고):
 
-폰트 이름은 문서에서 가져온다. 먼저 `styles.xml`의 `rFonts`, 다음 `theme1.xml`의 `fontScheme`(`latin`, `ea`, `script="Hans"`, `"Hant"`, `"Jpan"`, `"Hang"`). 해석 순서는 중국어 폰트 별칭표(SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), 이어서 필요할 때 만드는 디렉터리 인덱스이며 콜드 스타트에서 약 6 ms.
+```text
+$ ream convert samples/manual/zh-10p.docx out.pdf
+pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=4
+  font=69660 bytes pdf=85554 bytes  load=105.3ms(scan=6.1,read=99.2) parse=14.4ms layout=7.4ms
+  subset=2.2ms write=22.5ms total=154.5ms
+```
 
-- 같은 run 안의 CJK와 라틴 문자가 서로 다른 서체를 쓸 수 있다. 문자마다 분류해 각자의 슬롯에 배치하고, 글리프가 없으면 보조 폰트, 그다음 기본 폰트로 물러난다.
-- 선택한 글꼴이 그릴 수 없는 문자는 문자 체계별 시스템 글꼴(한글, 태국어, 데바나가리, 히브리어, 아랍어, 기호)로 실행 시 대체한다. 오른쪽에서 왼쪽으로 쓰는 문자와 필기체는 문서의 문자 순서를 유지하며 재배열이나 형태 결합을 하지 않는다.
-- 한자와 라틴 문자·숫자 경계에는 `autoSpaceDE`와 `autoSpaceDN`에 따라 양쪽 0.25 em 간격이 들어가고, 문단별로 끌 수 있다.
-- 테마의 `a:ea`가 비어 있으면 동아시아 글꼴 해석은 `w:themeFontLang`의 `w:eastAsia`에 따라 `<a:font script="...">`를 먼저 고른다(`ja` → `Jpan`, `ko` → `Hang`, `zh-TW`/`zh-HK`/`zh-MO` → `Hant`, `zh` → `Hans`). `script="Hans"`는 중국어 폴리백으로만 적용된다. `MS Mincho`가 없으면 지표와 JIS 글리프 범위가 같은 `MS Gothic`으로 대체한다.
-- 줄 높이는 어센더와 디센더만으로 정해지고 `lineGap`은 넣지 않는다. 갭을 선언한 글꼴(SimSun, Times)도 높아지지 않는다.
-- 라틴 글꼴만 지정한 run의 한자는 플랫폼 한자 글꼴로 그려지고, 줄 높이도 그 글꼴 메트릭으로 정해진다.
-- 줄 높이는 첫 문자 폰트의 `(ascender - descender) / upem`에 Word의 여유 상수를 곱한 값.
-- CFF 윤곽(Linux의 Noto CJK, macOS의 PingFang)에는 `glyf` 표가 없다. 서브셋 생성은 1/500 em 허용 오차로 3차 곡선을 2차로 바꿔 TrueType으로 출력하므로 72 pt 글리프도 확대 시 매끄럽다.
-- 여러 이름이 참조하는 폰트 파일은 한 번만 읽고, 서체마다 Type0 CID 폰트 하나와 그 서브셋을 만든다.
+### 라이브러리로 사용
+
+`ream-core`는 `convert`와 `parse_file`을 직접 공개한다. `font_path`에 유효한 `.ttf`, `.ttc`, `.otf` 경로를 넘기면 나머지 글꼴은 문서 선언과 시스템 글꼴 디렉터리에서 해석된다.
+
+```toml
+[dependencies]
+ream-core = { path = "path/to/ream/crates/ream-core" }
+```
+
+```rust
+use std::path::Path;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let stats = ream_core::convert(
+        Path::new("input.docx"),
+        Path::new("output.pdf"),
+        Path::new("C:/Windows/Fonts/msyh.ttc"), // base font file (.ttf, .ttc or .otf)
+        10.5,                                  // default font size (pt)
+        false,                                 // single_font: force one face for every character
+    )?;
+    println!("{} pages, {} bytes", stats.pages, stats.pdf_bytes);
+    Ok(())
+}
+```
 
 ## 측정값
 
-| 항목 | 목표 | 현재 |
+### 바이너리, 메모리, 출력 크기
+
+| 항목 | 실측값 | 측정 기준 |
 |---|---|---|
-| 릴리스 바이너리 | ≤ 2 MB | 769,024 B |
-| 14 페이지, 12,572 글리프, 폰트 3종 | ≤ 60 ms | 49.0 ms |
-| 1 페이지, 291 글리프, 폰트 5종 | — | 34.5 ms |
-| 1 페이지, 이미지 2장, 59 글리프 | — | 28.6 ms |
-| 머리글/바닥글 포함 2 페이지, 1,110 글리프 | — | 18.4 ms |
-| 1 페이지, 머리글 로고, 312 글리프 | — | 16.4 ms |
-| 1 페이지, 탭 정지, 344 글리프 | — | 28.1 ms |
-| 최대 상주 메모리 | ≤ 30 MB | 23.5 MB |
-| 출력, 중국어 14 페이지, 단일 서체 | ≤ 입력의 5배 + 120 KB | 38,160 B → 65,505 B |
-| Word에서 낸 PDF와 페이지 수 비교(`--font`로 동일 글꼴 지정) | 일치율 ≥ 90 % | 18/18 페이지 수 일치, 페이지별 비공백 문자 중복률 평균 99.86 %(17/18건 100.00%) |
-| 코퍼스, 공개 문서 128건 | — | 115건 변환, 13건은 잘못된 파일로 거부, 평균 55.5 ms |
-| 코퍼스 페이지 수(Word 참조 PDF 포함 15건) | — | 15/15 Word와 일치 |
+| 스트립된 릴리스 바이너리 | 769,024 B (751.0 KiB) | `opt-level="z"` 표준 릴리스 프로필(`cargo build --release`) |
+| 일반 의존 크레이트 수(직접 / 전체) | 4 / 16 | `cargo tree -p ream-core --edges normal` 집계 |
+| 최대 상주 메모리(`zh-10p`) | 53.4 MB | 기본 글꼴로 14회 실행하여 `GetProcessMemoryInfo`로 읽은 최대 `PeakWorkingSetSize` |
+| 프로세스 실제 경과 시간(수기 18개 샘플) | 57.8–184.4 ms | 샘플별 10회 실행 중앙값(프로세스 생성과 종료 포함) |
+| 출력 `pdf` / 입력 `docx` 바이트 비율(중앙값 / 전체 합계) | 0.48 / 0.60 | 변환에 성공한 115개 코퍼스 문서(개별 최대 비율 4.80) |
 
-측정은 `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc`(`--single` 없음)으로 하며, 비공백 문자 다중집합을 페이지별로 비교한다(Sørensen–Dice). `--font` 없이 내장 글꼴 해석을 쓸 때도 이 환경에서는 결과가 같다(페이지 수 18/18 일치, 중복률 평균 99.86 %).
+### 단계별 소요 시간
 
-소요 시간은 폰트 로딩, 파싱, 배치, 서브셋, 작성을 포함하며 프로세스 생성은 제외한다. 콜드 스타트는 개발 장비에서 50–70 ms로, 대부분 보안 소프트웨어의 바이너리 검사이며 따로 측정한다.
+| 샘플 | 페이지 / 글리프 | 글꼴 로딩(I/O) ms | 파싱 ms | 레이아웃 ms | 서브셋 ms | 쓰기 ms | 합계 ms |
+|---|---|---|---|---|---|---|---|
+| `zh-10p` | 14 / 12,572 | 106.8 (100.2) | 12.9 | 6.55 | 2.4 | 22.2 | **156.1** |
+| `zh-toc` | 7 / 5,600 | 22.9 (16.9) | 3.1 | 2.8 | 0.7 | 5.5 | **39.2** |
+| `zh-sections` | 5 / 2,349 | 113.2 (106.3) | 14.3 | 0.95 | 0.4 | 3.4 | **134.7** |
+| `zh-table` | 2 / 1,067 | 108.8 (102.5) | 12.6 | 0.9 | 0.8 | 3.6 | **129.5** |
+| `zh-sample` | 1 / 898 | 17.1 (10.6) | 0.6 | 0.3 | 2.9 | 9.2 | **33.2** |
 
-## 페이지 나눔 규칙
+Windows, 기본 글꼴 해석(`--font` 생략)에서 워밍업 4회 후 10회 실행의 중앙값이다. 글꼴 로딩 시간은 대부분 TTF/TTC 컬렉션을 디스크에서 읽는 데 쓰이며(괄호 안은 순수 파일 읽기 시간), 14페이지 `zh-10p`의 레이아웃 자체는 6.55 ms에 그친다.
 
-줄 높이는 폰트 메트릭과 `w:spacing`으로만 결정된다.
+### Word와의 일치도와 코퍼스
 
-| 규칙 | 값 |
+| 테스트 세트 | 결과 |
 |---|---|
-| 단일 | Times 계열 메트릭은 1.1499 em, 한자를 포함한 서체는 1.298 × 메트릭, 모두 글자 크기의 배수 |
-| 배수(`auto`) | 단일 줄간격 × 배수 |
-| 최소(`atLeast`) | 포인트 값과 단일 줄간격 중 큰 값 |
-| 고정(`exact`) | 해당 포인트 값 |
+| 수기 회귀 스위트(Word 기준 PDF가 있는 18개) | 페이지 수 **18/18**이 Word와 일치. 페이지별 비공백 문자 멀티셋 평균 일치율 **99.86%**(17/18개가 100.00%, `zh-table`은 97.53%) |
+| 공개 코퍼스(Apache POI / ClusterFuzz 128개 파일) | **115**개가 유효한 PDF로 변환(`pdf-fail=0`), **13**개의 손상된 ZIP이 EOCD/CDFH 파싱 단계에서 거부, **panic 0건**, 평균 내부 처리 시간 **70.0 ms** |
+| Word 기준 PDF가 있는 코퍼스 하위 집합(15개) | 페이지 수 **15/15**가 Word와 일치 |
+| `bug65649`(16개 섹션, 표 21개) | 총 **177**페이지로 Word와 일치. 6번 섹션 제목은 87페이지(Word는 88페이지)에 놓임 |
+| 출력 결정론(PDF의 SHA-256) | 두 번 연속 실행에서 **18/18**이 바이트 단위로 동일 |
 
-`docGrid`의 `type="lines"`는 줄 높이를 `linePitch`의 정수 배로 올린다. 배수 지정은 두 후보, 배수를 곱한 격자와 배수 후 높이를 올린 값 중에서 Word가 작은 쪽을 쓴다. Word 실측: 18 pt 격자의 11 pt SimSun은 18 pt, 1.5배 27 pt, 2배 36 pt, 15.55 pt 격자의 10.5 pt Microsoft YaHei는 세 배수 모두 두 칸 31.1 pt. `exact`와 `atLeast`는 격자보다 우선한다.
+![Detail crops](../assets/detail-crops.png)
 
-행 높이는 그 행에서 가장 큰 글꼴을 기준으로 정하며, 같은 단락에서도 라틴 문자만 있는 행은 CJK 행보다 낮다. 고아·과부 줄 제어는 단락이 페이지를 넘어갈 때 양쪽에 각각 두 줄 이상을 남긴다.
+### 재현 방법
 
-같은 페이지에 인접한 문단 사이 간격은 합이 아니라 max(앞 문단 after, 뒷 문단 before)로 정해진다. 문단이 자연스럽게 다음 페이지로 넘어가면 앞 여백은 버린다.
+```sh
+cargo build --release
+python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual
+cargo test --release
+cargo clippy --release --all-targets -- -D warnings
+```
 
-표의 행은 페이지 하단의 남은 공간에서 나뉜다. `trHeight`가 `exact`이거나 `cantSplit`이 붙은 행은 행 단위로 다음 페이지로 넘어간다. 다만 행이 한 페이지보다 높으면 나눈다.
+`paginate-compare.py`는 git에 추적된 `samples/word-ref/manual/`의 PDF와 페이지별 비공백 문자 멀티셋(Sørensen–Dice)을 비교한다. `REAM_EXE`가 설정되지 않으면 `target/release/ream`을 찾는다. 이 머신에서는 기본 글꼴 해석과 `--font C:\Windows\Fonts\msyh.ttc`의 결과가 같다(페이지 18/18 일치, 평균 일치율 99.86%). 공개 코퍼스는 git 추적 대상이 아니므로 `python scripts/fetch-corpus.py`로 받은 뒤 `python scripts/corpus-convert.py`(역시 `REAM_EXE` 사용)를 실행하면 코퍼스 행을 재현할 수 있다. 샘플별 검증 항목은 `samples/README.md`에 있다.
 
-표 셀 안의 문단 줄 간격도 동일한 `w:spacing` 규칙을 따른다. `tcBorders`는 `nil`을 포함한 테두리별 너비를 지정하며, 텍스트는 좌우 테두리 안쪽 면 안에서 줄바꿈된다. 여러 행에 걸친 세로 병합(`w:vMerge`)은 그룹 전체의 행 높이를 공유하고 병합된 행 사이의 가로 구분선은 그리지 않는다. 표 스타일의 `pPr`(`tblStyle` 또는 기본 표 스타일) 줄 간격이 `docDefaults`를 덮어쓰며, 문단이나 문단 스타일이 `w:line`을 지정하면 그 값이 우선한다. 점 리더(`w:leader="dot"`)는 페이지 원점에 고정된 격자 위에 놓이며, 간격은 점 글리프 전진폭을 twip으로 반올림한 값이다. 각 점 슬롯은 정렬된 텍스트 시작점 앞에서 끝난다. 표 셀 안에서 각 줄의 기준선은 첫 글자의 ascent 대신 단일 행 글꼴 상자를 수직으로 중앙 정렬한 위치에 놓인다(`(font_lh + ascent - descent) / 2`).
+## 글꼴
+
+글꼴은 문서나 run 단위가 아니라 글자별로 해석된다.
+
+1. **문서 선언**: run의 `w:rFonts`를 시작으로 `rStyle`/`pStyle` 체인과 `docDefaults`에서 상속받고, 이후 `theme1.xml`의 `fontScheme`(`latin`, `ea`, `<a:font script="Hans|Hant|Jpan|Hang">`)으로 넘어간다.
+2. **테마 스크립트 언어**: `a:ea`가 비어 있으면 `w:themeFontLang`의 `w:eastAsia`에 따라 `<a:font script="...">`를 고른다(`ja` → `Jpan`, `ko` → `Hang`, `zh-TW`/`zh-HK`/`zh-MO` → `Hant`, `zh` → `Hans`). `Hans`는 중국어 폴리백에만 적용된다.
+3. **글꼴 이름에서 파일로**: 중·영·한 별칭 테이블(`宋体`, `微软雅黑`, `ＭＳ 明朝`, Times, Arial, Calibri 등)로 파일 stem을 먼저 찾고, 없으면 지연 생성된 시스템 글꼴 인덱스를 조회한다(첫 스캔 약 6 ms).
+4. **글리프 커버리지 폴리백**: 선택한 글꼴에 없는 글리프는 두 번째 글꼴로 넘어가고, 한자는 Microsoft YaHei와 SimSun으로 폴리백한다(`MS Mincho`가 설치돼 있지 않으면 `MS Gothic`). 나머지 문자 체계는 필요할 때 글꼴을 로딩한다(한글 음절, 태국어, 데바나가리, 히브리어, 아랍어, 기호).
+
+- 같은 run의 한자와 라틴 문자·숫자는 서로 다른 글꼴 면을 쓸 수 있고 각자의 메트릭이 계산에 반영된다. 라틴 전용 글꼴이 지정된 run의 한자는 플랫폼 한자 글꼴로 그려지며 그 메트릭이 줄 높이를 정한다.
+- `autoSpaceDE`와 `autoSpaceDN`에 따라 한자와 라틴 문자·숫자 사이 양쪽에 각각 1/4 em 간격을 넣으며, 단락별로 끌 수 있다.
+- 글꼴이 선언한 `lineGap`은 CJK 글꼴의 줄 높이에서 제외한다(`base_lh = em_height × 1.298`). 라틴 글꼴은 `em_height + line_gap`을 쓴다(Times 계열에서 약 `1.15` em).
+- CFF 윤곽선 글꼴(Linux의 Noto CJK, macOS의 PingFang)에는 `glyf` 테이블이 없다. 서브셋팅 시 3차 곡선을 1/500 em 허용 오차로 2차 곡선으로 바꾸므로, 임베드된 서브셋은 순수 TrueType 상태로 고배율 확대에서도 부드럽게 유지된다.
+- 여러 이름으로 참조된 같은 글꼴 파일은 한 번만 로딩된다. 로딩된 글꼴 면(face)마다 Type0 CID 글꼴 하나를 임베드하고 실제 쓰인 글리프만 포함한다.
+
+## 페이지 분할 모델
+
+줄 높이는 글꼴 메트릭과 `w:spacing`만으로 계산되며 어떤 그래픽 표면에도 의존하지 않는다.
+
+| 규칙 | 공식 |
+|---|---|
+| 단일(`auto` 1.0배) | 글꼴 면(face)별 `base_lh`: CJK 면은 `1.298 × (ascender − descender) / upem`, 라틴 면은 `(ascender − descender + lineGap) / upem` |
+| 배수(`auto` `m`배) | `min(snap(f) × m, snap(f × m))` (`f = base_lh × size`이며, `docGrid`가 없으면 `snap`이 항등 함수가 되어 `f × m`과 같다) |
+| 최소(`atLeast`) | `max(포인트 값, 단일 줄 높이)`(pt). `docGrid`를 무시하고 적용한다 |
+| 정확히(`exact`) | `포인트 값`(pt). `docGrid`를 무시하고 적용한다 |
+
+- **행 내 최대 글꼴 기준**: 한 줄의 자연 높이는 행 안 글리프들의 `size × base_lh` 최댓값을 따라가므로 CJK 단락 속 라틴 전용 줄은 더 짧아진다. 빈 단락의 크기는 단락 표시(`w:pPr/w:rPr`)에서 가져온다.
+- **`docGrid`(`type="lines"`)**: `snap`은 다음 정수 배수 `linePitch`로 올림한다. 18 pt 그리드에서 11 pt SimSun의 단일·1.5배·2배 줄 간격은 각각 18, 27, 36 pt로 나아간다. 15.55 pt 그리드의 10.5 pt Microsoft YaHei는 세 배율 모두에서 2피치(31.1 pt)를 차지한다. `w:type` 없이 `linePitch`만 있는 `docGrid`는 스냅하지 않는다.
+- **페이지 나눔 제어**: 고아·과부 행 제어는 페이지 경계 앞뒤로 최소 두 줄씩 남긴다. 같은 페이지의 인접 단락 간격은 `max(prev.after, next.before)`이며, 단락이 자연스럽게 다음 페이지로 넘어가면 `before`는 버려지고 페이지 경계에서 이월된 `after`는 초기화된다.
+- **표의 페이지 넘김**: 페이지 하단 남은 공간으로 행을 쪼개되 `cantSplit`이나 `exact` `trHeight`가 있는 행은(페이지보다 높은 경우 제외) 통째로 다음 페이지로 옮긴다. 맨 앞의 연속된 `tblHeader` 행은 각 페이지에 반복된다. `tblStyle`의 `pPr` 줄 간격은 `docDefaults`를 재정의하고, 단락 자처이거나 `pStyle`이 `w:line`을 지정하면 그 값이 우선한다.
+- **리더와 기준선**: `w:leader="dot"`은 페이지 원점 `x=0`에 고정된 그리드 위에 `round(advance × 20) / 20` pt 간격으로 찍히며 각 점은 목표 위치 앞에서 끝나도록 놓인다. 표 셀에서는 각 줄의 기준선이 줄 상자 상단에서 `max((font_lh + ascent − descent) / 2, ascent)` 아래에 놓인다.
 
 ## 알려진 차이
 
-| 영역 | 상태 |
+| 영역 | 현황 |
 |---|---|
-| `bug65649`(구역 16, 표 21) | 총 페이지 수는 Word와 일치(177쪽). 6번째 절 제목은 87쪽에 오고 Word는 88쪽 |
-| 표 안 각주 | 셀 안 각주 참조가 아직 페이지 각주 영역에 연결되지 않음. `bug65649` 각주 6건 중 5건은 Word와 같은 쪽 |
-| `cantSplit` | 행이 나뉘지 않는다. 코퍼스에 해당 행 5개 |
-| 표 세로 위치 | `zh-table`은 행 간격이 Word와 일치하고(18.49 pt 대 18.48 pt) `行1` 기준선이 Word보다 2.64 pt 위에 있지만(288.53 대 291.17), 앞선 행들의 약 0.5 pt 높이 차이가 누적되어 24행이 다음 페이지로 밀려난다(페이지별 문자 중복률 97.53 %) |
-| 표 열 너비 | Word 해석 너비와 1–10 pt 차이 |
-| 머리글 기준선 | Word보다 0.2–2.6 pt 낮다 |
-| 머리글 안의 워터마크, 도형 | 생략 |
-| 양방향 텍스트, 복잡한 형태 | 문자는 문서가 준 순서를 유지한다. 아랍어와 인도계 문자는 연결이나 재배열을 하지 않는다 |
+| `bug65649` 섹션 위치 | 총 페이지 수는 Word와 같지만(177페이지) 6번 섹션 제목이 Word의 88페이지가 아닌 87페이지에 놓인다. |
+| 표 셀 안 각주 | 표 셀 안의 각주 참조가 페이지 하단 각주 영역에 연결되지 않는다. `bug65649`의 6개 각주 중 5개는 Word와 같은 페이지에 놓인다. |
+| 표의 세로 위치(`zh-table`) | 행 피치는 Word와 비슷하고(18.49 대 18.48 pt) 1페이지 문자 일치율은 98.09%지만, 약 0.5 pt 줄 높이 차이가 쌓여 `行24`라고 적힌 행이 다음 페이지로 넘어간다(문서 전체 평균 일치율 97.53%). |
+| 표 열 너비 | 일부 표의 해석된 열 너비가 Word와 1–10 pt 차이 난다. |
+| 머리글 기준선 | 머리글 기준선이 Word보다 0.2–2.6 pt 낮다. |
+| 워터마크와 머리글 도형 | 렌더링하지 않고 걸어넘는다. |
+| 양방향 텍스트와 복합 셰이핑 | 글자는 문서가 준 순서 그대로 유지된다. 아랍어와 인도 문자의 결합·재배열은 수행하지 않는다. |
+| 페이지를 가로지르는 세로 병합 셀 | 페이지를 가로질러 잘린 `vMerge` 조각은 남은 공간 기준으로 놓이며, 다음 페이지 전용 병합 셀 레이아웃은 아직 없다. |
 
 ## 저장소 구조
 
 | 경로 | 내용 |
 |---|---|
-| `crates/ream-core` | ZIP 컨테이너, OOXML 파싱, 배치, 서브셋, PDF 작성 |
-| `crates/ream-cli` | `ream` 명령줄 프런트엔드 |
-| `samples/manual` | 직접 작성한 표본과 Word 참조 PDF |
-| `samples/corpus` | 공개 Apache POI 코퍼스. `python scripts/fetch-corpus.py`로 받으며 추적하지 않는다 |
-| `scripts` | 회귀, 비교, 진단 스크립트 |
-| `docs` | 실현 가능성 기준값, 라운드별 측정, 설계 메모 |
-| `docs/i18n` | README 및 정책 문서의 언어별 번역 |
-| `docs/evidence` | 측정값이 참조하는 렌더링 이미지 |
+| `crates/ream-core` | 변환 엔진: ZIP/XML 파싱, 스타일·테마 모델, 글꼴, 레이아웃, 서브셋팅, PDF 출력. |
+| `crates/ream-cli` | `ream` CLI 프런트엔드(`convert`, `parse`). |
+| `samples/manual` | 직접 만든 `.docx` 샘플(`zh-*`와 `latin/`)과 `src/` XML 소스, `make-*.py` 생성 스크립트. |
+| `samples/word-ref/manual` | 수기 샘플에 대응하는 Word 기준 PDF(git 추적 대상이므로 Word 없이도 일치도 비교를 돌릴 수 있다). |
+| `samples/README.md` | 수기 샘플 목록과 각 샘플이 검증하는 동작 설명. |
+| `samples/corpus` | 공개 Apache POI 코퍼스(128개 파일)로 git에는 없고 `python scripts/fetch-corpus.py`로 다시 받는다. |
+| `scripts` | 코퍼스 수집·변환, 페이지 일치율 비교, 좌표 프로브, Word 수출 스크립트 |
+| `docs` | 설계 노트와 회차별 측정 기록. |
+| `docs/i18n` | 9개 언어로 된 README와 정책 문서 번역. |
+| `docs/evidence` | 이전 검증 라운드의 렌더링 이미지. |
 
-## 번역
+## 기여하기
 
-[English](README.md) · [简体中文](docs/i18n/README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Русский](docs/i18n/README.ru.md) · [Português (BR)](docs/i18n/README.pt-BR.md)
+먼저 [CONTRIBUTING.md](../../CONTRIBUTING.md)를 읽으면 빌드 설정, 샘플 재생성, 코딩 규칙(주석과 CLI 출력은 영어, `unsafe` 금지)과 CI 검사 항목을 확인할 수 있다.
 
-## 기여
+보안 문제 신고는 [SECURITY.md](../../SECURITY.md), 커뮤니티 행동 규범은 [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), 릴리스 및 미릴리스 변경 내역은 [CHANGELOG.md](../../CHANGELOG.md)에 있다.
 
-[CONTRIBUTING.md](../../CONTRIBUTING.md)를 참고한다. 보안 신고는 [SECURITY.md](../../SECURITY.md)를 따른다. 변경 내역은 [CHANGELOG.md](../../CHANGELOG.md).
+수기 샘플 각각이 검증하는 동작의 목록은 [samples/README.md](../../samples/README.md)에 정리돼 있다.
 
 ## 라이선스
 
-MIT OR Apache-2.0, 둘 중 선택. 전문은 `LICENSE-MIT`와 `LICENSE-APACHE`.
+MIT 또는 Apache-2.0 듀얼 라이선스이며 둘 중 하나를 선택할 수 있다. 전문은 다음 파일에 있다: [LICENSE-MIT](../../LICENSE-MIT) · [LICENSE-APACHE](../../LICENSE-APACHE)<br>
+Copyright (c) 2026 Tan Lei
 
-## 스타 기록
+## Star history
 
-[![스타 기록](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
+<div align="center">
 
+[![Star history](../assets/star-history.svg)](https://github.com/tanlei888/ream/stargazers)
+
+</div>

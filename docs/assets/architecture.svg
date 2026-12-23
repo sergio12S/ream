@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="456" viewBox="0 0 1240 456" role="img" aria-label="Ream architecture pipeline">
+<rect x="1" y="1" width="1238" height="454" rx="14" fill="#ffffff" stroke="#d8dee4" stroke-width="2"/>
+<text x="28" y="40" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="19" font-weight="700" fill="#0f172a">Conversion pipeline</text>
+<text x="1212" y="40" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13" fill="#64748b">crates/ream-core/src</text>
+<rect x="28" y="62" width="206" height="204" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="44" y="92" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#0f172a">1. OOXML package</text>
+<text x="44" y="116" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">.docx ZIP container</text>
+<text x="44" y="135" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Document, styles, settings,</text>
+<text x="44" y="154" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">theme1.xml, headers,</text>
+<text x="44" y="173" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">footers, media parts</text>
+<text x="44" y="192" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11.5" fill="#334155">container.rs · xml.rs</text>
+<rect x="270" y="62" width="206" height="204" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="286" y="92" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#0f172a">2. Model &amp; styles</text>
+<text x="286" y="116" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">basedOn cascade</text>
+<text x="286" y="135" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">tblStyle / docDefaults</text>
+<text x="286" y="154" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">themeFontLang scripts</text>
+<text x="286" y="173" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Runs, tables, footnotes</text>
+<text x="286" y="192" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11.5" fill="#334155">doc.rs · styles.rs</text>
+<text x="286" y="209" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11.5" fill="#334155">theme.rs · model.rs</text>
+<rect x="512" y="62" width="206" height="204" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="528" y="92" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#0f172a">3. Font resolution</text>
+<text x="528" y="116" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Alias + directory index</text>
+<text x="528" y="135" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">theme script lookup</text>
+<text x="528" y="154" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Per-character fallback</text>
+<text x="528" y="173" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Sorted glyph usage sets</text>
+<text x="528" y="192" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11.5" fill="#334155">font.rs · lib.rs</text>
+<rect x="754" y="62" width="206" height="204" rx="10" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.5"/>
+<text x="770" y="92" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#1d4ed8">4. Layout engine</text>
+<text x="770" y="116" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Line breaking, kinsoku</text>
+<text x="770" y="135" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">docGrid, line spacing</text>
+<text x="770" y="154" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Tables, footnotes, tabs</text>
+<text x="770" y="173" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">PAGEREF 2-pass if used</text>
+<text x="770" y="192" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11.5" fill="#334155">layout.rs</text>
+<rect x="996" y="62" width="206" height="204" rx="10" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.5"/>
+<text x="1012" y="92" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#1d4ed8">5. PDF emission</text>
+<text x="1012" y="116" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">glyf subsetting</text>
+<text x="1012" y="135" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">CFF cubic to quadratic</text>
+<text x="1012" y="154" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Type0 CID font subsets</text>
+<text x="1012" y="173" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12.5" fill="#475569">URI &amp; bookmark links</text>
+<text x="1012" y="192" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11.5" fill="#334155">subset.rs · image.rs</text>
+<text x="1012" y="209" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11.5" fill="#334155">pdf.rs</text>
+<line x1="236" y1="164" x2="260" y2="164" stroke="#64748b" stroke-width="2"/><polygon points="268,164 259,159 259,169" fill="#64748b"/>
+<line x1="478" y1="164" x2="502" y2="164" stroke="#64748b" stroke-width="2"/><polygon points="510,164 501,159 501,169" fill="#64748b"/>
+<line x1="720" y1="164" x2="744" y2="164" stroke="#64748b" stroke-width="2"/><polygon points="752,164 743,159 743,169" fill="#64748b"/>
+<line x1="962" y1="164" x2="986" y2="164" stroke="#64748b" stroke-width="2"/><polygon points="994,164 985,159 985,169" fill="#64748b"/>
+<rect x="28" y="292" width="384" height="134" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/><text x="46" y="322" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">External crates: 4 direct, 16 total</text>
+<text x="46" y="354" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#334155">zip · quick-xml · ttf-parser · miniz_oxide</text>
+<text x="46" y="380" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" fill="#334155">No Office, LibreOffice, Chromium or Skia</text>
+<rect x="428" y="292" width="384" height="134" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/><text x="446" y="322" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">Safety &amp; reproducibility</text>
+<text x="446" y="354" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#334155">unsafe_code = "forbid" across the workspace</text>
+<text x="446" y="380" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" fill="#334155">Sorted BTreeMap/BTreeSet font and glyph order</text>
+<rect x="828" y="292" width="384" height="134" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/><text x="846" y="322" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">PDF 1.7 output</text>
+<text x="846" y="354" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" fill="#334155">One Type0 CID font per embedded face</text>
+<text x="846" y="380" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" fill="#334155">FlateDecode streams · URI and bookmark links</text>
+</svg>

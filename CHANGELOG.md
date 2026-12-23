@@ -29,11 +29,13 @@ The release binary is 769,024 B (still below the 2 MB target).
 - Empty `a:ea` theme slots resolve script fonts from `<a:font script="...">` using `w:themeFontLang` `w:eastAsia` (`Jpan`, `Hang`, `Hant`, `Hans`); non-script languages keep the existing fallback. With built-in font resolution (no `--font`) 18/18 manual page counts match Word, including `zh-10p` (14 pages).
 - Han glyphs missing from the chosen East Asian face fall back to Microsoft YaHei before SimSun; `ＭＳ 明朝` / `MS Mincho` resolves to `msmincho` or `msgothic` when Mincho is not installed.
 - Baselines inside table cells center the single-spaced font box vertically instead of using the first glyph's ascent, matching Word's mixed-font cell baselines.
+- `scripts/star-history.py` normalizes axis timestamps to UTC, widens tick label precision when labels collide, and fills an opaque background for dark-mode readability.
 
 ### Documentation
 
 - `scripts/paginate-compare.py` no longer implies `--single` with `--font` and reports per-page non-whitespace character-multiset overlap (Sørensen–Dice).
-- README measurements, pagination model and known gaps updated in all ten languages: 15/15 corpus page-count parity, 177/177 pages on `bug65649`, and 18/18 manual samples matching Word's page counts both with `--font` and with default font resolution (mean per-page character overlap 99.86 %, `zh-table` 97.53 % from a one-row page-boundary shift).
+- README layout and content rebuilt across all ten languages: centered vector logo, centered language switcher, module and pagination tables, conversion pipeline diagram, side-by-side and detail-crop renders against Word, `ream-core` library example and known gaps.
+- README measurements now come from repeated default-font runs of the current binary (769,024 B, 751 KiB; 18/18 manual page parity, 99.86% mean per-page character overlap, 15/15 corpus reference page parity, 53.4 MB peak RSS on `zh-10p`); `.gitignore` comments are in English.
 
 ## [0.1.0] - 2026-12-23
 

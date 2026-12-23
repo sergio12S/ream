@@ -1,178 +1,258 @@
 <div align="center">
 
-[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+<img src="../assets/logo.svg" width="112" alt="Ream logo">
 
 # Ream
 
-**単一バイナリで `.docx` を `.pdf` へ決定的に変換する。**
+**単一のネイティブバイナリで決定的に `.docx` を `.pdf` へ変換する。**
 
-Office も LibreOffice も Chromium も Skia も Typst も不要。
+純 Rust のレイアウトエンジン、TrueType/CFF サブセット化、PDF 1.7 ライター。Office、LibreOffice、ブラウザ実行環境は不要。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#ライセンス)
-[![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#ビルド)
-[![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#ビルド)
-[![Binary](https://img.shields.io/badge/binary-751%20KB-success.svg)](#計測値)
-[![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#翻訳)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-751%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
-[目次](#目次) · [ビルド](#ビルド) · [使い方](#使い方) · [フォント](#フォント) · [計測値](#計測値) · [既知の差](#既知の差) · [コントリビュート](#コントリビュート)
+[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md)<br>
+[Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+
+[対応範囲](#対応範囲) · [アーキテクチャ](#アーキテクチャ) · [クイックスタート](#クイックスタート) · [計測値](#計測値) · [ページ分割](#ページ分割モデル) · [既知の差](#既知の差)
 
 </div>
 
 ---
 
-Ream は単一の静的バイナリで `.docx` を PDF にレンダリングする。ZIP 読み取り、OOXML 解析、行分割、TrueType サブセット化、PDF 書き出しをすべて内蔵するため、ホストに Office、LibreOffice、Chromium、Skia、Typst の導入は要らず、リリースバイナリは 2 MB 未満に収まる。
+Ream は **769,024 B（751 KiB）** のストリップ済みリリースバイナリで `.docx` を PDF 1.7 にレンダリングする。レイアウト、行分割、フォント解決、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 つのクレート**（deflate のみ有効な `zip`、`quick-xml`、`ttf-parser`、`miniz_oxide`）、通常依存ツリー全体で `16` クレートにとどまる。ワークスペース全体で `unsafe_code = "forbid"` が設定されており、同じ入力とフォントファイルで繰り返し変換するとバイト単位で同一の PDF が生成される。
 
-## 目次
+![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
-- [対象範囲](#対象範囲)
-- [ビルド](#ビルド)
-- [使い方](#使い方)
-- [フォント](#フォント)
-- [計測値](#計測値)
-- [ページ分割の規則](#ページ分割の規則)
-- [既知の差](#既知の差)
-- [リポジトリ構成](#リポジトリ構成)
-- [翻訳](#翻訳)
-- [コントリビュート](#コントリビュート)
-- [ライセンス](#ライセンス)
-- [スター履歴](#スター履歴)
-## 対象範囲
+左：Word の `ExportAsFixedFormat` で書き出した参照 PDF。右：`--font` を指定しないデフォルトのフォント解決による Ream リリースバイナリ。両ページの非空白文字は一致し、`zh-10p` は全 14 ページでページ数が一致する。
 
-| 入力 | 出力 |
+## 対応範囲
+
+| 項目 | 対応内容 |
 |---|---|
-| Word、LibreOffice その他の OOXML ツールが生成した `.docx` パッケージ | PDF 1.7、実際に使う書体ごとに CID フォント1つ、グリフサブセットを埋め込み |
-| セクション、表、ヘッダー／フッターを含む数百ページまでの文書 | 文字、罫線、網掛け、インライン画像、ヘッダー／フッター、ページ番号フィールド |
+| 文書構造 | `sectPr` によるセクションごとの用紙サイズ・余白・向きの変更、`docDefaults` および `basedOn` に沿った段落・文字・表スタイルの継承。 |
+| 文字スタイル | ラテン・CJK・多文字種の混植におけるフォントサイズ、色、太字、斜体、下線、取り消し線。 |
+| 組版と文字体系 | 文字ごとの CJK/ラテンスロット選択、`rFonts` と `theme1.xml` `fontScheme`（`themeFontLang` のスクリプトフォントを含む）、約物禁則、`autoSpaceDE`/`autoSpaceDN` の 1/4 em 自動字間調整。 |
+| 表 | `tblStyle` と既定の表スタイルの継承、`gridSpan`、`vMerge`、辺ごとの `tcBorders`（`nil` 含む）、`tcMar`/`tblCellMar`、セルの網掛け、`trHeight`（`atLeast`/`exact`）、`cantSplit`、`tblHeader` の繰り返し見出し行。 |
+| 間隔と改ページ | `w:spacing` の `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）のグリッドスナップ、孤行制御（widow/orphan）、隣接段落の `max(after, before)` 間隔、左・中央・右・両端揃え、タブとドットリーダー。 |
+| ヘッダー・フッターとフィールド | 既定・最初のページ・偶数/奇数ページのヘッダーとフッター（`titlePg`、`evenAndOddHeaders`）、参照ページ下部への脚注配置、`PAGE`・`NUMPAGES`・`PAGEREF` フィールド。 |
+| 画像 | JPEG は DCTDecode でデコードせずそのまま埋め込み。8 ビット非インターレース PNG（RGB/RGBA）はデコードして埋め込み。 |
+| PDF 出力 | PDF 1.7。埋め込みフォント面ごとに `glyf` サブセットを持つ Type0 CID フォントを 1 つ生成し（CFF アウトラインは TrueType 二次曲線へ変換）、FlateDecode ストリームを出力。 |
 
-設計上扱わないもの：VBA、暗号化パッケージ、変更履歴のそのまま表示、`OMML` 数式の図形化、浮動図形と文字列の回り込み、EMF/WMF/GIF 画像。
+**設計上の対象外：** VBA マクロ、暗号化パッケージ、変更履歴マークのそのままの描画、OMML 数式組版、フローティング図形と文字の回り込み、EMF/WMF/GIF 画像、双方向テキストの並べ替えおよびアラビア語・インド系文字の複雑なシェーピング。
 
-`w:hyperlink` のハイパーリンクは、同じ文字範囲を覆うリンク注釈として出力する。
+`w:hyperlink` は文字の矩形上に URI リンク注釈を生成する。`w:anchor` や目次のブックマークリンクはブックマークがあるページへ遷移する。
 
-## ビルド
+## アーキテクチャ
 
-```
+変換は `ream-core/src` 内の一直線のパイプラインで進み、フォント読み込みは `lib.rs` が統括する。レイアウト処理は OS の描画 API を一切呼び出さない。
+
+![Ream conversion pipeline](../assets/architecture.svg)
+
+| モジュール | 責務 |
+|---|---|
+| `container.rs` · `xml.rs` | `zip`（deflate 機能のみ）による ZIP エントリ読み出しと、`quick-xml` ベースの XML 走査ヘルパー。 |
+| `doc.rs` | 本文、表、ヘッダー・フッター、脚注の XML を run・段落・行・セクションに解析。 |
+| `styles.rs` · `theme.rs` | スタイルのカスケード（`basedOn` チェーン、`docDefaults`、`tblStyle`）と `theme1.xml` のスクリプト別フォントスキーム解決。 |
+| `model.rs` | パーサー、レイアウトエンジン、PDF ライターが共有するメモリ上の文書構造。 |
+| `font.rs` | エイリアス表、遅延構築するフォントディレクトリ索引、`rFonts` フォールバック、`themeFontLang` スクリプト参照、フォント面ごとの `Metrics`（`em_height`、`ascent`、`descender`、`line_gap`）。 |
+| `layout.rs` | 行分割、禁則処理、グリッドスナップ、行間と両端揃え、ページ分割、表、脚注、タブ、リーダー、ベースライン配置。 |
+| `subset.rs` | TrueType `glyf` のサブセット化と、誤差 1/500 em での CFF 三次曲線から二次曲線への変換（TrueType アウトラインを出力）。 |
+| `image.rs` · `pdf.rs` | JPEG/PNG の判定とデコード、PDF 1.7 オブジェクトグラフ、コンテンツストリーム、Type0 CID フォント埋め込み、リンク注釈。 |
+
+### 設計上の不変条件
+
+- **必要時のみの 2 パスレイアウト**：1 回目のレイアウトでブックマークのページ番号を集め、`PAGEREF` 参照が存在するときだけ 2 回目を実行する。
+- **決定的な反復順序**：フォント名・文字集合・使用字形 ID は `BTreeSet`/`BTreeMap` を通す。手作りサンプル 18/18 件で 2 回連続実行の PDF の SHA-256 が一致した。
+- **監査可能な小さな依存面**： 直接依存 4 クレート。`zip` は `default-features = false` で `deflate` のみ有効。`unsafe_code` はワークスペース全体で禁止。
+
+## クイックスタート
+
+### ビルド
+
+Rust stable（edition 2021）が必要。リポジトリのルートで実行する：
+
+```sh
 cargo build --release
+# target/release/ream (.exe on Windows)
 ```
 
-成果物は `target/release/ream`（Windows では `ream.exe`）。release プロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic=abort` を指定し、サイズは 769,024 B。
+リリースプロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic="abort"` を設定し、出力は 769,024 B になる。`scripts/cargo.ps1` は `RUSTUP_HOME` を引き継がないシェルで rustup 環境を復元して引数を転送する。Windows でプロジェクトパスに非 ASCII 文字が含まれると lld のリンクに失敗するため、git 管理外の `.cargo/config.toml` で `target-dir` を ASCII のパスに向ける。
 
-Rust stable、edition 2021。`scripts/cargo.ps1` は rustup の位置を補って引数を転送する。ツールチェーン環境を継承しないシェル向け。Windows でプロジェクトのパスに非 ASCII 文字が含まれる場合は `target-dir` を ASCII のみのパスへ向ける必要がある（さもないと lld のリンクに失敗する）。この設定はローカルの `.cargo/config.toml` に置き、追跡しない。
+### CLI
 
-## 使い方
-
-```
+```sh
 ream convert input.docx output.pdf
 ream parse input.docx
 ream --help
 ream --version
 ```
 
-`convert` のオプション：
-
 | オプション | 意味 |
 |---|---|
-| `--font <path>` | フォントファイル（`.ttf`、`.ttc`、`.otf`）。既定はプラットフォーム候補、次に `REAM_FONT` |
-| `--size <pt>` | 文書がサイズを指定しない場合の値。10.5 pt |
-| `--single` | 全文字を1書体で組む。Word とのグリフ単位の比較用 |
+| `--font <path>` | 基準フォントファイル（`.ttf`、`.ttc`、`.otf`）。優先順位は `--font` > 環境変数 `REAM_FONT` > OS 別の候補リスト。 |
+| `--size <pt>` | 文書でサイズが指定されていない場合のフォントサイズ。既定は `10.5` pt。 |
+| `--single` | 全文字を 1 つのフォントで描画する（Word とのグリフ単位の比較用）。 |
 
-`parse` は PDF を書かずに構造の数だけを報告する。両コマンドとも統計1行を出力する：ページ数、行数、グリフ数、表、画像、フォント、バイト数、各段階の所要時間。
+OS 別の候補順は、Windows が DengXian / Microsoft YaHei / SimSun / SimHei、macOS が PingFang / Hiragino Sans GB、Linux が Noto Sans CJK / WenQuanYi。`parse` は PDF を書き出さず、構造の集計（段落、表、run、文字数、フォント名、サイズ、色）のみを出力する。
 
-## フォント
+どちらのサブコマンドも、出力の規模と各段階の所要時間（以下は 1 回の実行結果で、元の 1 行の統計出力を表示用に折り返している。中央値は計測値の節を参照）：
 
-フォント名は文書から取得する。まず `styles.xml` の `rFonts`、次に `theme1.xml` の `fontScheme`（`latin`、`ea`、`script="Hans"`）。解決順は中国語フォント別名表（SimSun、SimHei、KaiTi、FangSong、Microsoft YaHei、DengXian、Times、Arial、Calibri）、続いて必要時に構築するディレクトリ索引で、コールドスタートで約 6 ms。
+```text
+$ ream convert samples/manual/zh-10p.docx out.pdf
+pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=4
+  font=69660 bytes pdf=85554 bytes  load=105.3ms(scan=6.1,read=99.2) parse=14.4ms layout=7.4ms
+  subset=2.2ms write=22.5ms total=154.5ms
+```
 
-- 同じ run 内の CJK とラテン文字は別書体を取り得る。文字ごとに分類して別スロットへ割り当て、グリフ欠落時は第二フォント、次に既定フォントへ退避する。
-- 選択したフォントが描けない文字は、書体系ごとのシステムフォント（ハングル、タイ、デーヴァナーガリー、ヘブライ、アラビア、記号）へ実行時にフォールバックする。右から左へ書く文字と連綿体は文書の文字順のままで、並べ替えも字形結合もしない。
-- 漢字とラテン文字・数字の境界には `autoSpaceDE` と `autoSpaceDN` に従い両側 0.25 em の間隔が入り、段落単位で無効にできる。
-- テーマの `a:ea` が空の場合、東アジアフォント解決は `w:themeFontLang` の `w:eastAsia` に応じて `<a:font script="...">` を優先する（`ja` → `Jpan`、`ko` → `Hang`、`zh-TW`/`zh-HK`/`zh-MO` → `Hant`、`zh` → `Hans`）。`script="Hans"` は中国語向けのフォールバックに限られる。`MS Mincho` が無い環境では字幅・行高メトリクスと JIS 収録範囲が共通な `MS Gothic` に回す。
-- 行の高さは上伸と下伸だけで決まり、`lineGap` は含めない。ギャップを宣言する書体（SimSun、Times）も高くならない。
-- ラテン書体だけを指定した run の漢字はプラットフォームの漢字書体で描かれ、行の高さもその書体のメトリクスで決まる。
-- 行の高さは先頭文字のフォントの `(ascender - descender) / upem` に Word の余裕係数を掛けた値。
-- CFF 輪郭（Linux の Noto CJK、macOS の PingFang）には `glyf` 表がない。サブセット化は 1/500 em の許容誤差で三次曲線を二次へ変換し TrueType として出力するため、72 pt のグリフも拡大時に滑らかなまま。
-- 複数の名前から参照されるフォントファイルは一度だけ読み込み、書体ごとに Type0 CID フォント1つとそのサブセットを生成する。
+### ライブラリとして使う
+
+`ream-core` は `convert` と `parse_file` を直接公開している。`font_path` には有効な `.ttf`、`.ttc`、`.otf` のパスを渡す。追加のフォントは文書の指定とシステムのフォントディレクトリから解決される。
+
+```toml
+[dependencies]
+ream-core = { path = "path/to/ream/crates/ream-core" }
+```
+
+```rust
+use std::path::Path;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let stats = ream_core::convert(
+        Path::new("input.docx"),
+        Path::new("output.pdf"),
+        Path::new("C:/Windows/Fonts/msyh.ttc"), // base font file (.ttf, .ttc or .otf)
+        10.5,                                  // default font size (pt)
+        false,                                 // single_font: force one face for every character
+    )?;
+    println!("{} pages, {} bytes", stats.pages, stats.pdf_bytes);
+    Ok(())
+}
+```
 
 ## 計測値
 
-| 項目 | 目標 | 現在 |
+### バイナリ、メモリ、出力サイズ
+
+| 項目 | 実測値 | 測定条件 |
 |---|---|---|
-| リリースバイナリ | ≤ 2 MB | 769,024 B |
-| 14 ページ、12,572 グリフ、3 フォント | ≤ 60 ms | 49.0 ms |
-| 1 ページ、291 グリフ、5 フォント | — | 34.5 ms |
-| 1 ページ、画像2枚、59 グリフ | — | 28.6 ms |
-| ヘッダーとフッター付き 2 ページ、1,110 グリフ | — | 18.4 ms |
-| 1 ページ、ヘッダーにロゴ、312 グリフ | — | 16.4 ms |
-| 1 ページ、タブストップ、344 グリフ | — | 28.1 ms |
-| ピーク常駐メモリ | ≤ 30 MB | 23.5 MB |
-| 出力、中国語 14 ページ、1 書体 | ≤ 入力の 5 倍 + 120 KB | 38,160 B から 65,505 B |
-| Word 書き出しとのページ数一致（`--font` で同一フォント指定） | 一致率 ≥ 90 % | 18/18 で頁数一致、非空白文字のページ別重合率平均 99.86 %（17/18 件が 100.00 %） |
-| コーパス、公開文書 128 件 | — | 115 件変換、13 件は不正として拒否、平均 55.5 ms |
-| コーパス頁数（Word 参照 PDF 付き 15 件） | — | 15/15 が Word と一致 |
+| ストリップ済みリリースバイナリ | 769,024 B (751.0 KiB) | `opt-level="z"` 標準リリースプロファイル（`cargo build --release`） |
+| 通常依存クレート数（直接 / 合計） | 4 / 16 | `cargo tree -p ream-core --edges normal` の集計 |
+| ピーク常駐メモリ（`zh-10p`） | 53.4 MB | デフォルトフォントで 14 回実行し、`GetProcessMemoryInfo` で読んだ最大 `PeakWorkingSetSize` |
+| プロセスの壁時計時間（手作り 18 サンプル） | 57.8–184.4 ms | サンプルごとに 10 回実行した中央値（プロセス生成と終了を含む） |
+| 出力 `pdf` / 入力 `docx` のバイト比（中央値 / 合計） | 0.48 / 0.60 | 変換に成功した 115 件のコーパス文書（個別の最大比 4.80） |
 
-計測は `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc`（`--single` なし）による。非空白文字の多重集合をページごとに比較する（Sørensen–Dice）。`--font` を付けない内蔵フォント解決でも、この環境では結果は同一になる（頁数一致 18/18、重合率平均 99.86 %）。
+### 段階別の所要時間
 
-所要時間はフォント読み込み、解析、配置、サブセット化、書き出しを含み、プロセス生成は含まない。コールドスタートは開発機で 50–70 ms、主にセキュリティソフトによるバイナリスキャンで、別途計測する。
+| サンプル | ページ / グリフ | 読込(ファイルI/O) ms | 解析 ms | レイアウト ms | サブセット ms | 書出 ms | 合計 ms |
+|---|---|---|---|---|---|---|---|
+| `zh-10p` | 14 / 12,572 | 106.8 (100.2) | 12.9 | 6.55 | 2.4 | 22.2 | **156.1** |
+| `zh-toc` | 7 / 5,600 | 22.9 (16.9) | 3.1 | 2.8 | 0.7 | 5.5 | **39.2** |
+| `zh-sections` | 5 / 2,349 | 113.2 (106.3) | 14.3 | 0.95 | 0.4 | 3.4 | **134.7** |
+| `zh-table` | 2 / 1,067 | 108.8 (102.5) | 12.6 | 0.9 | 0.8 | 3.6 | **129.5** |
+| `zh-sample` | 1 / 898 | 17.1 (10.6) | 0.6 | 0.3 | 2.9 | 9.2 | **33.2** |
 
-## ページ分割の規則
+Windows・デフォルトのフォント解決（`--font` なし）で、4 回のウォームアップ後の 10 回の中央値。フォント読み込みは主に TTF/TTC コレクションのディスク読み出しに費やされており（括弧内が純粋な読み出し時間）、14 ページの `zh-10p` のレイアウト自体は 6.55 ms である。
 
-行の高さはフォントメトリクスと `w:spacing` だけで決まる。
+### Word との一致度とコーパス
 
-| 規則 | 値 |
+| 対象セット | 結果 |
 |---|---|
-| 単一 | Times 系メトリクスは 1.1499 em、CJK を含む書体は 1.298 × メトリクス、いずれも文字サイズの倍数 |
-| 倍数（`auto`） | 単一行間 × 係数 |
-| 最小値（`atLeast`） | ポイント値と単一行間の大きい方 |
-| 固定値（`exact`） | そのポイント値 |
+| 手作り回帰スイート（Word 参照 PDF 付き 18 件） | ページ数 **18/18** が Word と一致。ページごとの非空白文字多重集合の平均一致度 **99.86%**（17/18 件が 100.00%、`zh-table` が 97.53%） |
+| 公開コーパス（Apache POI / ClusterFuzz 計 128 件） | **115** 件が有効な PDF へ変換（`pdf-fail=0`）。**13** 件の破損 ZIP が EOCD/CDFH 解析時に拒否。**panic 0 件**。平均内部処理時間 **70.0 ms** |
+| Word 参照 PDF 付きのコーパス部分集合（15 件） | ページ数 **15/15** が Word と一致 |
+| `bug65649`（16 セクション、21 表） | 総ページ数 **177** が Word と一致。第 6 セクションの見出しは 87 ページ（Word は 88 ページ） |
+| 出力の再現性（PDF の SHA-256） | 2 回連続の実行で **18/18** がバイト単位で一致 |
 
-`docGrid` の `type="lines"` は行を `linePitch` の整数倍に切り上げる。倍数指定は二つの候補、倍率を掛けたグリッドと、倍率後の行高を切り上げた値の間で、Word は小さい方を採る。Word 実測: 18 pt グリッドの 11 pt SimSun は 18 pt、1.5 倍で 27 pt、2 倍で 36 pt、15.55 pt グリッドの 10.5 pt Microsoft YaHei はどの倍率でも 2 グリッド 31.1 pt。`exact` と `atLeast` はグリッドより優先する。
+![Detail crops](../assets/detail-crops.png)
 
-行の高さは行内で最も大きいフォントで決まり、同じ段落でもラテン文字だけの行は CJK の行より低くなる。孤行制御により、段落が改ページをまたぐときは前後のページにそれぞれ 2 行以上を残す。
+### 再現方法
 
-同一ページ内で隣接する段落の間隔は合計ではなく max(前段の after, 後段の before) になる。段落が自然に次頁へ流れた場合は、その段前余白を捨てる。
+```sh
+cargo build --release
+python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual
+cargo test --release
+cargo clippy --release --all-targets -- -D warnings
+```
 
-表の行はページ下端の残り空間で分割される。`trHeight` が `exact` の行、または `cantSplit` の行は行単位で次ページへ移る。ただし行が1ページより高い場合は分割する。
+`paginate-compare.py` はリポジトリに追跡されている `samples/word-ref/manual/` の PDF と、ページごとの非空白文字多重集合（Sørensen–Dice）を比較する。`REAM_EXE` が未設定なら `target/release/ream` を参照する。このマシンではデフォルトのフォント解決と `--font C:\Windows\Fonts\msyh.ttc` の結果が同じ（18/18 ページ一致、平均一致度 99.86%）である。公開コーパスは git 管理外のため、`python scripts/fetch-corpus.py` で取得してから `python scripts/corpus-convert.py`（同じく `REAM_EXE` を参照）を実行するとコーパスの行を再現できる。各サンプルの対象範囲は `samples/README.md` にある。
 
-表セル内の段落の行送りも同じ `w:spacing` ルールに従う。`tcBorders` は `nil` を含む辺ごとの幅を設定し、文字は左右罫線の内側面の内側で折り返す。複数行の縦結合（`w:vMerge`）はグループ全体で行高を共有し、結合された行の間の内側横罫線は描かない。 表スタイルの `pPr`（`tblStyle` または既定の表スタイル）の行送りは `docDefaults` を上書きし、段落自身またはその段落スタイルが `w:line` を指定した場合はそちらが優先される。点リーダー（`w:leader="dot"`）はページ原点を基準にしたグリッド上に置かれ、ピッチは点の字送りを twip に丸めた値となる。各スロットは配置後のテキストより手前で終わる。 表のセル内では、各行のベースラインは先頭文字の ascent ではなく、単倍フォントボックスを垂直方向に中央配置した位置に置かれる（`(font_lh + ascent - descent) / 2`）。
+## フォント
+
+フォントは文書や run 単位ではなく、文字ごとに解決される。
+
+1. **文書の指定**：run の `w:rFonts` を起点に `rStyle`/`pStyle` チェーンと `docDefaults` から継承し、次に `theme1.xml` の `fontScheme`（`latin`、`ea`、`<a:font script="Hans|Hant|Jpan|Hang">`）へ回る。
+2. **テーマのスクリプト言語**：`a:ea` が空の場合、`w:themeFontLang` の `w:eastAsia` に基づいて `<a:font script="...">` を選ぶ（`ja` → `Jpan`、`ko` → `Hang`、`zh-TW`/`zh-HK`/`zh-MO` → `Hant`、`zh` → `Hans`）。`Hans` は中国語のフォールバックに限定される。
+3. **フォント名からファイルへ**：中日英のエイリアス表（`宋体`、`微软雅黑`、`ＭＳ 明朝`、Times、Arial、Calibri など）でファイル名の stem に変換し、なければ遅延構築したシステムフォント索引を引く（初回スキャン約 6 ms）。
+4. **グリフ被覆によるフォールバック**：選択したフォントに無い字形は第 2 フォントへ回り、漢字は Microsoft YaHei と SimSun へ（`MS Mincho` が未インストールなら `MS Gothic`）フォールバックする。残りの文字体系は必要に応じてフォントを読み込む（ハングル、タイ文字、デーヴァナーガリー文字、ヘブライ文字、アラビア文字、記号）。
+
+- 同じ run の漢字とラテン文字・数字は別のフォント面を使い、それぞれのメトリクスが計算に入る。ラテン用フォントだけが指定された run の漢字はプラットフォームの漢字フォントで描かれ、そのメトリクスが行高を決める。
+- `autoSpaceDE` と `autoSpaceDN` に従い、漢字とラテン文字・数字の間に左右各 4 分の 1 em のスペースを挿入する（段落で無効化可能）。
+- フォントが宣言する `lineGap` は CJK 面の行高に含めない（`base_lh = em_height × 1.298`）。ラテン面は `em_height + line_gap`（Times 系で約 `1.15` em）を使う。
+- CFF アウトラインのフォント（Linux の Noto CJK、macOS の PingFang）には `glyf` テーブルがない。サブセット化時に三次曲線を 1/500 em の許容誤差で二次曲線へ変換するため、埋め込みデータは純粋な TrueType のまま拡大時も滑らかになる。
+- 複数の名前で参照された同一フォントファイルは 1 回だけ読み込まれる。読み込まれたフォント面ごとに Type0 CID フォントを 1 つ埋め込み、使用されたグリフだけを含める。
+
+## ページ分割モデル
+
+行高はフォントのメトリクスと `w:spacing` だけで決まり、描画先のグラフィック面には依存しない。
+
+| ルール | 式 |
+|---|---|
+| 単倍（`auto` 1.0 倍） | フォントごとの `base_lh`：CJK 面は `1.298 × (ascender − descender) / upem`、ラテン面は `(ascender − descender + lineGap) / upem` |
+| 倍率指定（`auto` `m` 倍） | `min(snap(f) × m, snap(f × m))`（`f = base_lh × size`）。`docGrid` がなければ `snap` は恒等写像となり `f × m` に等しい |
+| 最低値（`atLeast`） | `max(ポイント値, 単倍行高)`（pt）。`docGrid` を上書きする |
+| 固定値（`exact`） | `ポイント値`（pt）。`docGrid` を上書きする |
+
+- **行内の最大フォント基準**：行の自然な高さは行内グリフの `size × base_lh` の最大値を取るため、CJK 段落内のラテンのみの行は低くなる。空段落のサイズは段落マーク（`w:pPr/w:rPr`）から取る。
+- **`docGrid`（`type="lines"`）**：`snap` は次の整数倍 `linePitch` へ切り上げる。18 pt グリッドで 11 pt SimSun の単倍・1.5 倍・2 倍行送りは 18、27、36 pt に進む。15.55 pt グリッドの 10.5 pt Microsoft YaHei は 3 つの係数すべてで 2 ピッチ（31.1 pt）進む。`linePitch` だけで `w:type` を省いた `docGrid` はスナップしない。
+- **改ページ制御**：孤行制御（widow/orphan control）は改ページの前後に少なくとも 2 行ずつ残す。同じページの隣接段落の間隔は `max(prev.after, next.before)` となり、段落が自然に次ページへ流れたとき `before` は捨てられ、改ページで繰り越した `after` はリセットされる。
+- **表の改ページ**：ページ下端の残りスペースで行を分割する。ただし `cantSplit` や `exact` の `trHeight` がある行は（ページより高い場合を除き）丸ごと次ページへ送られる。先頭の連続した `tblHeader` 行は各ページに繰り返される。`tblStyle` の `pPr` 行間は `docDefaults` を上書きし、段落自身またはその `pStyle` が `w:line` を持つ場合はそちらが優先される。
+- **リーダーとベースライン**：`w:leader="dot"` はページ原点 `x=0` を基準とするグリッド上に `round(advance × 20) / 20` pt の間隔で打たれ、各ドットは目標位置の手前で終わるよう配置される。表のセル内では各行のベースラインが行ボックス上端から `max((font_lh + ascent − descent) / 2, ascent)` の位置に置かれる。
 
 ## 既知の差
 
-| 範囲 | 状態 |
+| 項目 | 状況 |
 |---|---|
-| `bug65649`（16 セクション、21 表） | 総頁数は Word と一致（177 頁）。第 6 節見出しは第 87 頁に入り、Word は第 88 頁 |
-| 表内の脚注 | セル内の脚注参照はページの脚注領域に未接続。`bug65649` の脚注 6 件中 5 件は Word と同じ頁 |
-| `cantSplit` | 行は分割されない。コーパスに該当行が5つ |
-| 表の縦方向位置 | `zh-table` は行送りが Word と一致する（18.49 pt 対 18.48 pt）ほか、`行1` のベースラインは Word より 2.64 pt 上にある（288.53 対 291.17）。ただし前行群の約 0.5 pt の行高差が積み重なり、24 行目が次ページへ送られる（ページ別文字重合率 97.53 %） |
-| 表の列幅 | Word の解決幅と 1–10 pt の差 |
-| ヘッダーのベースライン | Word より 0.2–2.6 pt 低い |
-| ヘッダー内の透かし、図形 | 省略 |
-| 双方向テキスト、複雑な字形 | 文字は文書の順序のまま。アラビア語とインド系文字は連結も並べ替えもない |
+| `bug65649` の見出し位置 | 総ページ数は Word と一致する（177）が、第 6 セクションの見出しが Word の 88 ページではなく 87 ページに入る。 |
+| 表のセル内の脚注 | セル内の脚注参照がページ下部の脚注領域に接続されていない。`bug65649` の 6 件中 5 件は Word と同じページに来る。 |
+| 表の縦位置（`zh-table`） | 行ピッチは Word に近く（18.49 対 18.48 pt）、1 ページ目の文字一致度は 98.09% だが、約 0.5 pt の行高差が累積して `行24` と書かれた行がページを跨ぐ（文書全体の平均一致度 97.53%）。 |
+| 表の列幅 | 一部の表で解決された列幅が Word と 1–10 pt ずれる。 |
+| ヘッダーのベースライン | ヘッダーのベースラインが Word より 0.2–2.6 pt 低い。 |
+| 透かしとヘッダー内の図形 | 描画せずスキップする。 |
+| 双方向テキストと複雑なシェーピング | 文字は文書内の順序のまま保たれる。アラビア文字やインド系文字の連結・並べ替えは行わない。 |
+| ページを跨ぐ縦結合セル | ページを跨る `vMerge` の切片は残りスペースに基づいて配置されており、継続ページ専用の結合セル配置は未対応。 |
 
 ## リポジトリ構成
 
 | パス | 内容 |
 |---|---|
-| `crates/ream-core` | ZIP コンテナ、OOXML 解析、配置、サブセット化、PDF 書き出し |
-| `crates/ream-cli` | `ream` コマンドラインのフロントエンド |
-| `samples/manual` | 手書きサンプルと Word 参照 PDF |
-| `samples/corpus` | 公開 Apache POI コーパス。`python scripts/fetch-corpus.py` で取得し、追跡しない |
-| `scripts` | 回帰、比較、診断スクリプト |
-| `docs` | 実現性の基準値、各ラウンドの計測、設計メモ |
-| `docs/i18n` | README とポリシー文書の各言語訳 |
-| `docs/evidence` | 計測値が参照するレンダリング画像 |
-
-## 翻訳
-
-[English](README.md) · [简体中文](docs/i18n/README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Русский](docs/i18n/README.ru.md) · [Português (BR)](docs/i18n/README.pt-BR.md)
+| `crates/ream-core` | 変換エンジン：ZIP/XML 解析、スタイルとテーマモデル、フォント、レイアウト、サブセット化、PDF 出力。 |
+| `crates/ream-cli` | `ream` CLI フロントエンド（`convert`、`parse`）。 |
+| `samples/manual` | 手作り `.docx` サンプル（`zh-*` と `latin/`）、`src/` の XML ソース、`make-*.py` 生成スクリプト。 |
+| `samples/word-ref/manual` | 手作りサンプルに対応する Word 参照 PDF（git 追跡済みのため Word なしで一致度比較を実行できる）。 |
+| `samples/README.md` | 手作りサンプルの一覧と、各ファイルが検証する動作の説明。 |
+| `samples/corpus` | 公開 Apache POI コーパス（128 件）。git 管理外で、`python scripts/fetch-corpus.py` で再取得する。 |
+| `scripts` | コーパスの取得・変換、ページ一致度の比較、座標プローブ、Word 書き出しスクリプト。 |
+| `docs` | 設計メモとラウンドごとの計測記録。 |
+| `docs/i18n` | 9 言語の README とポリシー文書の訳。 |
+| `docs/evidence` | 過去の検証で生成したレンダリング画像。 |
 
 ## コントリビュート
 
-[CONTRIBUTING.md](../../CONTRIBUTING.md) を参照。セキュリティ報告は [SECURITY.md](../../SECURITY.md) に従う。変更履歴は [CHANGELOG.md](../../CHANGELOG.md)。
+まず [CONTRIBUTING.md](../../CONTRIBUTING.md) を参照。ビルド構成、サンプルの再生成、コーディング規約（コメントと CLI 出力は英語、`unsafe` 禁止）と CI の確認項目が書かれている。
+
+セキュリティ報告は [SECURITY.md](../../SECURITY.md)、コミュニティ行動規範は [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md)、リリース済みと未リリースの変更は [CHANGELOG.md](../../CHANGELOG.md) にまとめてある。
+
+各手作りサンプルが個別に検証する動作の一覧は [samples/README.md](../../samples/README.md) にある。
 
 ## ライセンス
 
-MIT OR Apache-2.0、いずれかを選択。全文は `LICENSE-MIT` と `LICENSE-APACHE`。
+MIT または Apache-2.0 のデュアルライセンス（いずれか選択可能）。全文は次のファイルにある： [LICENSE-MIT](../../LICENSE-MIT) · [LICENSE-APACHE](../../LICENSE-APACHE)<br>
+Copyright (c) 2026 Tan Lei
 
-## スター履歴
+## Star history
 
-[![スター履歴](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
+<div align="center">
 
+[![Star history](../assets/star-history.svg)](https://github.com/tanlei888/ream/stargazers)
+
+</div>

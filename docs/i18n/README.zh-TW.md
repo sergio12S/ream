@@ -1,178 +1,258 @@
 <div align="center">
 
-[English](../../README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+<img src="../assets/logo.svg" width="112" alt="Ream logo">
 
 # Ream
 
-**以單一執行檔完成 `.docx` → `.pdf` 的決定性轉換。**
+**在單一原生執行檔內完成確定性的 `.docx` → `.pdf` 轉換。**
 
-不依賴 Office、LibreOffice、Chromium、Skia 或 Typst。
+純 Rust 排版引擎、TrueType/CFF 子集化器與 PDF 1.7 寫出器，不依賴 Office、LibreOffice 或瀏覽器執行環境。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#授權)
-[![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#建置)
-[![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#建置)
-[![Binary](https://img.shields.io/badge/binary-751%20KB-success.svg)](#實測)
-[![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#多語版本)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-751%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
-[目錄](#目錄) · [建置](#建置) · [用法](#用法) · [字型](#字型) · [實測](#實測) · [已知落差](#已知落差) · [參與](#參與)
+[English](../../README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
+[Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+
+[功能範圍](#功能範圍) · [架構](#架構) · [快速開始](#快速開始) · [實測數據](#實測數據) · [分頁模型](#分頁模型) · [已知差異](#已知差異)
 
 </div>
 
 ---
 
-Ream 以單一靜態執行檔把 `.docx` 算繪為 PDF。它自帶 ZIP 讀取、OOXML 解析、斷行、TrueType 子集化與 PDF 輸出，主機不需安裝 Office、LibreOffice、Chromium、Skia 或 Typst，發行檔維持在 2 MB 以內。
+Ream 以 **769,024 B（751 KiB）** 的精簡發布二進位檔將 `.docx` 渲染為 PDF 1.7。排版、斷行、字型解析、子集化與 PDF 寫出全部位於 `ream-core` 內，僅直接依賴 **4 個 crate**（僅啟用 deflate 的 `zip`、`quick-xml`、`ttf-parser`、`miniz_oxide`），一般依賴樹合計 `16` 個 crate。整個 workspace 設定 `unsafe_code = "forbid"`，在輸入與字型檔案相同時重複轉換可得到位元組完全一致的 PDF。
 
-## 目錄
+![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
-- [適用範圍](#適用範圍)
-- [建置](#建置)
-- [用法](#用法)
-- [字型](#字型)
-- [實測](#實測)
-- [分頁規則](#分頁規則)
-- [已知落差](#已知落差)
-- [儲存庫結構](#儲存庫結構)
-- [多語版本](#多語版本)
-- [參與](#參與)
-- [授權](#授權)
-- [星標歷史](#星標歷史)
-## 適用範圍
+左：Word `ExportAsFixedFormat` 匯出的參照 PDF。右：不傳 `--font`、使用預設字型解析的 Ream 發布執行檔。兩頁的非空白字元完全一致，`zh-10p` 全部 14 頁頁數一致。
 
-| 處理 | 輸出 |
+## 功能範圍
+
+| 範圍 | 支援內容 |
 |---|---|
-| Word、LibreOffice 或其他 OOXML 工具產生的 `.docx` 封裝 | PDF 1.7，每個實際使用的字面一份 CID 字型，嵌入字集子集 |
-| 含分節、表格、頁首頁尾、可達數百頁的文件 | 文字、框線、底紋、內嵌圖片、頁首頁尾、頁碼欄位 |
+| 文件結構 | 多節文件，每節獨立的頁面尺寸、頁邊界與方向（`sectPr`）；`docDefaults` 以及沿 `basedOn` 繼承的段落、字元與表格樣式。 |
+| 字元樣式 | 拉丁、中日韓與多文字混排下的字級、顏色、粗體、斜體、底線與刪除線。 |
+| 文字排印與文字系統 | 按字元分槽選擇中西文字型、`rFonts` 與 `theme1.xml` `fontScheme`（含 `themeFontLang` 腳本字型）、東亞避頭點禁則、`autoSpaceDE`/`autoSpaceDN` 的 1/4 em 中西文間距。 |
+| 表格 | `tblStyle` 與預設表格樣式繼承、`gridSpan`、`vMerge`、逐邊 `tcBorders`（含 `nil`）、`tcMar`/`tblCellMar`、儲存格底色、`trHeight`（`atLeast`/`exact`）、`cantSplit` 與 `tblHeader` 跨頁重複表頭。 |
+| 間距與分頁 | `w:spacing` 的 `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）網格吸附、孤行控制、相鄰段落 `max(after, before)` 間距、左/中/右/左右對齊、定位點與點前導符。 |
+| 頁首頁尾與欄位 | 預設、首頁、奇偶頁頁首頁尾（`titlePg`、`evenAndOddHeaders`），排在參照頁底部的註腳，以及 `PAGE`、`NUMPAGES`、`PAGEREF` 欄位。 |
+| 影像 | JPEG 不經解碼直接以 DCTDecode 嵌入；8 位元非交錯 PNG（RGB/RGBA）解碼後嵌入。 |
+| PDF 輸出 | PDF 1.7，每個嵌入字型對應一個含 `glyf` 子集的 Type0 CID 字型（CFF 輪廓轉換為 TrueType 二次曲線），FlateDecode 串流。 |
 
-明確不做：VBA、加密封裝、修訂標記原樣呈現、`OMML` 公式轉圖形、浮動物件與文繞圖、EMF/WMF/GIF 圖片。
+**明確不支援的範圍：** VBA 巨集、加密文件套件、修訂標記原樣呈現、OMML 數學公式排版、浮動圖案與文字環繞、EMF/WMF/GIF 影像、雙向文字重排以及阿拉伯文／印度文複雜整形。
 
-`w:hyperlink` 的超連結輸出為覆蓋同一段文字的連結註解。
+`w:hyperlink` 會在文字矩形上產生 URI 連結註釋；錨點連結（`w:anchor` 與目錄書籤）連結到書籤所在頁面。
 
-## 建置
+## 架構
 
-```
+轉換沿 `ream-core/src` 內一條直線流水線推進，字型載入由 `lib.rs` 統一編排，排版過程不呼叫任何作業系統圖形介面。
+
+![Ream conversion pipeline](../assets/architecture.svg)
+
+| 模組 | 職責 |
+|---|---|
+| `container.rs` · `xml.rs` | 透過 `zip`（僅 deflate 功能）讀取 ZIP 條目，基於 `quick-xml` 的 XML 走訪輔助函式。 |
+| `doc.rs` | 將內文、表格、頁首頁尾與註腳 XML 解析為 run、段落、列與節結構。 |
+| `styles.rs` · `theme.rs` | 樣式層疊（`basedOn` 鏈、`docDefaults`、`tblStyle`）與 `theme1.xml` 依文字腳本選定的字型方案解析。 |
+| `model.rs` | 解析器、排版引擎與 PDF 寫出器共享的記憶體文件結構。 |
+| `font.rs` | 別名表、按需建立的系統字型索引、`rFonts` 回退、`themeFontLang` 腳本查詢，以及各字型面的度量（`em_height`、`ascent`、`descender`、`line_gap`）。 |
+| `layout.rs` | 斷行、避頭點禁則、網格吸附、行距與左右對齊、分頁、表格、註腳、定位點、前導符與基線定位。 |
+| `subset.rs` | TrueType `glyf` 子集化與誤差 1/500 em 的 CFF 三次曲線轉二次曲線，輸出純 TrueType 輪廓。 |
+| `image.rs` · `pdf.rs` | JPEG/PNG 偵測與解碼、PDF 1.7 物件圖、內容串流、Type0 CID 字型嵌入與連結註釋。 |
+
+### 設計不變量
+
+- **按需兩遍排版**：先跑一遍排版收集書籤頁碼，僅在存在 `PAGEREF` 參照時才執行第二遍排版。
+- **確定性迭代順序**：字型名稱、字元集與已用字形 ID 均經 `BTreeSet`/`BTreeMap` 排序；18/18 手工樣本連續兩次轉換的 PDF SHA-256 完全一致。
+- **精簡可稽核的依賴面**： 4 個直接依賴 crate；`zip` 關閉 `default-features` 且僅開啟 `deflate`；全 workspace 禁用 `unsafe_code`。
+
+## 快速開始
+
+### 建置
+
+需要 Rust stable（edition 2021）。在儲存庫根目錄執行：
+
+```sh
 cargo build --release
+# target/release/ream (.exe on Windows)
 ```
 
-產物位於 `target/release/ream`（Windows 為 `ream.exe`）。release 設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic=abort`，目前大小為 769,024 B。
+發布配置啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic="abort"`，產物為 769,024 B。`scripts/cargo.ps1` 用於在未繼承 `RUSTUP_HOME` 的 shell 中恢復 rustup 環境並轉發參數。Windows 下若專案路徑包含非 ASCII 字元會導致 lld 連結失敗，可在未追蹤的 `.cargo/config.toml` 中將 `target-dir` 指向純 ASCII 目錄。
 
-Rust stable、edition 2021。`scripts/cargo.ps1` 會補回 rustup 位置並轉發參數，供未繼承工具鏈環境的 shell 使用。Windows 上專案路徑含非 ASCII 字元時，須把 `target-dir` 指向純 ASCII 路徑，否則 lld 連結失敗；該設定寫在本機 `.cargo/config.toml`，不納入版本控制。
+### 命令列
 
-## 用法
-
-```
+```sh
 ream convert input.docx output.pdf
 ream parse input.docx
 ream --help
 ream --version
 ```
 
-`convert` 支援：
-
-| 選項 | 意義 |
+| 選項 | 說明 |
 |---|---|
-| `--font <path>` | 字型檔（`.ttf`、`.ttc`、`.otf`）。預設取平台候選，其次讀 `REAM_FONT` |
-| `--size <pt>` | 文件未宣告字級時使用的字級；10.5 pt |
-| `--single` | 所有字元共用一個字型，用於與 Word 做字形級對照 |
+| `--font <path>` | 基礎字型檔案（`.ttf`、`.ttc`、`.otf`）。優先順序：`--font` > 環境變數 `REAM_FONT` > 平台候選清單。 |
+| `--size <pt>` | 文件未宣告字級時的預設字級，預設為 `10.5` pt。 |
+| `--single` | 強制所有字元使用同一字型，用於與 Word 做字形級對照。 |
 
-`parse` 只統計結構，不輸出 PDF。兩個指令都印出一行統計：頁數、行數、字形數、表格數、圖片數、字型數、位元組數與各階段耗時。
+平台候選順序：Windows 為 DengXian / Microsoft YaHei / SimSun / SimHei，macOS 為 PingFang / Hiragino Sans GB，Linux 為 Noto Sans CJK / WenQuanYi。`parse` 僅輸出結構統計（段落、表格、run、字元數、字型名稱、字級、顏色），不寫出 PDF。
+
+兩個子命令都會印出一行包含輸出規模與各階段毫秒耗時的統計資訊（下方為一次實際執行，原單行統計輸出為便於閱讀在此折行，中位數見實測數據）：
+
+```text
+$ ream convert samples/manual/zh-10p.docx out.pdf
+pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=4
+  font=69660 bytes pdf=85554 bytes  load=105.3ms(scan=6.1,read=99.2) parse=14.4ms layout=7.4ms
+  subset=2.2ms write=22.5ms total=154.5ms
+```
+
+### 作為 Rust 函式庫呼叫
+
+`ream-core` 直接公開 `convert` 與 `parse_file`。`font_path` 傳入任意有效的 `.ttf`、`.ttc` 或 `.otf` 路徑即可；其餘字型依文件宣告與系統字型目錄解析。
+
+```toml
+[dependencies]
+ream-core = { path = "path/to/ream/crates/ream-core" }
+```
+
+```rust
+use std::path::Path;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let stats = ream_core::convert(
+        Path::new("input.docx"),
+        Path::new("output.pdf"),
+        Path::new("C:/Windows/Fonts/msyh.ttc"), // base font file (.ttf, .ttc or .otf)
+        10.5,                                  // default font size (pt)
+        false,                                 // single_font: force one face for every character
+    )?;
+    println!("{} pages, {} bytes", stats.pages, stats.pdf_bytes);
+    Ok(())
+}
+```
+
+## 實測數據
+
+### 二進位檔、記憶體與產物大小
+
+| 指標 | 實測值 | 測量口徑 |
+|---|---|---|
+| 精簡後的發布二進位檔 | 769,024 B (751.0 KiB) | `opt-level="z"` 標準發布配置（`cargo build --release`） |
+| 一般依賴 crate 數 | 4 / 16 | `cargo tree -p ream-core --edges normal` 統計（直接依賴 / 總數） |
+| 峰值常駐記憶體（`zh-10p`） | 53.4 MB | 預設字型下執行 14 次，透過 `GetProcessMemoryInfo` 讀取的最大 `PeakWorkingSetSize` |
+| 程序牆鐘耗時（18 份手工樣本） | 57.8–184.4 ms | 每份樣本執行 10 次取中位數，含程序建立與結束 |
+| 產物 `pdf` / 原始 `docx` 位元組比（中位數 / 整體） | 0.48 / 0.60 | 115 份成功轉換的語料文件（單份比值最大 4.80） |
+
+### 分階段耗時
+
+| 樣本 | 頁數 / 字形數 | 字型載入(讀檔) ms | 解析 ms | 排版 ms | 子集化 ms | 寫出 ms | 總計 ms |
+|---|---|---|---|---|---|---|---|
+| `zh-10p` | 14 / 12,572 | 106.8 (100.2) | 12.9 | 6.55 | 2.4 | 22.2 | **156.1** |
+| `zh-toc` | 7 / 5,600 | 22.9 (16.9) | 3.1 | 2.8 | 0.7 | 5.5 | **39.2** |
+| `zh-sections` | 5 / 2,349 | 113.2 (106.3) | 14.3 | 0.95 | 0.4 | 3.4 | **134.7** |
+| `zh-table` | 2 / 1,067 | 108.8 (102.5) | 12.6 | 0.9 | 0.8 | 3.6 | **129.5** |
+| `zh-sample` | 1 / 898 | 17.1 (10.6) | 0.6 | 0.3 | 2.9 | 9.2 | **33.2** |
+
+Windows 預設字型解析（不傳 `--font`）下暖身 4 次後取 10 次中位數。字型載入時間主要來自從磁碟讀取 TTF/TTC 合集（括號內為其中純讀檔耗時）；14 頁的 `zh-10p` 純排版耗時僅 6.55 ms。
+
+### Word 一致性與語料穩健性
+
+| 測試集 | 結果 |
+|---|---|
+| 手工回歸集（18 份附 Word 參照 PDF 的樣本） | 頁數 **18/18** 與 Word 一致；逐頁非空白字元多重集平均重合率 **99.86%**（17/18 為 100.00%，`zh-table` 為 97.53%） |
+| 公開語料集（128 份 Apache POI / ClusterFuzz 檔案） | **115** 份產生有效 PDF（`pdf-fail=0`）；**13** 份畸形壓縮套件在 ZIP EOCD/CDFH 解析階段被拒絕；**0** 次 panic；引擎平均內部耗時 **70.0 ms** |
+| 附 Word 參照 PDF 的語料子集（15 份） | 頁數 **15/15** 與 Word 一致 |
+| `bug65649`（16 節、21 張表） | 總頁數 **177** 與 Word 一致；第 6 節標題落在第 87 頁（Word 在第 88 頁） |
+| 輸出確定性（PDF 的 SHA-256） | 連續兩次執行 **18/18** 位元組完全一致 |
+
+![Detail crops](../assets/detail-crops.png)
+
+### 重現方式
+
+```sh
+cargo build --release
+python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual
+cargo test --release
+cargo clippy --release --all-targets -- -D warnings
+```
+
+`paginate-compare.py` 以逐頁非空白字元多重集（Sørensen–Dice）對照儲存庫內已追蹤的 `samples/word-ref/manual/` PDF；未設定 `REAM_EXE` 時預設尋找 `target/release/ream`。本機上預設字型解析與 `--font C:\Windows\Fonts\msyh.ttc` 結果相同（18/18 頁數一致、平均重合率 99.86%）。公開語料不入庫，先用 `python scripts/fetch-corpus.py` 下載，再執行 `python scripts/corpus-convert.py`（同樣讀取 `REAM_EXE`）即可重現語料列。每份樣本的涵蓋範圍見 `samples/README.md`。
 
 ## 字型
 
-字型名取自文件：先查 `styles.xml` 的 `rFonts`，再查 `theme1.xml` 的 `fontScheme`（`latin`、`ea`、`script="Hans"`）。解析順序為中文字型別名表（SimSun、SimHei、KaiTi、FangSong、微軟雅黑、等線、Times、Arial、Calibri），其後是依需求建立的目錄索引，冷啟動約 6 ms。
+字型按字元逐一解析，而不是整份文件或整個 run 共用一個字型。
 
-- 同一 run 內的中文與拉丁字元可分別取用不同字面：逐字元分類後各自佔槽，缺字形時退回次級字型，再退回預設字型。
-- 所選字型畫不出的字元，依書寫系統回落到系統字型（韓文、泰文、天城文、希伯來文、阿拉伯文、符號），按需載入。由右至左與連寫文字維持文件中的字元順序，不做重排與字形結合。
-- 中文與西文自動間距依 `autoSpaceDE` 與 `autoSpaceDN` 處理：漢字與拉丁字母、數字相鄰處各留 0.25 em，段落可個別關閉。
-- 主題的 `a:ea` 為空時，東亞字型解析先依 `w:themeFontLang` 的 `w:eastAsia` 選擇 `<a:font script="...">`（`ja` → `Jpan`，`ko` → `Hang`，`zh-TW`/`zh-HK`/`zh-MO` → `Hant`，`zh` → `Hans`）；`script="Hans"` 僅作中文兜底。`MS Mincho` 字型缺失時回退到度量與 JIS 字形涵蓋一致的 `MS Gothic`。
-- 行高只用上伸與下伸，`lineGap` 不計入；宣告該值的字面（宋體、Times）不會因此變高。
-- 只宣告西文字面的 run 若含漢字，漢字以平台漢字字面繪製，行高也由該字面決定。
-- 行高為首字元字型的 `(ascender - descender) / upem`，乘上 Word 的餘量常數。
-- CFF 輪廓（Linux 的 Noto CJK、macOS 的蘋方）沒有 `glyf` 表。子集化以 1/500 em 容差把三次曲線轉為二次並輸出 TrueType，72 pt 字形放大後仍為平滑曲線。
-- 同一字型檔被多個字型名引用時只載入一次；每個字面產生一份 Type0 CID 字型及其子集。
+1. **文件宣告**：run 上的 `w:rFonts`，沿 `rStyle`/`pStyle` 鏈與 `docDefaults` 繼承，再回退到 `theme1.xml` `fontScheme`（`latin`、`ea` 與 `<a:font script="Hans|Hant|Jpan|Hang">`）。
+2. **佈景腳本語言**：當 `a:ea` 為空時，依 `w:themeFontLang` 的 `w:eastAsia` 選取 `<a:font script="...">`（`ja` → `Jpan`，`ko` → `Hang`，`zh-TW`/`zh-HK`/`zh-MO` → `Hant`，`zh` → `Hans`）；僅中文回退使用 `Hans`。
+3. **字型名稱對應檔案**：先查中英文別名表（`宋體`、`微软雅黑`（微軟雅黑）、`ＭＳ 明朝`、Times、Arial、Calibri 等），再查按需建立的系統字型索引（首次掃描約 6 ms）。
+4. **字形覆蓋回退**：所選字型缺字形時回退到次字型，漢字再回退 Microsoft YaHei 與 SimSun（未安裝 `MS Mincho` 時回退 `MS Gothic`），其餘文字系統按需載入對應字型（諺文、泰文、天城文、希伯來文、阿拉伯文、符號）。
 
-## 實測
+- 同一 run 內的漢字與拉丁字母/數字可使用不同字型面並各自計入度量；只宣告西文字型的漢字 run 使用平台漢字字型繪製，並以該字型度量決定行高。
+- 漢字與拉丁字母/數字相鄰時依 `autoSpaceDE` 與 `autoSpaceDN` 兩側各插入四分之一全形間距，段落可關閉此行為。
+- CJK 字型面的單倍行高不計 `lineGap`（`base_lh = em_height × 1.298`）；西文字型面使用 `em_height + line_gap`（Times 約為 `1.15` em）。
+- CFF 輪廓字型（Linux 的 Noto CJK、macOS 的 PingFang）沒有 `glyf` 表；子集化時將三次曲線按 1/500 em 誤差轉為二次曲線，嵌入結果維持純 TrueType，高倍放大依然平滑。
+- 同一字型檔被多個名稱參照時只載入一次；每個已載入字型面作為一個 Type0 CID 字型嵌入，僅包含實際用到的字形。
 
-| 項目 | 目標 | 目前 |
-|---|---|---|
-| 發行檔 | ≤ 2 MB | 769,024 B |
-| 14 頁、12,572 字形、3 種字型 | ≤ 60 ms | 49.0 ms |
-| 1 頁、291 字形、5 種字型 | — | 34.5 ms |
-| 1 頁、兩張圖片、59 字形 | — | 28.6 ms |
-| 2 頁含頁首頁尾、1,110 字形 | — | 18.4 ms |
-| 1 頁、頁首 logo、312 字形 | — | 16.4 ms |
-| 1 頁、定位點、344 字形 | — | 28.1 ms |
-| 峰值常駐記憶體 | ≤ 30 MB | 23.5 MB |
-| 輸出，14 頁中文、單一字面 | ≤ 5× 輸入 + 120 KB | 65,505 B / 輸入 38,160 B |
-| 與 Word 匯出比對頁數（透過 `--font` 指定同字型） | 一致率 ≥ 90 % | 18/18 頁數一致；逐頁非空白字元重合率均值 99.86 %（17/18 篇為 100.00 %） |
-| 語料，128 份公開文件 | — | 115 份轉換成功，13 份判定為畸形，平均 55.5 ms |
-| 語料頁數（15 份附 Word 對照 PDF 的文件） | — | 15/15 與 Word 一致 |
+## 分頁模型
 
-頁數與字元重疊率由 `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc`（不加 `--single`）測得，逐頁比較非空白字元多重集（Sørensen–Dice）。不傳 `--font`、走內建字型解析時本機結果完全相同：頁數一致 18/18，字元重合率均值 99.86 %。
+行高只由字型度量與 `w:spacing` 決定，不依賴任何圖形輸出表面。
 
-耗時含字型載入、解析、排版、子集化與輸出，不含程序建立。冷啟動在開發機為 50–70 ms，主要耗於安全軟體掃描執行檔，另行統計。
-
-## 分頁規則
-
-行高只由字型度量與 `w:spacing` 決定。
-
-| 規則 | 取值 |
+| 規則 | 公式 |
 |---|---|
-| 單行 | Times 類度量為 1.1499 em，含漢字字面為 1.298 × 度量，皆為字級倍數 |
-| 多行（`auto`） | 單行間距 × 倍數 |
-| 最小值（`atLeast`） | 磅值與單行間距取較大者 |
-| 固定值（`exact`） | 即該磅值 |
+| 單倍（`auto` 1.0 倍） | 各字型的 `base_lh`：CJK 面 `1.298 × (ascender − descender) / upem`，西文面 `(ascender − descender + lineGap) / upem` |
+| 多倍（`auto` `m` 倍） | `min(snap(f) × m, snap(f × m))`，其中 `f = base_lh × size`（無 `docGrid` 時 `snap` 為恆等，結果即 `f × m`） |
+| 最小值（`atLeast`） | `max(點數, 單倍行高)`（單位 pt），覆蓋 `docGrid` |
+| 固定值（`exact`） | `點數`（單位 pt），覆蓋 `docGrid` |
 
-`docGrid` 的 `type="lines"` 把單倍行距向上取整到 `linePitch` 的整數倍。倍距在兩條線之間取值：整格乘以倍率，或倍率後的行高再向上取整，Word 取較小者。與 Word 實測：11 pt 宋體在 18 pt 格線下單行 18 pt，1.5 倍 27 pt，雙倍 36 pt；10.5 pt 微軟雅黑在 15.55 pt 格線下三種倍率都是兩格 31.1 pt。`exact` 與 `atLeast` 覆蓋格線。
+- **每行取最高字型**：一行自然高度取行內所有字形 `size × base_lh` 的最大值，因此中文段落中的純西文行會較矮。空段落字級取自段落標記（`w:pPr/w:rPr`）。
+- **`docGrid`（`type="lines"`）**：`snap` 向上吸附至整數倍 `linePitch`。18 pt 網格下 11 pt 宋體的單倍、1.5 倍、雙倍行距分別前進 18、27、36 pt；15.55 pt 網格下 10.5 pt 微軟雅黑在這三檔下皆占 2 個網格（31.1 pt）。只寫 `linePitch` 而省略 `w:type` 的 `docGrid` 不吸附。
+- **分頁控制**：孤行控制確保跨頁兩側各至少保留兩行。同頁相鄰段落間距取 `max(prev.after, next.before)`；段落自然流入新頁時捨棄 `before`，分頁處清空延遲結算的 `after`。
+- **表格跨頁**：頁底剩餘空間不足時按列切分，除非列設了 `cantSplit` 或 `exact` `trHeight`（此類列整體移至下一頁，除非列高大於整頁）。開頭連續的 `tblHeader` 列在每頁重複。`tblStyle` 的 `pPr` 行距覆蓋 `docDefaults`，段落自身或其 `pStyle` 設定 `w:line` 時優先。
+- **前導符與基線**：`w:leader="dot"` 在錨定於頁面原點 `x=0` 的網格上取點，步距為 `round(advance × 20) / 20` pt，每個點的末端不超過目標位置。表格儲存格內每行基線位於行框頂部下方 `max((font_lh + ascent − descent) / 2, ascent)` 處。
 
-每一列按列內最高的字體取行高，同一段中純西文列比中日韓列更矮。孤行控制保證段落跨頁時兩側各留兩行。
+## 已知差異
 
-同一頁上的相鄰段落間距取 max(前段 after, 後段 before) 而非相加；段落自然流入新頁時捨棄其段前距。
-
-表格列依頁底剩餘空間分割；`trHeight` 為 `exact` 或帶 `cantSplit` 的列整列換頁，列高超過整頁時仍分割。
-
-表格儲存格內的段落行距同樣遵循 `w:spacing` 規則。`tcBorders` 支援逐邊寬度（含 `nil`）；文字在左右框線內側面以內換行。跨列垂直合併（`w:vMerge`）按合併組分配列高，合併列之間不畫內部橫線。 表格樣式的 `pPr`（`tblStyle` 或預設表格樣式）的行距覆寫 `docDefaults`，段落自身或其段落樣式設定 `w:line` 時優先。點前導（`w:leader="dot"`）排在以頁面原點為錨的網格上，步距取點號字寬按 twip 捨入，每個點槽落在對齊文字起點之前結束。 表格儲存格內，每行基線將單倍字型框垂直置中（`(font_lh + ascent - descent) / 2`），不再取首字元的 ascent。
-
-## 已知落差
-
-| 範圍 | 狀態 |
+| 範圍 | 現狀 |
 |---|---|
-| `bug65649`（16 節、21 表） | 總頁數與 Word 一致（177 頁）；第 6 節標題落在第 87 頁（Word 為第 88 頁） |
-| 表格內註腳 | 儲存格內的註腳引用尚未接入頁面註腳區；`bug65649` 中 6 條註腳有 5 條與 Word 同頁 |
-| `cantSplit` | 整列換頁；語料含 5 個此類列 |
-| 表格垂直位置 | `zh-table` 列距與 Word 一致（18.49 對 18.48 pt），`行1` 基線比 Word 高 2.64 pt（288.53 對 291.17），但前序列約 0.5 pt 的列高差使第 24 列被擠入下一頁（逐頁字元重疊率 97.53 %） |
-| 表格欄寬 | 與 Word 解析寬度差 1–10 pt |
-| 頁首基線 | 比 Word 低 0.2–2.6 pt |
-| 頁首中的浮水印、圖形 | 略過 |
-| 雙向文字、複雜字形 | 字元保持文件給出的順序；阿拉伯文與印度諸文不做連寫與重排 |
+| `bug65649` 章節落頁 | 總頁數與 Word 一致（177 頁），但第 6 節標題落在第 87 頁而非 Word 的第 88 頁。 |
+| 表格儲存格內註腳 | 儲存格內的註腳參照尚未接入頁面底部註腳區；`bug65649` 中 6 條註腳有 5 條與 Word 同頁。 |
+| 表格縱向位置（`zh-table`） | 列距與 Word 接近（18.49 對 18.48 pt），第 1 頁字元重合率 98.09%，但前行累計約 0.5 pt 行高微差使標註為 `行24` 的一列跨頁到下一頁（整份平均重合率 97.53%）。 |
+| 表格欄寬 | 部分表格的解析欄寬與 Word 相差 1–10 pt。 |
+| 頁首基線 | 頁首基線比 Word 低 0.2–2.6 pt。 |
+| 浮水印與頁首圖案 | 直接略過，不繪製。 |
+| 雙向文字與複雜整形 | 字元保持文件原始順序；阿拉伯文與印度文字母不做連寫與重排。 |
+| 跨頁垂直合併儲存格 | 跨頁切片的 `vMerge` 依剩餘空間排布，尚未使用專門的續頁合併儲存格版面。 |
 
 ## 儲存庫結構
 
 | 路徑 | 內容 |
 |---|---|
-| `crates/ream-core` | ZIP 容器、OOXML 解析、排版、子集化、PDF 輸出 |
-| `crates/ream-cli` | `ream` 命令列前端 |
-| `samples/manual` | 手寫樣本及其 Word 參照 PDF |
-| `samples/corpus` | 公開 Apache POI 語料，由 `python scripts/fetch-corpus.py` 取得，不納入版本控制 |
-| `scripts` | 回歸、比對與診斷腳本 |
-| `docs` | 可行性基線、每輪實測紀錄、設計說明 |
-| `docs/i18n` | README 與政策文件的各語言譯本 |
-| `docs/evidence` | 實測引用的算繪圖 |
+| `crates/ream-core` | 轉換引擎：ZIP/XML 解析、樣式與佈景主題模型、字型、排版、子集化與 PDF 寫出。 |
+| `crates/ream-cli` | `ream` 命令列前端（`convert`、`parse`）。 |
+| `samples/manual` | 手寫 `.docx` 樣本（`zh-*` 與 `latin/`）以及 `src/` XML 原始檔與 `make-*.py` 產生腳本。 |
+| `samples/word-ref/manual` | 手工樣本對應的 Word 參照 PDF（已入庫，不安裝 Word 也能執行一致性比對）。 |
+| `samples/README.md` | 手工樣本索引與各樣本驗證的行為說明。 |
+| `samples/corpus` | Apache POI 公開語料（128 份），不入庫，以 `python scripts/fetch-corpus.py` 下載。 |
+| `scripts` | 語料下載與轉換、頁面重合率比對、座標探針與 Word 匯出腳本。 |
+| `docs` | 設計說明與各輪量測紀錄。 |
+| `docs/i18n` | 9 種語言的 README 與政策文件譯本。 |
+| `docs/evidence` | 早期驗證輪次保留的渲染圖片。 |
 
-## 多語版本
+## 參與貢獻
 
-[English](README.md) · [简体中文](docs/i18n/README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Русский](docs/i18n/README.ru.md) · [Português (BR)](docs/i18n/README.pt-BR.md)
+請先閱讀 [CONTRIBUTING.md](../../CONTRIBUTING.md) 了解建置設定、樣本重新產生、編碼規範（註解與 CLI 輸出統一英文、禁用 `unsafe`）與 CI 檢查項目。
 
-## 參與
+安全問題回報流程見 [SECURITY.md](../../SECURITY.md)，社群行為規範見 [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md)，版本與未發布變更紀錄見 [CHANGELOG.md](../../CHANGELOG.md)。
 
-見 [CONTRIBUTING.md](../../CONTRIBUTING.md)。安全問題依 [SECURITY.md](../../SECURITY.md) 提交。變更紀錄見 [CHANGELOG.md](../../CHANGELOG.md)。
+各手工樣本分別驗證的行為索引見 [samples/README.md](../../samples/README.md)。
 
-## 授權
+## 授權條款
 
-MIT OR Apache-2.0，兩者任選。全文見 `LICENSE-MIT` 與 `LICENSE-APACHE`。
+採用 MIT 或 Apache-2.0 雙授權條款，可任選其一。完整條文見： [LICENSE-MIT](../../LICENSE-MIT) · [LICENSE-APACHE](../../LICENSE-APACHE)<br>
+Copyright (c) 2026 Tan Lei
 
-## 星標歷史
+## Star history
 
-[![星標歷史](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
+<div align="center">
 
+[![Star history](../assets/star-history.svg)](https://github.com/tanlei888/ream/stargazers)
+
+</div>

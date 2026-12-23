@@ -1,22 +1,21 @@
-# 构建产物
+# Build artifacts
 /target/
 
-# 本机构建配置：target-dir 指向纯 ASCII 路径，避免中文路径下 lld 链接失败
+# Local build override (target-dir on an ASCII path to avoid lld failures)
 /.cargo/
 
-# pip 的配置占位
+# Local pip config placeholder
 /.pip.conf
 
-# 回归脚本产物
+# Regression script output
 /.cmp/
 /.corpus-out/
 __pycache__/
 *.pyc
 
-# 语料与 Word 基线 PDF：体积大、随上游漂移，按 scripts/fetch-corpus.py 与
-# CONTRIBUTING 的步骤本地重建，不入库
+# Corpus and Word reference PDFs rebuilt locally per CONTRIBUTING
 /samples/corpus/
 /samples/word-ref/corpus/
 
-# 打包 docx 时的临时副本
+# Temporary copies made during docx packaging
 *.tmp
