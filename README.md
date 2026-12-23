@@ -13,7 +13,7 @@ No Office. No LibreOffice. No Chromium. No Skia. No Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-712%20KB-success.svg)](#measurements)
+[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#measurements)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#translations)
 
 [Contents](#contents) · [Build](#build) · [Usage](#usage) · [Fonts](#fonts) · [Measurements](#measurements) · [Known gaps](#known-gaps) · [Contributing](#contributing)
@@ -54,7 +54,7 @@ Out of scope by design: VBA, encrypted packages, rendering revision marks as-is,
 cargo build --release
 ```
 
-The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 712,704 B.
+The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 723,968 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restores the rustup location and forwards its arguments, for shells that do not inherit the toolchain environment. A Windows machine whose project path contains non-ASCII characters must redirect `target-dir` to an ASCII path or lld fails to link; that setting belongs in a local `.cargo/config.toml` and is not tracked.
 
@@ -82,6 +82,7 @@ ream --version
 Font names come from the document: `rFonts` in `styles.xml`, then the `fontScheme` of `theme1.xml` (`latin`, `ea`, `script="Hans"`). Resolution order is the Chinese alias table (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), then a lazily built directory index, which costs about 6 ms on a cold start.
 
 - CJK and Latin characters in one run may use different faces: each character is classified and takes its own slot, falling back to the secondary then the default font when a glyph is missing.
+- Characters no chosen face can draw fall back to script families loaded on demand (Hangul, Thai, Devanagari, Hebrew, Arabic, symbols). Right-to-left and cursive scripts keep the order the document gives them: nothing is reordered or shaped.
 - Line height is `(ascender - descender + lineGap) / upem` of the first character's font, multiplied by the Word headroom constant.
 - CFF outlines (Noto CJK on Linux, PingFang on macOS) have no `glyf` table. Subsetting converts cubic curves to quadratics at a 1/500 em tolerance and emits TrueType, so a 72 pt glyph stays smooth when magnified.
 - A font file referenced by several names is loaded once; each face becomes one Type0 CID font with its own subset.
@@ -90,8 +91,8 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 
 | Item | Target | Current |
 |---|---|---|
-| Release binary | ≤ 2 MB | 712,704 B |
-| 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 48.3 ms |
+| Release binary | ≤ 2 MB | 723,968 B |
+| 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 50.6 ms |
 | 1 page, 291 glyphs, 5 fonts | — | 34.5 ms |
 | 1 page, two images, 59 glyphs | — | 28.6 ms |
 | 2 pages with header and footer, 1,110 glyphs | — | 18.4 ms |
@@ -100,7 +101,7 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 | Peak resident memory | ≤ 30 MB | 23.5 MB |
 | Output, 14 pages Chinese, one face | ≤ 5× input + 120 KB | 65,505 B from 38,160 B |
 | Page count against Word export, same font | ≥ 90 % agreement | 15/16 samples, 100 % page overlap, 100.0 % of characters on the same page |
-| Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 48.1 ms mean |
+| Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 50.0 ms mean |
 
 Timings cover font loading, parsing, layout, subsetting and writing, without process creation. Cold start measures 50–70 ms on the development machine, dominated by security-software scanning of the binary, and is reported separately.
 
@@ -132,6 +133,7 @@ Table rows split at the page bottom by remaining space; rows with `exact` `trHei
 | Header baseline | 0.2–2.6 pt below Word's |
 | Watermarks, shapes in headers | skipped |
 | Automatic Latin–CJK spacing | not implemented |
+| Bidirectional text, complex shaping | characters keep the order the document gives; Arabic and Indic text is neither joined nor reordered |
 
 Word may use a face the document does not declare (on the development machine `zh-10p` declares SimSun while Word renders Microsoft YaHei); a different face necessarily changes the page count, so comparisons pin one font.
 

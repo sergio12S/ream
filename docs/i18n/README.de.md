@@ -13,7 +13,7 @@ Kein Office. Kein LibreOffice. Kein Chromium. Kein Skia. Kein Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-712%20KB-success.svg)](#messungen)
+[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#messungen)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#übersetzungen)
 
 [Inhalt](#inhalt) · [Build](#build) · [Nutzung](#nutzung) · [Schriften](#schriften) · [Messungen](#messungen) · [Bekannte Abweichungen](#bekannte-abweichungen) · [Mitwirken](#mitwirken)
@@ -82,6 +82,7 @@ ream --version
 Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fontScheme` aus `theme1.xml` (`latin`, `ea`, `script="Hans"`). Die Auflösung folgt der chinesischen Alias-Tabelle (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), dann einem bei Bedarf aufgebauten Verzeichnisindex, der beim Kaltstart etwa 6 ms kostet.
 
 - CJK- und Latin-Zeichen eines Runs dürfen verschiedene Schriftschnitte nutzen: jedes Zeichen wird klassifiziert und belegt einen eigenen Platz, mit Rückfall auf die Zweitschrift und dann auf die Standardschrift, wenn ein Glyph fehlt.
+- Zeichen, die keine gewählte Schrift zeichnen kann, fallen auf skriptspezifische Systemschriften zurück (Hangul, Thai, Devanagari, Hebräisch, Arabisch, Symbole), bei Bedarf geladen. Rechts-nach-links- und Kursivschriften behalten die Zeichenreihenfolge des Dokuments; umsortiert oder geformt wird nichts.
 - Die Zeilenhöhe ist `(ascender - descender + lineGap) / upem` der Schrift des ersten Zeichens, multipliziert mit der Word-Reservekonstante.
 - CFF-Konturen (Noto CJK unter Linux, PingFang unter macOS) haben keine `glyf`-Tabelle. Der Subsetter wandelt kubische Kurven mit 1/500-em-Toleranz in quadratische um und gibt TrueType aus, sodass ein 72-pt-Glyph vergrößert glatt bleibt.
 - Eine von mehreren Namen referenzierte Schriftdatei wird einmal geladen; jeder Schriftschnitt wird ein Type0-CID-Font mit eigenem Subset.
@@ -132,6 +133,7 @@ Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit
 | Kopfzeilen-Grundlinie | 0,2–2,6 pt unter der von Word |
 | Wasserzeichen, Formen in Kopfzeilen | übersprungen |
 | Automatischer Latin-CJK-Abstand | nicht umgesetzt |
+| Bidirektionaler Text, komplexe Formung | Zeichen behalten die Reihenfolge des Dokuments; Arabisch und indische Schriften werden nicht verbunden oder umsortiert |
 
 Word kann einen Schriftschnitt nutzen, den das Dokument nicht angibt (auf dem Entwicklungsrechner deklariert `zh-10p` SimSun, während Word mit Microsoft YaHei setzt); ein anderer Schnitt ändert zwangsläufig die Seitenzahl, daher fixieren Vergleiche eine Schrift.
 

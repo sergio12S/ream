@@ -61,6 +61,32 @@ const ALIASES: &[(&str, &str, u32)] = &[
     ("couriernew", "cour", 0),
 ];
 
+/// Families tried in order for characters no loaded face covers, script by script. Windows,
+/// macOS and Linux names share one list; a name that resolves to no file is skipped.
+const FALLBACKS: &[&str] = &[
+    "malgun",
+    "applesdgothicneo",
+    "notosanskr",
+    "leelawui",
+    "leelawad",
+    "thonburi",
+    "notosanthai",
+    "nirmala",
+    "kohinoor",
+    "notosansdevanagari",
+    "segoeui",
+    "seguivar",
+    "notosansarabic",
+    "notosanshebrew",
+    "micross",
+    "tahoma",
+    "seguisym",
+    "notosanssymbols",
+    "arialuni",
+    "arialunicode",
+    "notosans",
+];
+
 /// Normalize a font name: drop spaces, hyphens, underscores and quotes, then lower-case.
 fn normalize(name: &str) -> String {
     name.chars()
@@ -294,6 +320,60 @@ impl FontSet {
     /// Faces of all loaded fonts, fetched once and reused during layout.
     pub fn faces(&self) -> Vec<Option<Face<'_>>> {
         (0..self.slots.len()).map(|i| self.face(i)).collect()
+    }
+
+    /// Load whatever system faces are needed so that every requested character has a glyph,
+    /// and drop the characters from `needed` as they gain coverage.
+    pub fn cover(&mut self, needed: &mut std::collections::BTreeSet<char>) {
+        for i in 0..self.slots.len() {
+            if needed.is_empty() {
+                return;
+            }
+            if let Some(f) = self.face(i) {
+                needed.retain(|c| f.glyph_index(*c).is_none());
+            }
+        }
+        for stem in FALLBACKS {
+            if needed.is_empty() {
+                return;
+            }
+            let path = match self.lookup(stem) {
+                Some(p) => p,
+                None => continue,
+            };
+            let key = format!("{}#0", path.display());
+            if let Some(i) = self.slots.iter().position(|s| s.key == key) {
+                if let Some(f) = self.face(i) {
+                    needed.retain(|c| f.glyph_index(*c).is_none());
+                }
+                continue;
+            }
+            let data = match std::fs::read(&path) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            // A face that draws none of the missing characters is read and discarded,
+            // so a document of one unsupported script costs one pass, not nine slots.
+            let covers: Vec<char> = match ttf_parser::Face::parse(&data, 0) {
+                Ok(f) => needed
+                    .iter()
+                    .copied()
+                    .filter(|c| f.glyph_index(*c).is_some())
+                    .collect(),
+                Err(_) => continue,
+            };
+            if covers.is_empty() {
+                continue;
+            }
+            self.slots.push(Slot {
+                data,
+                index: 0,
+                key,
+            });
+            for c in covers {
+                needed.remove(&c);
+            }
+        }
     }
 }
 

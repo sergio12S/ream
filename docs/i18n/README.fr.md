@@ -13,7 +13,7 @@ Sans Office. Sans LibreOffice. Sans Chromium. Sans Skia. Sans Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilation)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilation)
-[![Binary](https://img.shields.io/badge/binary-712%20KB-success.svg)](#mesures)
+[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#mesures)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traductions)
 
 [Sommaire](#sommaire) · [Compilation](#compilation) · [Utilisation](#utilisation) · [Polices](#polices) · [Mesures](#mesures) · [Écarts connus](#écarts-connus) · [Contribution](#contribution)
@@ -82,6 +82,7 @@ ream --version
 Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `fontScheme` de `theme1.xml` (`latin`, `ea`, `script="Hans"`). L'ordre de résolution est la table d'alias chinois (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), puis un index de répertoire construit à la demande, environ 6 ms à froid.
 
 - Les caractères CJK et latins d'un même run peuvent utiliser des fontes distinctes : chaque caractère est classé et occupe son propre emplacement, avec repli sur la police secondaire puis la police par défaut quand un glyphe manque.
+- Les caractères qu'aucune police choisie ne peut dessiner passent à des familles système par écriture (hangul, thaï, devanagari, hébreu, arabe, symboles), chargées à la demande. Les écritures de droite à gauche et cursives conservent l'ordre des caractères du document : rien n'est réordonné ni façonné.
 - La hauteur de ligne vaut `(ascender - descender + lineGap) / upem` de la police du premier caractère, multipliée par la constante de marge de Word.
 - Les contours CFF (Noto CJK sous Linux, PingFang sous macOS) n'ont pas de table `glyf`. Le sous-ensembleur convertit les courbes cubiques en quadratiques avec une tolérance de 1/500 em et émet du TrueType : un glyphe de 72 pt reste lisse à l'agrandissement.
 - Un fichier de police référencé par plusieurs noms n'est chargé qu'une fois ; chaque fonte devient une police CID Type0 avec son propre sous-ensemble.
@@ -132,6 +133,7 @@ Les lignes de tableau se découpent en bas de page selon l'espace restant ; les 
 | Ligne de base des en-têtes | 0,2–2,6 pt sous celle de Word |
 | Filigranes et formes dans les en-têtes | ignorés |
 | Espacement automatique latin–CJK | non implémenté |
+| Texte bidirectionnel, façonnage complexe | les caractères gardent l'ordre du document ; l'arabe et les écritures indiennes ne sont ni liés ni réordonnés |
 
 Word peut utiliser une fonte que le document ne déclare pas (sur la machine de développement, `zh-10p` déclare SimSun alors que Word compose avec Microsoft YaHei) ; une fonte différente change nécessairement le nombre de pages, aussi les comparaisons fixent une seule police.
 

@@ -13,7 +13,7 @@ Sin Office. Sin LibreOffice. Sin Chromium. Sin Skia. Sin Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilación)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilación)
-[![Binary](https://img.shields.io/badge/binary-712%20KB-success.svg)](#mediciones)
+[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#mediciones)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traducciones)
 
 [Índice](#índice) · [Compilación](#compilación) · [Uso](#uso) · [Fuentes](#fuentes) · [Mediciones](#mediciones) · [Diferencias conocidas](#diferencias-conocidas) · [Contribuir](#contribuir)
@@ -82,6 +82,7 @@ ream --version
 Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego el `fontScheme` de `theme1.xml` (`latin`, `ea`, `script="Hans"`). El orden de resolución es la tabla de alias chinos (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri) y después un índice de directorios construido bajo demanda, que cuesta unos 6 ms en arranque en frío.
 
 - Los caracteres CJK y latinos de un mismo run pueden usar estilos distintos: cada carácter se clasifica y ocupa su propia ranura, retrocediendo a la fuente secundaria y luego a la predeterminada cuando falta un glifo.
+- Los caracteres que ninguna fuente elegida puede dibujar pasan a familias del sistema por escritura (hangul, tailandés, devanagari, hebreo, árabe, símbolos), cargadas a demanda. Las escrituras de derecha a izquierda y cursivas conservan el orden de caracteres del documento: nada se reordena ni se conforma.
 - La altura de línea es `(ascender - descender + lineGap) / upem` de la fuente del primer carácter, multiplicada por la constante de holgura de Word.
 - Los contornos CFF (Noto CJK en Linux, PingFang en macOS) no tienen tabla `glyf`. El subsetter convierte curvas cúbicas en cuadráticas con tolerancia de 1/500 em y emite TrueType, así que un glifo de 72 pt sigue siendo suave al ampliarlo.
 - Un archivo de fuente referenciado por varios nombres se carga una vez; cada estilo tipográfico se convierte en un CID font Type0 con su propio subconjunto.
@@ -132,6 +133,7 @@ Las filas de tabla se dividen en el pie de página según el espacio restante; l
 | Línea base del encabezado | 0,2–2,6 pt por debajo de la de Word |
 | Marcas de agua y formas en encabezados | omitidas |
 | Espaciado automático latino–CJK | no implementado |
+| Texto bidireccional, conformado complejo | los caracteres conservan el orden del documento; el árabe y las escrituras índicas no se unen ni se reordenan |
 
 Word puede usar un estilo que el documento no declara (en la máquina de desarrollo `zh-10p` declara SimSun mientras Word dibuja con Microsoft YaHei); un estilo distinto cambia necesariamente el recuento de páginas, así que las comparaciones fijan una sola fuente.
 

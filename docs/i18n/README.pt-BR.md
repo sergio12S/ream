@@ -13,7 +13,7 @@ Sem Office. Sem LibreOffice. Sem Chromium. Sem Skia. Sem Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilação)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilação)
-[![Binary](https://img.shields.io/badge/binary-712%20KB-success.svg)](#medições)
+[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#medições)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traduções)
 
 [Sumário](#sumário) · [Compilação](#compilação) · [Uso](#uso) · [Fontes](#fontes) · [Medições](#medições) · [Diferenças conhecidas](#diferenças-conhecidas) · [Contribuição](#contribuição)
@@ -82,6 +82,7 @@ ream --version
 Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontScheme` de `theme1.xml` (`latin`, `ea`, `script="Hans"`). A ordem de resolução é a tabela de apelidos chineses (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri) e, em seguida, um índice de diretório criado sob demanda, que custa cerca de 6 ms na partida a frio.
 
 - Caracteres CJK e latinos de um mesmo run podem usar faces diferentes: cada caractere é classificado e ocupa seu próprio espaço, caindo para a fonte secundária e depois para a padrão quando falta um glifo.
+- Caracteres que nenhuma fonte escolhida desenha passam a famílias do sistema por escrita (hangul, tailandês, devanagari, hebraico, árabe, símbolos), carregadas sob demanda. Escritas da direita para a esquerda e cursivas mantêm a ordem dos caracteres do documento: nada é reordenado nem modelado.
 - A altura de linha é `(ascender - descender + lineGap) / upem` da fonte do primeiro caractere, multiplicada pela constante de folga do Word.
 - Contornos CFF (Noto CJK no Linux, PingFang no macOS) não têm tabela `glyf`. O subsetter converte curvas cúbicas em quadráticas com tolerância de 1/500 em e emite TrueType, então um glifo de 72 pt continua suave ao ser ampliado.
 - Um arquivo de fonte referenciado por vários nomes é carregado uma vez; cada face vira uma fonte CID Type0 com seu próprio subconjunto.
@@ -132,6 +133,7 @@ Linhas de tabela se dividem no pé da página conforme o espaço restante; linha
 | Linha de base do cabeçalho | 0,2–2,6 pt abaixo da do Word |
 | Marcas d'água e formas em cabeçalhos | ignoradas |
 | Espaçamento automático latino–CJK | não implementado |
+| Texto bidirecional, modelagem complexa | os caracteres mantêm a ordem do documento; árabe e escritas índicas não são ligados nem reordenados |
 
 O Word pode usar uma face que o documento não declara (na máquina de desenvolvimento, `zh-10p` declara SimSun enquanto o Word desenha com Microsoft YaHei); uma face diferente altera necessariamente a contagem de páginas, então as comparações fixam uma só fonte.
 

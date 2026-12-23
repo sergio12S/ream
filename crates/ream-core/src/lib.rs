@@ -269,6 +269,7 @@ pub struct ConvStats {
     pub font_load_ms: f64,
     pub font_scan_ms: f64,
     pub font_read_ms: f64,
+    pub font_cover_ms: f64,
     pub subset_ms: f64,
     pub parse_ms: f64,
     pub layout_ms: f64,
@@ -310,6 +311,38 @@ fn collect_fonts(doc: &Doc, defaults: &Format, out: &mut BTreeSet<String>) {
     }
 }
 
+fn collect_chars(doc: &Doc, out: &mut BTreeSet<char>) {
+    let mut take = |p: &Paragraph| {
+        for r in &p.runs {
+            out.extend(r.text.chars().filter(|c| !is_layout_mark(*c)));
+        }
+    };
+    for p in doc.paragraphs() {
+        take(p);
+    }
+    for t in doc.tables() {
+        for row in &t.row_items {
+            for cell in &row.cells {
+                for p in &cell.paras {
+                    take(p);
+                }
+            }
+        }
+    }
+    for h in doc.headers.iter().chain(doc.footers.iter()) {
+        for p in h.paragraphs() {
+            take(p);
+        }
+    }
+}
+
+/// Control and format characters take no glyph; asking a font for them only costs a lookup.
+fn is_layout_mark(c: char) -> bool {
+    matches!(c,
+        '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
+        || c.is_control()
+}
+
 pub fn convert(
     input: &Path,
     output: &Path,
@@ -335,6 +368,14 @@ pub fn convert(
     let tr = std::time::Instant::now();
     set.prefetch(&list);
     st.font_read_ms = tr.elapsed().as_secs_f64() * 1000.0;
+
+    let tc = std::time::Instant::now();
+    if !single_font {
+        let mut chars = BTreeSet::new();
+        collect_chars(&parsed.doc, &mut chars);
+        set.cover(&mut chars);
+    }
+    st.font_cover_ms = tc.elapsed().as_secs_f64() * 1000.0;
 
     let mut map = std::collections::HashMap::new();
     for n in &names {

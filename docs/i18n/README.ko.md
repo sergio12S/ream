@@ -13,7 +13,7 @@ Office도, LibreOffice도, Chromium도, Skia도, Typst도 필요 없다.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#빌드)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#빌드)
-[![Binary](https://img.shields.io/badge/binary-712%20KB-success.svg)](#측정값)
+[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#측정값)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#번역)
 
 [목차](#목차) · [빌드](#빌드) · [사용법](#사용법) · [폰트](#폰트) · [측정값](#측정값) · [알려진 차이](#알려진-차이) · [기여](#기여)
@@ -54,7 +54,7 @@ Ream은 단일 정적 바이너리로 `.docx`를 PDF로 렌더링한다. ZIP 읽
 cargo build --release
 ```
 
-산출물은 `target/release/ream`(Windows는 `ream.exe`). 릴리스 프로파일은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic=abort`를 사용하며 크기는 712,704 B.
+산출물은 `target/release/ream`(Windows는 `ream.exe`). 릴리스 프로파일은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic=abort`를 사용하며 크기는 723,968 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1`은 rustup 위치를 복원하고 인자를 전달한다. 툴체인 환경을 상속하지 않는 셸용이다. Windows에서 프로젝트 경로에 비 ASCII 문자가 있으면 `target-dir`을 ASCII 경로로 지정해야 한다. 그렇지 않으면 lld 링크가 실패한다. 이 설정은 로컬 `.cargo/config.toml`에 두며 추적하지 않는다.
 
@@ -82,6 +82,7 @@ ream --version
 폰트 이름은 문서에서 가져온다. 먼저 `styles.xml`의 `rFonts`, 다음 `theme1.xml`의 `fontScheme`(`latin`, `ea`, `script="Hans"`). 해석 순서는 중국어 폰트 별칭표(SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), 이어서 필요할 때 만드는 디렉터리 인덱스이며 콜드 스타트에서 약 6 ms.
 
 - 같은 run 안의 CJK와 라틴 문자가 서로 다른 서체를 쓸 수 있다. 문자마다 분류해 각자의 슬롯에 배치하고, 글리프가 없으면 보조 폰트, 그다음 기본 폰트로 물러난다.
+- 선택한 글꼴이 그릴 수 없는 문자는 문자 체계별 시스템 글꼴(한글, 태국어, 데바나가리, 히브리어, 아랍어, 기호)로 실행 시 대체한다. 오른쪽에서 왼쪽으로 쓰는 문자와 필기체는 문서의 문자 순서를 유지하며 재배열이나 형태 결합을 하지 않는다.
 - 줄 높이는 첫 문자 폰트의 `(ascender - descender + lineGap) / upem`에 Word의 여유 상수를 곱한 값.
 - CFF 윤곽(Linux의 Noto CJK, macOS의 PingFang)에는 `glyf` 표가 없다. 서브셋 생성은 1/500 em 허용 오차로 3차 곡선을 2차로 바꿔 TrueType으로 출력하므로 72 pt 글리프도 확대 시 매끄럽다.
 - 여러 이름이 참조하는 폰트 파일은 한 번만 읽고, 서체마다 Type0 CID 폰트 하나와 그 서브셋을 만든다.
@@ -90,8 +91,8 @@ ream --version
 
 | 항목 | 목표 | 현재 |
 |---|---|---|
-| 릴리스 바이너리 | ≤ 2 MB | 712,704 B |
-| 14 페이지, 12,572 글리프, 폰트 1종 | ≤ 60 ms | 48.3 ms |
+| 릴리스 바이너리 | ≤ 2 MB | 723,968 B |
+| 14 페이지, 12,572 글리프, 폰트 1종 | ≤ 60 ms | 50.6 ms |
 | 1 페이지, 291 글리프, 폰트 5종 | — | 34.5 ms |
 | 1 페이지, 이미지 2장, 59 글리프 | — | 28.6 ms |
 | 머리글/바닥글 포함 2 페이지, 1,110 글리프 | — | 18.4 ms |
@@ -100,7 +101,7 @@ ream --version
 | 최대 상주 메모리 | ≤ 30 MB | 23.5 MB |
 | 출력, 중국어 14 페이지, 단일 서체 | ≤ 입력의 5배 + 120 KB | 38,160 B → 65,505 B |
 | Word 내보내기와 페이지 수 비교, 동일 폰트 | 일치율 ≥ 90 % | 표본 15/16, 페이지 겹침 100 %, 같은 페이지 문자 100.0 % |
-| 코퍼스, 공개 문서 128건 | — | 115건 변환, 13건은 잘못된 파일로 거부, 평균 48.1 ms |
+| 코퍼스, 공개 문서 128건 | — | 115건 변환, 13건은 잘못된 파일로 거부, 평균 50.0 ms |
 
 소요 시간은 폰트 로딩, 파싱, 배치, 서브셋, 작성을 포함하며 프로세스 생성은 제외한다. 콜드 스타트는 개발 장비에서 50–70 ms로, 대부분 보안 소프트웨어의 바이너리 검사이며 따로 측정한다.
 
@@ -132,6 +133,7 @@ ream --version
 | 머리글 기준선 | Word보다 0.2–2.6 pt 낮다 |
 | 머리글 안의 워터마크, 도형 | 생략 |
 | 라틴 문자와 중국어 자동 간격 | 미구현 |
+| 양방향 텍스트, 복잡한 형태 | 문자는 문서가 준 순서를 유지한다. 아랍어와 인도계 문자는 연결이나 재배열을 하지 않는다 |
 
 Word는 문서가 선언하지 않은 서체를 쓸 수 있다(개발 장비에서 `zh-10p`는 SimSun을 선언하지만 Word는 Microsoft YaHei로 그린다). 서체가 다르면 페이지 수도 반드시 달라지므로 비교 시에는 폰트 하나를 고정한다.
 
