@@ -158,7 +158,7 @@ Windows 預設字型解析（不傳 `--font`）下暖身 4 次後取 10 次中�
 | 測試集 | 結果 |
 |---|---|
 | 手工回歸集（18 份附 Word 參照 PDF 的樣本） | 頁數 **18/18** 與 Word 一致；逐頁非空白字元多重集平均重合率 **99.86%**（17/18 為 100.00%，`zh-table` 為 97.53%） |
-| 公開語料集（128 份 Apache POI / ClusterFuzz 檔案） | **115** 份產生有效 PDF（`pdf-fail=0`）；**13** 份畸形壓縮套件在 ZIP EOCD/CDFH 解析階段被拒絕；**0** 次 panic；引擎平均內部耗時 **70.0 ms** |
+| 公開語料集（128 份 Apache POI / ClusterFuzz 檔案） | **115** 份產生有效 PDF（`pdf-fail=0`）；**13** 份畸形壓縮套件在 ZIP EOCD/CDFH 解析階段被拒絕；**0** 次 panic；引擎平均內部耗時 **51.8 ms**（3 次熱快取執行中位數） |
 | 附 Word 參照 PDF 的語料子集（15 份） | 頁數 **15/15** 與 Word 一致 |
 | `bug65649`（16 節、21 張表） | 總頁數 **177** 與 Word 一致；第 6 節標題落在第 87 頁（Word 在第 88 頁） |
 | 輸出確定性（PDF 的 SHA-256） | 連續兩次執行 **18/18** 位元組完全一致 |
@@ -225,20 +225,20 @@ cargo clippy --release --all-targets -- -D warnings
 
 | 路徑 | 內容 |
 |---|---|
-| `crates/ream-core` | 轉換引擎：ZIP/XML 解析、樣式與佈景主題模型、字型、排版、子集化與 PDF 寫出。 |
+| `crates/ream-core` | 轉換引擎：ZIP/XML 解析、樣式與主題模型、字型、排版、子集化與 PDF 寫出器。 |
 | `crates/ream-cli` | `ream` 命令列前端（`convert`、`parse`）。 |
-| `samples/manual` | 手寫 `.docx` 樣本（`zh-*` 與 `latin/`）以及 `src/` XML 原始檔與 `make-*.py` 產生腳本。 |
-| `samples/word-ref/manual` | 手工樣本對應的 Word 參照 PDF（已入庫，不安裝 Word 也能執行一致性比對）。 |
-| `samples/README.md` | 手工樣本索引與各樣本驗證的行為說明。 |
-| `samples/corpus` | Apache POI 公開語料（128 份），不入庫，以 `python scripts/fetch-corpus.py` 下載。 |
-| `scripts` | 語料下載與轉換、頁面重合率比對、座標探針與 Word 匯出腳本。 |
-| `docs` | 設計說明與各輪量測紀錄。 |
-| `docs/i18n` | 9 種語言的 README 與政策文件譯本。 |
-| `docs/evidence` | 早期驗證輪次保留的渲染圖片。 |
+| `samples/manual` | 手寫 `.docx` 樣本（頂層與 `latin/`），`src/` 內附 `zh-sample` 的 XML 套件來源。 |
+| `samples/word-ref/manual` | 手寫樣本對應的 Word 參照 PDF（已納入版控，無 Word 環境也可執行一致性比較）。 |
+| `samples/README.md` | 樣本索引、各自行為說明與語料組成。 |
+| `samples/corpus` | Apache POI 公開語料（不納入版控；由 `python scripts/fetch-corpus.py` 依 `samples/corpus.txt` 下載）。 |
+| `scripts` | 語料下載與轉換驗證、頁面重合度比較、Word PDF 匯出與 `cargo` 包裝腳本。 |
+| `docs/assets` | README 內嵌的 SVG 圖與 Word 對照渲染圖。 |
+| `docs/i18n` | README 譯本，以及政策文件與更新紀錄的簡體中文鏡像。 |
+| `.github/workflows` | `ci.yml`：格式檢查、Clippy、發布測試、建置與 2 MB 二進位大小檢查。 |
 
 ## 參與貢獻
 
-請先閱讀 [CONTRIBUTING.md](../../CONTRIBUTING.md) 了解建置設定、樣本重新產生、編碼規範（註解與 CLI 輸出統一英文、禁用 `unsafe`）與 CI 檢查項目。
+請先閱讀 [CONTRIBUTING.md](../../CONTRIBUTING.md) 了解建置設定、新增手寫樣本流程、編碼規範（註解與 CLI 輸出統一英文、禁用 `unsafe`）與 CI 檢查項目。
 
 安全問題回報流程見 [SECURITY.md](../../SECURITY.md)，社群行為規範見 [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md)，版本與未發布變更紀錄見 [CHANGELOG.md](../../CHANGELOG.md)。
 
@@ -253,6 +253,6 @@ Copyright (c) 2026 Tan Lei
 
 <div align="center">
 
-[![Star history](../assets/star-history.svg)](https://github.com/tanlei888/ream/stargazers)
+[![Star history](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://github.com/tanlei888/ream/stargazers)
 
 </div>

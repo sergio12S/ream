@@ -158,7 +158,7 @@ Windows・デフォルトのフォント解決（`--font` なし）で、4 回�
 | 対象セット | 結果 |
 |---|---|
 | 手作り回帰スイート（Word 参照 PDF 付き 18 件） | ページ数 **18/18** が Word と一致。ページごとの非空白文字多重集合の平均一致度 **99.86%**（17/18 件が 100.00%、`zh-table` が 97.53%） |
-| 公開コーパス（Apache POI / ClusterFuzz 計 128 件） | **115** 件が有効な PDF へ変換（`pdf-fail=0`）。**13** 件の破損 ZIP が EOCD/CDFH 解析時に拒否。**panic 0 件**。平均内部処理時間 **70.0 ms** |
+| 公開コーパス（Apache POI / ClusterFuzz 計 128 件） | **115** 件が有効な PDF へ変換（`pdf-fail=0`）。**13** 件の破損 ZIP が EOCD/CDFH 解析時に拒否。**panic 0 件**。平均内部処理時間 **51.8 ms**（ウォームキャッシュ下 3 回実行の中央値） |
 | Word 参照 PDF 付きのコーパス部分集合（15 件） | ページ数 **15/15** が Word と一致 |
 | `bug65649`（16 セクション、21 表） | 総ページ数 **177** が Word と一致。第 6 セクションの見出しは 87 ページ（Word は 88 ページ） |
 | 出力の再現性（PDF の SHA-256） | 2 回連続の実行で **18/18** がバイト単位で一致 |
@@ -225,20 +225,20 @@ cargo clippy --release --all-targets -- -D warnings
 
 | パス | 内容 |
 |---|---|
-| `crates/ream-core` | 変換エンジン：ZIP/XML 解析、スタイルとテーマモデル、フォント、レイアウト、サブセット化、PDF 出力。 |
+| `crates/ream-core` | 変換エンジン：ZIP/XML 解析、スタイルとテーマモデル、フォント、レイアウト、サブセット化、PDF ライター。 |
 | `crates/ream-cli` | `ream` CLI フロントエンド（`convert`、`parse`）。 |
-| `samples/manual` | 手作り `.docx` サンプル（`zh-*` と `latin/`）、`src/` の XML ソース、`make-*.py` 生成スクリプト。 |
-| `samples/word-ref/manual` | 手作りサンプルに対応する Word 参照 PDF（git 追跡済みのため Word なしで一致度比較を実行できる）。 |
-| `samples/README.md` | 手作りサンプルの一覧と、各ファイルが検証する動作の説明。 |
-| `samples/corpus` | 公開 Apache POI コーパス（128 件）。git 管理外で、`python scripts/fetch-corpus.py` で再取得する。 |
-| `scripts` | コーパスの取得・変換、ページ一致度の比較、座標プローブ、Word 書き出しスクリプト。 |
-| `docs` | 設計メモとラウンドごとの計測記録。 |
-| `docs/i18n` | 9 言語の README とポリシー文書の訳。 |
-| `docs/evidence` | 過去の検証で生成したレンダリング画像。 |
+| `samples/manual` | 手作り `.docx` フィクスチャ（トップレベルと `latin/`）。`src/` に `zh-sample` の XML パッケージソースを収録。 |
+| `samples/word-ref/manual` | 手作りフィクスチャの Word 参照 PDF（Git 管理されているため Word なしで照合できる）。 |
+| `samples/README.md` | フィクスチャ一覧、検証対象の挙動、コーパスの構成説明。 |
+| `samples/corpus` | Apache POI 公開コーパス（Git 管理外。`python scripts/fetch-corpus.py` が `samples/corpus.txt` から取得）。 |
+| `scripts` | コーパス取得と変換検証、ページ一致度比較、Word PDF 書き出し、`cargo` ラッパースクリプト。 |
+| `docs/assets` | README 内の SVG 図と Word との比較レンダリング画像。 |
+| `docs/i18n` | README の訳と、ポリシー文書・変更履歴の簡体字中国語ミラー。 |
+| `.github/workflows` | `ci.yml`：フォーマット、Clippy、リリーステスト、ビルド、2 MB バイナリサイズ確認。 |
 
 ## コントリビュート
 
-まず [CONTRIBUTING.md](../../CONTRIBUTING.md) を参照。ビルド構成、サンプルの再生成、コーディング規約（コメントと CLI 出力は英語、`unsafe` 禁止）と CI の確認項目が書かれている。
+まず [CONTRIBUTING.md](../../CONTRIBUTING.md) を参照。ビルド構成、手作りサンプルの追加手順、コーディング規約（コメントと CLI 出力は英語、`unsafe` 禁止）と CI の確認項目がある。
 
 セキュリティ報告は [SECURITY.md](../../SECURITY.md)、コミュニティ行動規範は [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md)、リリース済みと未リリースの変更は [CHANGELOG.md](../../CHANGELOG.md) にまとめてある。
 
@@ -253,6 +253,6 @@ Copyright (c) 2026 Tan Lei
 
 <div align="center">
 
-[![Star history](../assets/star-history.svg)](https://github.com/tanlei888/ream/stargazers)
+[![Star history](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://github.com/tanlei888/ream/stargazers)
 
 </div>

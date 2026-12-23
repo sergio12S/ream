@@ -19,6 +19,13 @@ The release binary is 769,024 B (still below the 2 MB target).
 
 - Empty paragraphs take their line height from the paragraph mark (`w:pPr/w:rPr`) rather than the document default font.
 - Justified text adjusts space widths, right indents apply per paragraph, and table cell padding and table indent use independent left and right values.
+- Star history in README uses the live `star-history.com` chart directly, with no repository-generated SVG or bot commit job.
+
+### Removed
+
+- Untracked development leftovers previously committed: four Ream-generated PDFs inside `samples/manual/`, `docs/evidence/` debug screenshots and legacy Chinese internal notes (`docs/00-项目总览.md`, `docs/01-可行性基线.md`).
+- Stale and hardcoded-path probe scripts (`probe-*.py`, `corpus-check.ps1`), the ad-hoc `make-*.py` sample generator scripts, and the custom star-history script and workflow (`scripts/star-history.py`, `.github/workflows/star-history.yml`).
+- `scripts/corpus-convert.py` now parses `--help` and arguments before running conversions, imports PyMuPDF up front and uses a true median.
 
 ### Fixed
 
@@ -29,7 +36,7 @@ The release binary is 769,024 B (still below the 2 MB target).
 - Empty `a:ea` theme slots resolve script fonts from `<a:font script="...">` using `w:themeFontLang` `w:eastAsia` (`Jpan`, `Hang`, `Hant`, `Hans`); non-script languages keep the existing fallback. With built-in font resolution (no `--font`) 18/18 manual page counts match Word, including `zh-10p` (14 pages).
 - Han glyphs missing from the chosen East Asian face fall back to Microsoft YaHei before SimSun; `ＭＳ 明朝` / `MS Mincho` resolves to `msmincho` or `msgothic` when Mincho is not installed.
 - Baselines inside table cells center the single-spaced font box vertically instead of using the first glyph's ascent, matching Word's mixed-font cell baselines.
-- `scripts/star-history.py` normalizes axis timestamps to UTC, widens tick label precision when labels collide, and fills an opaque background for dark-mode readability.
+- Repository policy, sample index and pull-request templates now point only to tracked files and current sample counts (removed broken noreply contact email and dead references to untracked internal notes).
 
 ### Documentation
 

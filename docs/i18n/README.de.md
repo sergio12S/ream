@@ -158,7 +158,7 @@ Median von 10 Läufen nach 4 Aufwärmläufen unter Windows mit Standard-Schrifta
 | Testsuite | Ergebnis |
 |---|---|
 | Manuelle Regressionssuite (18 Beispiele mit Word-Referenz-PDF) | Seitenzahl **18/18** wie bei Word; mittlere seitenweise Überlappung der Multimengen nichtleerer Zeichen **99.86%** (17/18 bei 100.00 %, `zh-table` bei 97.53 %) |
-| Öffentlicher Korpus (128 Dateien aus Apache POI / ClusterFuzz) | **115** in gültige PDFs umgewandelt (`pdf-fail=0`); **13** defekte ZIP-Archive beim Parsen von EOCD/CDFH abgewiesen; **0** Panics; mittlere interne Zeit **70.0 ms** |
+| Öffentlicher Korpus (128 Dateien aus Apache POI / ClusterFuzz) | **115** in gültige PDFs umgewandelt (`pdf-fail=0`); **13** defekte ZIP-Archive beim Parsen von EOCD/CDFH abgewiesen; **0** Panics; mittlere interne Zeit **51.8 ms** (Median aus 3 Läufen bei warmem Cache) |
 | Korpus-Teilmenge mit Word-Referenz-PDFs (15 Dokumente) | **15/15** Seitenzahlen stimmen mit Word überein |
 | `bug65649` (16 Abschnitte, 21 Tabellen) | **177** Seiten wie bei Word; Überschrift von Abschnitt 6 steht auf Seite 87 (Word: 88) |
 | Deterministische Ausgabe (SHA-256 der PDF) | **18/18** in zwei aufeinanderfolgenden Läufen bytegleich |
@@ -225,20 +225,20 @@ Die Zeilenhöhe hängt nur von Schriftmetriken und `w:spacing` ab, unabhängig v
 
 | Pfad | Inhalt |
 |---|---|
-| `crates/ream-core` | Konvertierungs-Engine: ZIP/XML-Parsing, Stil- und Theme-Modell, Schriften, Layout, Subsetting und PDF-Ausgabe. |
-| `crates/ream-cli` | `ream`-Kommandozeilenprogramm (`convert`, `parse`). |
-| `samples/manual` | Handgeschriebene `.docx`-Beispiele (`zh-*` und `latin/`) mit XML-Quellen in `src/` und Generatoren `make-*.py`. |
-| `samples/word-ref/manual` | Word-Referenz-PDFs der manuellen Beispiele (versioniert, Vergleiche laufen ohne installiertes Word). |
-| `samples/README.md` | Übersicht der manuellen Beispiele und des jeweils isolierten Verhaltens. |
-| `samples/corpus` | Öffentlicher Apache-POI-Korpus (128 Dateien), nicht versioniert, per `python scripts/fetch-corpus.py` wiederherstellbar. |
-| `scripts` | Skripte für Korpusabruf und -umwandlung, Seitenvergleich, Koordinatensonden und Word-Export. |
-| `docs` | Entwurfsnotizen und Messungen je Iteration. |
-| `docs/i18n` | Übersetzungen von README und Richtlinien in 9 Sprachen. |
-| `docs/evidence` | Gerenderte Bilder aus früheren Prüfrunden. |
+| `crates/ream-core` | Konvertierungs-Engine: ZIP/XML-Einlesen, Stil- und Themenmodell, Schriftarten, Layout, Subsetting und PDF-Writer. |
+| `crates/ream-cli` | `ream` CLI-Oberfläche (`convert`, `parse`). |
+| `samples/manual` | Manuelle `.docx`-Beispiele (Hauptverzeichnis und `latin/`), XML-Quelle von `zh-sample` in `src/`. |
+| `samples/word-ref/manual` | Word-Referenz-PDFs zu den Beispielen (versioniert für Vergleiche ohne Word). |
+| `samples/README.md` | Übersicht der Beispiele, geprüften Verhalten und Zusammensetzung des Korpus. |
+| `samples/corpus` | Öffentlicher Apache-POI-Korpus (nicht versioniert; Abruf über `python scripts/fetch-corpus.py` aus `samples/corpus.txt`). |
+| `scripts` | Korpus-Download und -Prüfung, Überlappungsvergleich, Word-PDF-Export und `cargo`-Wrapper. |
+| `docs/assets` | SVG-Diagramme und Word-Vergleichsbilder im README. |
+| `docs/i18n` | README-Übersetzungen sowie vereinfacht-chinesische Fassungen von Richtlinien und Changelog. |
+| `.github/workflows` | `ci.yml`: Formatierung, Clippy, Release-Tests, Build und 2-MB-Größenprüfung. |
 
 ## Mitwirken
 
-Zuerst [CONTRIBUTING.md](../../CONTRIBUTING.md) lesen: Build-Konfiguration, Beispielgenerierung, Codierungsregeln (Kommentare und CLI-Ausgaben auf Englisch, kein `unsafe`) und CI-Prüfungen.
+Lies [CONTRIBUTING.md](../../CONTRIBUTING.md) für Build-Konfiguration, das Hinzufügen manueller Beispiele, Codierungsregeln (Kommentare und CLI auf Englisch, kein `unsafe`) und CI-Prüfungen.
 
 Sicherheitsberichte folgen [SECURITY.md](../../SECURITY.md), Verhaltensregeln folgen [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), und veröffentlichte wie unveröffentlichte Änderungen stehen in [CHANGELOG.md](../../CHANGELOG.md).
 
@@ -253,6 +253,6 @@ Copyright (c) 2026 Tan Lei
 
 <div align="center">
 
-[![Star history](../assets/star-history.svg)](https://github.com/tanlei888/ream/stargazers)
+[![Star history](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://github.com/tanlei888/ream/stargazers)
 
 </div>

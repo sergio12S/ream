@@ -158,7 +158,7 @@ Mediana de 10 execuções após 4 de aquecimento no Windows com resolução de f
 | Conjunto | Resultado |
 |---|---|
 | Conjunto manual (18 amostras com PDF de referência do Word) | **18/18** contagens de páginas iguais às do Word; sobreposição média por página dos multiconjuntos de caracteres não vazios **99.86%** (17/18 em 100.00 %, `zh-table` em 97.53 %) |
-| Corpus público (128 arquivos Apache POI / ClusterFuzz) | **115** convertidos em PDFs válidos (`pdf-fail=0`); **13** arquivos ZIP corrompidos rejeitados ao analisar EOCD/CDFH; **0** pânicos; tempo interno médio de **70.0 ms** |
+| Corpus público (128 arquivos Apache POI / ClusterFuzz) | **115** convertidos em PDFs válidos (`pdf-fail=0`); **13** arquivos ZIP corrompidos rejeitados ao analisar EOCD/CDFH; **0** pânicos; tempo interno médio de **51.8 ms** (mediana de 3 execuções com cache quente) |
 | Subconjunto do corpus com PDF do Word (15 documentos) | **15/15** contagens de páginas iguais às do Word |
 | `bug65649` (16 seções, 21 tabelas) | **177** páginas, igual ao Word; título da seção 6 na página 87 (Word: 88) |
 | Determinismo da saída (SHA-256 do PDF) | **18/18** idênticos byte a byte em duas execuções consecutivas |
@@ -225,20 +225,20 @@ A altura da linha depende apenas das métricas da fonte e de `w:spacing`, sem de
 
 | Caminho | Conteúdo |
 |---|---|
-| `crates/ream-core` | Motor de conversão: parsing ZIP/XML, modelo de estilos e temas, fontes, diagramação, subconjuntização e escrita PDF. |
-| `crates/ream-cli` | Frontend de linha de comando `ream` (`convert`, `parse`). |
-| `samples/manual` | Amostras `.docx` escritas à mão (`zh-*` e `latin/`) com fontes XML em `src/` e geradores `make-*.py`. |
-| `samples/word-ref/manual` | PDFs de referência do Word para as amostras manuais (versionados, permitem comparar sem instalar o Word). |
-| `samples/README.md` | Índice das amostras manuais e do comportamento isolado por cada uma. |
-| `samples/corpus` | Corpus público Apache POI (128 arquivos), não rastreado, reconstruído por `python scripts/fetch-corpus.py`. |
-| `scripts` | Scripts de download e conversão do corpus, comparação de páginas, sondas de coordenadas e exportação pelo Word. |
-| `docs` | Notas de projeto e medições por iteração. |
-| `docs/i18n` | Traduções do README e políticas em 9 idiomas. |
-| `docs/evidence` | Imagens renderizadas em rodadas anteriores de verificação. |
+| `crates/ream-core` | Motor de conversão: leitura ZIP/XML, estilos e temas, resolução de fontes, layout, subsetting e saída PDF. |
+| `crates/ream-cli` | Frontend CLI `ream` (`convert`, `parse`). |
+| `samples/manual` | Amostras `.docx` manuais (raiz e `latin/`), com fonte XML do pacote `zh-sample` em `src/`. |
+| `samples/word-ref/manual` | PDFs de referência do Word para as amostras (versionados para comparar sem Word). |
+| `samples/README.md` | Índice das amostras, comportamentos testados e composição do corpus. |
+| `samples/corpus` | Corpus público do Apache POI (não versionado; baixado por `python scripts/fetch-corpus.py` de `samples/corpus.txt`). |
+| `scripts` | Download e verificação do corpus, comparação de sobreposição, exportação PDF pelo Word e wrapper do `cargo`. |
+| `docs/assets` | Diagramas SVG e renderizações de comparação com o Word no README. |
+| `docs/i18n` | Traduções do README e versões em chinês simplificado das políticas e do changelog. |
+| `.github/workflows` | `ci.yml`: formatação, Clippy, testes em release, build e limite de 2 MB no binário. |
 
 ## Contribuir
 
-Leia [CONTRIBUTING.md](../../CONTRIBUTING.md) para configuração de build, regeneração de amostras, regras de código (comentários e CLI em inglês, sem `unsafe`) e verificações de CI.
+Leia [CONTRIBUTING.md](../../CONTRIBUTING.md) para configuração de build, como adicionar amostras manuais, regras de código (comentários e CLI em inglês, sem `unsafe`) e CI.
 
 Relatos de segurança seguem [SECURITY.md](../../SECURITY.md), conduta da comunidade segue [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), e mudanças publicadas ou em andamento estão em [CHANGELOG.md](../../CHANGELOG.md).
 
@@ -253,6 +253,6 @@ Copyright (c) 2026 Tan Lei
 
 <div align="center">
 
-[![Star history](../assets/star-history.svg)](https://github.com/tanlei888/ream/stargazers)
+[![Star history](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://github.com/tanlei888/ream/stargazers)
 
 </div>

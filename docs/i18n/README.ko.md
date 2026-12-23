@@ -158,7 +158,7 @@ Windows, 기본 글꼴 해석(`--font` 생략)에서 워밍업 4회 후 10회 �
 | 테스트 세트 | 결과 |
 |---|---|
 | 수기 회귀 스위트(Word 기준 PDF가 있는 18개) | 페이지 수 **18/18**이 Word와 일치. 페이지별 비공백 문자 멀티셋 평균 일치율 **99.86%**(17/18개가 100.00%, `zh-table`은 97.53%) |
-| 공개 코퍼스(Apache POI / ClusterFuzz 128개 파일) | **115**개가 유효한 PDF로 변환(`pdf-fail=0`), **13**개의 손상된 ZIP이 EOCD/CDFH 파싱 단계에서 거부, **panic 0건**, 평균 내부 처리 시간 **70.0 ms** |
+| 공개 코퍼스(Apache POI / ClusterFuzz 128개 파일) | **115**개가 유효한 PDF로 변환(`pdf-fail=0`), **13**개의 손상된 ZIP이 EOCD/CDFH 파싱 단계에서 거부, **panic 0건**, 평균 내부 처리 시간 **51.8 ms** (캐시 준비 후 3회 실행 중앙값) |
 | Word 기준 PDF가 있는 코퍼스 하위 집합(15개) | 페이지 수 **15/15**가 Word와 일치 |
 | `bug65649`(16개 섹션, 표 21개) | 총 **177**페이지로 Word와 일치. 6번 섹션 제목은 87페이지(Word는 88페이지)에 놓임 |
 | 출력 결정론(PDF의 SHA-256) | 두 번 연속 실행에서 **18/18**이 바이트 단위로 동일 |
@@ -225,20 +225,20 @@ cargo clippy --release --all-targets -- -D warnings
 
 | 경로 | 내용 |
 |---|---|
-| `crates/ream-core` | 변환 엔진: ZIP/XML 파싱, 스타일·테마 모델, 글꼴, 레이아웃, 서브셋팅, PDF 출력. |
+| `crates/ream-core` | 변환 엔진: ZIP/XML 파싱, 스타일·테마 모델, 글꼴, 레이아웃, 서브셋팅, PDF 작성기. |
 | `crates/ream-cli` | `ream` CLI 프런트엔드(`convert`, `parse`). |
-| `samples/manual` | 직접 만든 `.docx` 샘플(`zh-*`와 `latin/`)과 `src/` XML 소스, `make-*.py` 생성 스크립트. |
-| `samples/word-ref/manual` | 수기 샘플에 대응하는 Word 기준 PDF(git 추적 대상이므로 Word 없이도 일치도 비교를 돌릴 수 있다). |
-| `samples/README.md` | 수기 샘플 목록과 각 샘플이 검증하는 동작 설명. |
-| `samples/corpus` | 공개 Apache POI 코퍼스(128개 파일)로 git에는 없고 `python scripts/fetch-corpus.py`로 다시 받는다. |
-| `scripts` | 코퍼스 수집·변환, 페이지 일치율 비교, 좌표 프로브, Word 수출 스크립트 |
-| `docs` | 설계 노트와 회차별 측정 기록. |
-| `docs/i18n` | 9개 언어로 된 README와 정책 문서 번역. |
-| `docs/evidence` | 이전 검증 라운드의 렌더링 이미지. |
+| `samples/manual` | 수기 `.docx` 픽스처(최상위 및 `latin/`). `src/`에 `zh-sample`의 XML 패키지 소스 포함. |
+| `samples/word-ref/manual` | 수기 픽스처의 Word 참조 PDF(Git 추적 대상이라 Word 없이도 일치 검사 가능). |
+| `samples/README.md` | 픽스처 색인, 검증 대상 동작과 코퍼스 구성 설명. |
+| `samples/corpus` | Apache POI 공개 코퍼스(Git 추적 안 함. `python scripts/fetch-corpus.py`가 `samples/corpus.txt`로부터 받음). |
+| `scripts` | `fetch-corpus.py`, `corpus-convert.py`, `paginate-compare.py`, `word-export.ps1`, `cargo.ps1` 도구 모음. |
+| `docs/assets` | README에 넣은 SVG 다이어그램과 Word 비교 렌더링 이미지. |
+| `docs/i18n` | README 번역본과 정책 문서·변경 이력의 중국어 간체 미러. |
+| `.github/workflows` | `ci.yml`: 포맷 검사, Clippy, 릴리스 테스트, 빌드 및 2 MB 바이너리 크기 확인. |
 
 ## 기여하기
 
-먼저 [CONTRIBUTING.md](../../CONTRIBUTING.md)를 읽으면 빌드 설정, 샘플 재생성, 코딩 규칙(주석과 CLI 출력은 영어, `unsafe` 금지)과 CI 검사 항목을 확인할 수 있다.
+빌드 설정, 수기 샘플 추가 절차, 코딩 규칙(주석과 CLI 출력은 영어, `unsafe` 금지)과 CI 검사 항목은 [CONTRIBUTING.md](../../CONTRIBUTING.md)에 있다.
 
 보안 문제 신고는 [SECURITY.md](../../SECURITY.md), 커뮤니티 행동 규범은 [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), 릴리스 및 미릴리스 변경 내역은 [CHANGELOG.md](../../CHANGELOG.md)에 있다.
 
@@ -253,6 +253,6 @@ Copyright (c) 2026 Tan Lei
 
 <div align="center">
 
-[![Star history](../assets/star-history.svg)](https://github.com/tanlei888/ream/stargazers)
+[![Star history](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://github.com/tanlei888/ream/stargazers)
 
 </div>

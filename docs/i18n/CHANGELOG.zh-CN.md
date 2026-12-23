@@ -19,6 +19,13 @@
 
 - 空段落行高按段落标记（`w:pPr/w:rPr`）计算，不再统一取文档默认字体行高。
 - 两端对齐调整空格宽度；按段落应用右缩进；单元格内边距与表格缩进区分左右取值。
+- README 的 Star history 直接嵌入 `star-history.com` 实时图，不再使用仓库内生成的 SVG 或定时机器人提交任务。
+
+### Removed
+
+- 此前误入库的开发临时文件：`samples/manual/` 内 4 个 Ream 自己输出的 PDF、`docs/evidence/` 调试截图，以及早期中文内部笔记（`docs/00-项目总览.md`、`docs/01-可行性基线.md`）。
+- 含本机硬编码路径或已过时的探针脚本（`probe-*.py`、`corpus-check.ps1`）、零散的 `make-*.py` 样本生成脚手架，以及自绘星标图脚本和工作流（`scripts/star-history.py`、`.github/workflows/star-history.yml`）。
+- `scripts/corpus-convert.py` 改为先解析 `--help` 与参数再执行转换，提前导入 PyMuPDF，并用真正中位数计算体积比。
 
 ### Fixed
 
@@ -29,7 +36,7 @@
 - 主题的 `a:ea` 为空时，按 `w:themeFontLang` 的 `w:eastAsia` 解析 `<a:font script="...">` 脚本字体（`Jpan`、`Hang`、`Hant`、`Hans`），非脚本语言保持原有回退逻辑。内置字体解析（不传 `--font`）下 18/18 手工样本页数与 Word 一致（含 `zh-10p` 的 14 页）。
 - 指定东亚字体缺字形时汉字回退优先使用微软雅黑再回退宋体；`ＭＳ 明朝` / `MS Mincho` 映射到 `msmincho`，系统未安装时回退到 `msgothic`。
 - 表格单元格内行基线改为垂直居中单倍字体框，不再取首字符 ascent，与 Word 混合字体单元格基线一致。
-- `scripts/star-history.py` 横轴时间统一按 UTC 格式化，标签碰撞时自动提升时间精度，并填充不透明底色以兼容深色模式显示。
+- 仓库政策文档、样本索引与 PR 模板中的引用统一指向已入库文件与当前样本数（替换无法收信的 noreply 邮箱，清除对已删内部笔记的失效引用）。
 
 ### Documentation
 

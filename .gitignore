@@ -1,21 +1,23 @@
 # Build artifacts
 /target/
 
-# Local build override (target-dir on an ASCII path to avoid lld failures)
+# Local cargo config (e.g. target-dir override on ASCII paths)
 /.cargo/
 
-# Local pip config placeholder
+# Local pip configuration override
 /.pip.conf
 
-# Regression script output
+# Regression script outputs and Python bytecode
 /.cmp/
 /.corpus-out/
 __pycache__/
 *.pyc
 
-# Corpus and Word reference PDFs rebuilt locally per CONTRIBUTING
+# Untracked test corpora and Word reference PDFs rebuilt locally per CONTRIBUTING.md
 /samples/corpus/
 /samples/word-ref/corpus/
 
-# Temporary copies made during docx packaging
+# Packaging scratch files and OS metadata
 *.tmp
+.DS_Store
+Thumbs.db

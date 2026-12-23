@@ -10,7 +10,7 @@ This policy applies to issues, pull requests, commit messages, code review and a
 
 - Discuss the code, the document format and the measurements, not the person who wrote them.
 - Support a claim about rendering with a document, a page number or a measurement. "Looks wrong" without a reproducible input is not a bug report.
-- Accept that a proposal may be declined. Scope decisions are recorded in the README and the feasibility baseline.
+- Accept that a proposal may be declined. Scope decisions are recorded in the Capabilities and Known gaps sections of `README.md`.
 - Respect that contributors work in different languages. English is the working language for code comments and commit messages; discussions in other languages are welcome.
 
 ## Unacceptable behaviour
@@ -22,7 +22,7 @@ This policy applies to issues, pull requests, commit messages, code review and a
 
 ## Reporting
 
-Report a violation to the maintainer at `tanlei888@users.noreply.github.com`. Reports are read privately. The maintainer may edit or delete comments, close threads, or block accounts, and will state the reason to the person concerned.
+Report a violation privately through a GitHub Security Advisory on this repository or by email at `2517613727@qq.com`. Reports are read privately by the maintainer. The maintainer may edit or remove comments, close threads, or block accounts, and will state the reason to the person concerned.
 
 ## Attribution
 

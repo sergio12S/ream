@@ -158,7 +158,7 @@ Median of 10 runs after 4 warm-up runs on Windows with default font resolution (
 | Suite | Result |
 |---|---|
 | Manual suite (18 samples with Word reference PDFs) | 18/18 page counts match Word; mean per-page non-whitespace character overlap **99.86%** (17/18 at 100.00%, `zh-table` 97.53%) |
-| Public corpus (128 Apache POI / ClusterFuzz files) | **115** converted to valid PDFs (`pdf-fail=0`); **13** malformed archives rejected at ZIP EOCD/CDFH parsing; **0** panics; **70.0 ms** mean internal time |
+| Public corpus (128 Apache POI / ClusterFuzz files) | **115** converted to valid PDFs (`pdf-fail=0`); **13** malformed archives rejected at ZIP EOCD/CDFH parsing; **0** panics; **51.8 ms** mean internal time (median of 3 warm-cache runs) |
 | Corpus subset with Word reference PDFs (15 documents) | **15/15** page counts match Word |
 | `bug65649` (16 sections, 21 tables) | **177** pages, matching Word's total; section 6 heading lands on page 87 (Word: 88) |
 | Deterministic output (`sha256` of generated PDFs) | **18/18** byte-identical across two consecutive runs |
@@ -227,18 +227,18 @@ Line height is computed from font metrics and `w:spacing`, independent of any re
 |---|---|
 | `crates/ream-core` | Conversion engine: ZIP/XML parsing, style and theme model, fonts, layout, subsetting, PDF writer. |
 | `crates/ream-cli` | `ream` CLI front end (`convert`, `parse`). |
-| `samples/manual` | Handwritten `.docx` samples (`zh-*` and `latin/`) plus `src/` XML sources and `make-*.py` generators. |
-| `samples/word-ref/manual` | Word reference PDFs for the manual samples (tracked so parity checks run without Word). |
-| `samples/README.md` | Index of manual samples and what each one isolates. |
-| `samples/corpus` | Public Apache POI corpus (128 files), untracked, rebuilt by `python scripts/fetch-corpus.py`. |
-| `scripts` | Corpus fetching and conversion, page-overlap comparison, probe and Word export scripts. |
-| `docs` | Design notes and per-round measurements. |
-| `docs/i18n` | README and policy-document translations in 9 languages. |
-| `docs/evidence` | Rendered verification images from earlier rounds. |
+| `samples/manual` | Manual `.docx` fixtures (top-level and `latin/`), with XML package source of `zh-sample` in `src/`. |
+| `samples/word-ref/manual` | Word reference PDFs for the manual fixtures (tracked so parity checks run without Word). |
+| `samples/README.md` | Index of manual fixtures, tested behaviours and corpus composition. |
+| `samples/corpus` | Public Apache POI corpus (untracked; rebuilt by `python scripts/fetch-corpus.py` from `samples/corpus.txt`). |
+| `scripts` | Corpus download and conversion checks, page-overlap comparison, Word PDF export and `cargo` wrapper. |
+| `docs/assets` | SVG diagrams and Word comparison renders embedded in the README. |
+| `docs/i18n` | README translations and Simplified Chinese mirrors of policy documents and changelog. |
+| `.github/workflows` | `ci.yml`: formatting, Clippy, release tests, build and 2 MB binary size check. |
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for build setup, sample regeneration, coding rules (English comments and CLI output, no `unsafe` code) and CI checks.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for build setup, adding manual samples, coding rules (English comments and CLI output, no `unsafe` code) and CI checks.
 
 Security reports follow [SECURITY.md](SECURITY.md), community conduct follows [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and released and unreleased changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
@@ -253,6 +253,6 @@ Copyright (c) 2026 Tan Lei
 
 <div align="center">
 
-[![Star history](docs/assets/star-history.svg)](https://github.com/tanlei888/ream/stargazers)
+[![Star history](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://github.com/tanlei888/ream/stargazers)
 
 </div>
