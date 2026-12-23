@@ -13,7 +13,7 @@ struct Pt {
 struct Builder {
     contours: Vec<Vec<Pt>>,
     cur: Vec<Pt>,
-    /// 三次曲线转二次时的容差，单位为字体单位。
+    /// Tolerance for converting cubics to quadratics, in font units.
     tol: f32,
 }
 
@@ -26,7 +26,7 @@ impl Builder {
         }
     }
 
-    // 最后一个轮廓在 close 之后仍需落表，否则丢失。
+    // The final contour must be recorded after close, or it is lost.
     fn flush(&mut self) {
         if !self.cur.is_empty() {
             self.contours.push(std::mem::take(&mut self.cur));
@@ -37,8 +37,8 @@ impl Builder {
         self.cur.iter().rev().find(|p| p.on).map(|p| (p.x, p.y))
     }
 
-    /// 三次曲线按 0.5 递归细分，每段用一条二次曲线拟合，误差在容差内即落表。
-    /// CFF 轮廓只有三次曲线，TrueType 的 glyf 只能存二次曲线，故需要这一步。
+    /// Subdivide a cubic at 0.5 and fit one quadratic per piece; record it once the error is within tolerance.
+    /// CFF outlines are cubic only while TrueType glyf stores quadratics, so this step is required.
     fn cubic(&mut self, p0: (f32, f32), c1: (f32, f32), c2: (f32, f32), p3: (f32, f32), depth: u8) {
         let mid = (
             (p0.0 + 3.0 * c1.0 + 3.0 * c2.0 + p3.0) / 8.0,
@@ -68,7 +68,7 @@ impl Builder {
         self.cubic(f, e, cc, p3, depth + 1);
     }
 
-    /// 在 t=1/4 与 t=3/4 处比较三次曲线与拟合的二次曲线。
+    /// Compare the cubic with the fitted quadratic at t=1/4 and t=3/4.
     fn flat_enough(
         &self,
         p0: (f32, f32),
@@ -235,8 +235,8 @@ fn build_glyph(contours: &[Vec<Pt>]) -> (Vec<u8>, i16, i16, i16, i16, u16, u16) 
     )
 }
 
-/// 生成只含所需字形的 TrueType 字体。返回字体字节与旧 gid 到新 gid 的映射。
-/// CFF 轮廓的三次曲线在这里转成二次，输出统一是 TrueType。
+/// Build a TrueType font holding only the needed glyphs. Returns the bytes and the old-to-new gid map.
+/// Cubic CFF outlines become quadratics here, so output is always TrueType.
 pub fn subset(face: &Face<'_>, upem: u16, used: &BTreeSet<u16>) -> (Vec<u8>, BTreeMap<u16, u16>) {
     let old_gids: Vec<u16> = {
         let mut v: Vec<u16> = used.iter().copied().filter(|g| *g != 0).collect();
@@ -263,7 +263,7 @@ pub fn subset(face: &Face<'_>, upem: u16, used: &BTreeSet<u16>) -> (Vec<u8>, BTr
 
     loca.extend_from_slice(&be32(0));
 
-    // gid 0：空字形
+    // gid 0: empty glyph
     let adv0 = face.glyph_hor_advance(GlyphId(0)).unwrap_or(0);
     hmtx.extend_from_slice(&be16(adv0));
     hmtx.extend_from_slice(&be16s(0));
@@ -272,7 +272,7 @@ pub fn subset(face: &Face<'_>, upem: u16, used: &BTreeSet<u16>) -> (Vec<u8>, BTr
 
     for g in &old_gids {
         let mut b = Builder::new(upem as f32 * 0.002);
-        // 无轮廓字形（空格等）返回 None，按空字形处理。
+        // Outline-less glyphs (spaces and similar) report nothing and become empty glyphs.
         face.outline_glyph(GlyphId(*g), &mut b);
         b.flush();
         let (data, xmin, ymin, xmax, ymax, contours, points) = build_glyph(&b.contours);

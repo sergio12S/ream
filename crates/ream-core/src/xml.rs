@@ -1,7 +1,7 @@
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 
-/// 解码 OOXML 属性与文本中的实体。不处理 DTD 自定义实体。
+/// Decode entities in OOXML attributes and text. Custom DTD entities stay unsupported.
 pub fn unescape(s: &str) -> String {
     if !s.contains('&') {
         return s.to_string();
@@ -61,7 +61,7 @@ pub fn attr(e: &BytesStart<'_>, key: &[u8]) -> Option<String> {
     None
 }
 
-/// OOXML 布尔属性：缺省 `w:val` 视为 true，`0`/`false`/`off` 为 false。
+/// OOXML boolean: absent `w:val` means true; `0`, `false` and `off` mean false.
 pub fn attr_bool(e: &BytesStart<'_>) -> Option<bool> {
     match attr(e, b"val") {
         None => Some(true),

@@ -1,4 +1,4 @@
-//! 图片尺寸探测与 PNG 解码。输出统一为 8 位 RGB 或 RGBA 像素。
+//! Image size probing and PNG decoding. Output is always 8-bit RGB or RGBA pixels.
 
 use miniz_oxide::inflate::decompress_to_vec_zlib;
 
@@ -20,7 +20,7 @@ impl Kind {
     }
 }
 
-/// JPEG 的宽、高与分量数（1 灰度、3 彩色）。
+/// JPEG width, height and component count (1 grayscale, 3 colour).
 pub fn jpeg_info(data: &[u8]) -> Option<(u32, u32, u8)> {
     let mut i = 2;
     while i + 9 < data.len() {
@@ -56,7 +56,7 @@ pub struct Media {
 pub struct Decoded {
     pub w: u32,
     pub h: u32,
-    /// 3 为 RGB，4 为 RGBA。
+    /// 3 for RGB, 4 for RGBA.
     pub channels: u8,
     pub pixels: Vec<u8>,
 }
@@ -65,7 +65,7 @@ fn be32(b: &[u8], off: usize) -> u32 {
     u32::from_be_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]])
 }
 
-/// 仅支持 8 位、非隔行 PNG；其余返回 `None`，调用方跳过该图。
+/// Accepts 8-bit non-interlaced PNG only; anything else reports `None` and the caller skips the image.
 pub fn png_decode(data: &[u8]) -> Option<Decoded> {
     if Kind::detect(data) != Some(Kind::Png) {
         return None;
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn jpeg_sof_is_parsed() {
-        // SOI + APP0 段（空）+ SOF0 声明 100×50、3 分量
+        // SOI + empty APP0 + SOF0 declaring 100x50 with 3 components
         let mut d = vec![0xFF, 0xD8];
         d.extend_from_slice(&[0xFF, 0xE0, 0x00, 0x02]);
         d.extend_from_slice(&[0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x32, 0x00, 0x64, 0x03]);

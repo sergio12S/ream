@@ -2,7 +2,7 @@ use quick_xml::events::Event;
 
 use crate::xml::{attr, reader};
 
-/// 主题字体组。`ea` 通常为空，中文实际由 `script="Hans"` 指定。
+/// Theme font group. `ea` is usually empty; Chinese comes from `script="Hans"`.
 #[derive(Debug, Clone, Default)]
 pub struct FontGroup {
     pub latin: String,
@@ -25,13 +25,13 @@ impl Theme {
         }
     }
 
-    /// `w:asciiTheme` / `w:hAnsiTheme` 指向的西文字体。
+    /// Latin font behind `w:asciiTheme` / `w:hAnsiTheme`.
     pub fn latin_for(&self, key: &str) -> Option<String> {
         let g = self.group(key);
         (!g.latin.is_empty()).then(|| g.latin.clone())
     }
 
-    /// `w:eastAsiaTheme` 指向的中文字体。
+    /// East Asian font behind `w:eastAsiaTheme`.
     pub fn east_asian_for(&self, key: &str) -> Option<String> {
         let g = self.group(key);
         let pick = if g.ea.is_empty() { &g.hans } else { &g.ea };

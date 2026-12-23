@@ -29,7 +29,7 @@ pub struct StyleTable {
 }
 
 impl StyleTable {
-    /// 沿 `basedOn` 链从根到叶叠加，起点是 `docDefaults`。
+    /// Fold along the `basedOn` chain from root to leaf, starting at `docDefaults`.
     pub fn resolve(&self, id: &str) -> Format {
         let mut chain = Vec::new();
         let mut cur = Some(id.to_string());
@@ -54,7 +54,7 @@ impl StyleTable {
         out
     }
 
-    /// `basedOn` 链上的段落属性，起点是 `docDefaults`。
+    /// Paragraph properties along the `basedOn` chain, starting at `docDefaults`.
     pub fn resolve_para(&self, id: &str) -> ParaFormat {
         let mut chain = Vec::new();
         let mut cur = Some(id.to_string());
@@ -87,7 +87,7 @@ impl StyleTable {
 struct Ctx {
     theme: Theme,
     in_defaults: bool,
-    /// 位于 `docDefaults/pPrDefault` 或某个样式的 `pPr` 内。
+    /// Sits in `docDefaults/pPrDefault` or inside a style `pPr`.
     in_ppr: bool,
     cur: Option<(String, StyleDef)>,
     depth: usize,

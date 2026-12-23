@@ -1,15 +1,17 @@
-# 安全策略
+# Security policy
 
-## 报告方式
+**English** | [简体中文](SECURITY.zh-CN.md)
 
-解析器直接处理不可信的 `.docx`。崩溃、越界读写、无限循环、内存放大都属于安全问题。
+## Reporting
 
-- 优先用 GitHub 仓库的私密安全公告（Security Advisories）提交，或私下联系维护者。
-- 附最小复现样本与命令行参数；样本能说明问题即可，不必包含真实文档内容。
-- 公开 issue 请只描述现象，不要贴可被直接利用的样本。
+The parser consumes untrusted `.docx` input. Crashes, out-of-bounds access, non-terminating loops and memory amplification all count as security issues.
 
-## 范围
+- Report through a private GitHub Security Advisory on the repository, or contact the maintainer directly.
+- Attach a minimal reproducing package and the command line used. The sample only needs to demonstrate the defect; real document content is unnecessary.
+- A public issue should describe the symptom only, without a package that can be exploited as-is.
 
-- 输入侧：`.docx` 包内任意部件（ZIP、XML、图片、字体文件）。
-- 关注：panic、OOM、超长循环、ZIP 内条目名被当作文件路径使用。
-- 不在范围：渲染结果与 Word 的像素级差异、未实现的格式特性，这些按 `docs/01-可行性基线.md` 记录的已知限制处理。
+## Scope
+
+- Input: any part inside a `.docx` package — ZIP, XML, images, font files.
+- Concerned with: panics, out-of-memory, unbounded loops, and ZIP entry names used as filesystem paths.
+- Out of scope: pixel-level differences from Word output and unimplemented format features, which are tracked as known limits in `docs/01-可行性基线.md`.

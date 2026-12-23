@@ -65,18 +65,18 @@ fn utf16_hex(c: char) -> String {
     s
 }
 
-/// 一套字体的子集数据与字形重编号表，下标与 `FontSet` 的槽一致。
+/// Subset data and glyph renumbering for one font, indexed like `FontSet` slots.
 pub type Subset = (Vec<u8>, BTreeMap<u16, u16>);
 
 enum Payload {
-    /// JPEG 直接以 DCTDecode 嵌入，不解码。
+    /// JPEG embeds as DCTDecode without decoding.
     Jpeg {
         w: u32,
         h: u32,
         gray: bool,
         data: Vec<u8>,
     },
-    /// 解码后的 8 位像素，RGB 与可选的 alpha 平面分开写。
+    /// Decoded 8-bit pixels, written as a separate RGB plane and an optional alpha plane.
     Raw {
         w: u32,
         h: u32,
@@ -97,7 +97,7 @@ pub fn write_pdf(
     let n_slots = subsets.len();
     let first_page = 3usize;
     let first_content = first_page + n_pages;
-    // 每套字体占 5 个对象：Type0、CIDFont、FontDescriptor、FontFile2、ToUnicode。
+    // Each font takes 5 objects: Type0, CIDFont, FontDescriptor, FontFile2, ToUnicode.
     let first_font = first_content + n_pages;
     let obj_type0 = |k: usize| first_font + k * 5;
 
@@ -156,7 +156,7 @@ pub fn write_pdf(
         .map(|k| format!("/F{} {} 0 R ", k + 1, obj_type0(k)))
         .collect();
 
-    // 图片对象排在全部字体对象之后，只为被页面引用的媒体分配对象号。
+    // Image objects follow all font objects; only page-referenced media gets an object number.
     let mut used: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
     for p in &layout.pages {
         for im in &p.images {
@@ -265,7 +265,7 @@ pub fn write_pdf(
                 ));
             }
         }
-        // 底纹先填、边框后描，两者都压在文字之下。
+        // Shading fills first and borders stroke after; both sit under the text.
         if page.rects.iter().any(|r| r.fill.is_some()) {
             cs.push_str("q\n");
             for r in &page.rects {
@@ -332,7 +332,7 @@ pub fn write_pdf(
                         continue;
                     };
                     if let Some((px, padv)) = prev {
-                        // 布局位置与字体前进量的差额靠 TJ 位移补齐，制表位跳空即由此表达。
+                        // TJ offsets absorb the gap between layout position and cumulative advance; tab jumps ride on this.
                         let adj = -(gl.x - (px + padv)) * 1000.0 / size;
                         if adj.abs() >= 0.5 {
                             tj.push_str(&format!("{:.1} ", adj));
@@ -420,7 +420,7 @@ pub fn write_pdf(
         let face = match set.face(k) {
             Some(f) => f,
             None => {
-                // 无法解析的槽不会被引用，占位以保证对象号连续。
+                // Unresolvable slots are never referenced; placeholders keep object numbers contiguous.
                 w.begin(t0 + 2);
                 w.raw("<< /Type /FontDescriptor /FontName /ReamFont /Flags 4 /FontBBox [0 0 0 0] /ItalicAngle 0 /Ascent 0 /Descent 0 /CapHeight 0 /StemV 80 >>\n");
                 w.end();

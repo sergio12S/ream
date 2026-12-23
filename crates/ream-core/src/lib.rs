@@ -24,7 +24,7 @@ pub struct Parsed {
     pub media: Vec<image::Media>,
 }
 
-/// 从 `document.xml.rels` 取出图片关系，返回 (关系 id, 包内路径)。
+/// Collect image relationships from `document.xml.rels` as (relationship id, package path).
 fn images_from_rels(xml: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut r = xml::reader(xml);
@@ -84,7 +84,7 @@ fn read_rels(c: &mut container::Container) -> (HashMap<String, String>, Vec<(Str
     (paths, images)
 }
 
-/// 读取页眉页脚部件的图片关系，把媒体追加到共享表并返回该部件的 id 映射。
+/// Read image relationships of a header or footer part, append media to the shared list, and return the part id map.
 fn part_media(
     c: &mut container::Container,
     part: &str,
@@ -143,8 +143,8 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
         Some(Ok(s)) => styles::parse_styles(&s, &theme),
         _ => styles::StyleTable::default(),
     };
-    // 默认制表位间距：先按 `settings.xml` 的 `defaultTabStop` 取，缺省 720 twips。
-    // `evenAndOddHeaders` 与它同文件，一并在这轮扫描里取出。
+    // Default tab interval: take `defaultTabStop` from `settings.xml`, else 720 twips.
+    // `evenAndOddHeaders` lives in the same file, so this pass reads both.
     let (default_tab, even_odd) = match c.read("word/settings.xml") {
         Some(Ok(x)) => {
             let mut r = xml::reader(&x);
@@ -178,8 +178,8 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
     let mut doc = doc::parse_document(&dxml, &styles, &theme, &media_map);
     doc.default_tab = default_tab;
 
-    // 各节的页眉页脚引用先去重解析成部件，再把槽位折算成部件下标。
-    // 是否使用 first / even 由 `titlePg` 与 `evenAndOddHeaders` 决定，排版阶段再选。
+    // Resolve each section header/footer reference once into a part, then map slots to part indices.
+    // `titlePg` and `evenAndOddHeaders` decide whether first and even apply; layout picks the slot.
     let mut part_of: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for is_head in [true, false] {
         let refs: Vec<String> = doc
@@ -262,7 +262,7 @@ pub struct ConvStats {
     pub skipped_tables: usize,
     pub images: usize,
     pub skipped_images: usize,
-    /// 实际加载的字体数，含默认字体。
+    /// Fonts actually loaded, default included.
     pub fonts: usize,
     pub pdf_bytes: usize,
     pub font_bytes: usize,

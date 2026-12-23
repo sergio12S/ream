@@ -1,4 +1,4 @@
-//! 端到端冒烟：把仓库里的样例转成 PDF，检查输出是完整的 PDF 1.7 文件。
+//! End-to-end smoke test: convert a repository sample and check the result is a complete PDF 1.7 file.
 
 mod common;
 

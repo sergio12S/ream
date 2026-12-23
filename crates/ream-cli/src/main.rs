@@ -12,15 +12,15 @@ usage:
   ream --help | --version
 
 options:
-  --font <path>  字体文件，接受 ttf、ttc、otf；缺省时按平台候选路径查找，也可用
-                 环境变量 REAM_FONT 指定
-  --size <pt>    文档未声明字号时使用的默认值，缺省 10.5
-  --single       全部字符使用同一字体，便于与 Word 的渲染结果逐字对照";
+  --font <path>  Font file, ttf, ttc or otf. When omitted, platform candidates are
+                 tried and REAM_FONT is honoured
+  --size <pt>    Size used when the document declares none; defaults to 10.5
+  --single       Use one font for every character, for glyph-level comparison with Word";
 
 const DEFAULT_PT: f32 = 10.5;
 
-/// 缺省字体候选，按平台常见的中日韩字体排列。表格引擎按字符槽选字体，
-/// 候选只需覆盖常用汉字与拉丁字母。
+/// Default font candidates in per-platform order of common East Asian fonts. Layout
+/// picks fonts per character slot, so candidates only need Han and Latin coverage.
 const FONT_CANDIDATES: &[&str] = &[
     r"C:\Windows\Fonts\Deng.ttf",
     r"C:\Windows\Fonts\msyh.ttc",
@@ -56,14 +56,14 @@ fn main() -> ExitCode {
     }
 }
 
-/// 字体来源优先级：`--font` > `REAM_FONT` > 平台候选路径。
+/// Font precedence: `--font`, then `REAM_FONT`, then platform candidates.
 fn resolve_font(explicit: Option<&str>) -> Result<PathBuf, String> {
     if let Some(p) = explicit {
         let path = Path::new(p);
         return if path.is_file() {
             Ok(path.to_path_buf())
         } else {
-            Err(format!("字体文件不存在: {p}"))
+            Err(format!("font file not found: {p}"))
         };
     }
     if let Some(v) = std::env::var_os("REAM_FONT") {
@@ -71,7 +71,10 @@ fn resolve_font(explicit: Option<&str>) -> Result<PathBuf, String> {
         return if path.is_file() {
             Ok(path)
         } else {
-            Err(format!("REAM_FONT 指向的文件不存在: {}", path.display()))
+            Err(format!(
+                "REAM_FONT points at a missing file: {}",
+                path.display()
+            ))
         };
     }
     FONT_CANDIDATES
@@ -79,8 +82,7 @@ fn resolve_font(explicit: Option<&str>) -> Result<PathBuf, String> {
         .map(PathBuf::from)
         .find(|p| p.is_file())
         .ok_or_else(|| {
-            "找不到可用的中文字体：用 --font <ttf|ttc|otf> 指定，或设置环境变量 REAM_FONT"
-                .to_string()
+            "no usable font found: pass --font <ttf|ttc|otf> or set REAM_FONT".to_string()
         })
 }
 

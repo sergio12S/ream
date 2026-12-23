@@ -3,24 +3,24 @@ use std::path::{Path, PathBuf};
 
 use ttf_parser::Face;
 
-/// 字体文件与 TTC 子字体序号。
+/// A font file plus the sub-font index inside a TTC.
 pub struct Slot {
     pub data: Vec<u8>,
     pub index: u32,
-    /// 文件路径与子字体序号，用于同一文件被多个字体名引用时去重。
+    /// File path and sub-font index; deduplicates one file referenced by several names.
     pub key: String,
 }
 
-/// 按字体名解析到文件，槽 0 固定为默认字体。
+/// Resolve font names to files; slot 0 is always the default font.
 pub struct FontSet {
     slots: Vec<Slot>,
     by_name: HashMap<String, usize>,
-    /// 字体目录。按文件名直接命中，未命中时才建立全目录索引。
+    /// Font directories. A file-name hit comes first; only a miss builds the directory index.
     dirs: Vec<PathBuf>,
     files: Option<HashMap<String, PathBuf>>,
 }
 
-/// 中文字体名到字体文件主名的映射。第三项是 TTC 内的序号。
+/// Map from Chinese font names to font file stems. The third field is the index inside a TTC.
 const ALIASES: &[(&str, &str, u32)] = &[
     ("宋体", "simsun", 0),
     ("新宋体", "simsun", 1),
@@ -61,7 +61,7 @@ const ALIASES: &[(&str, &str, u32)] = &[
     ("couriernew", "cour", 0),
 ];
 
-/// 字体名归一化：去掉空格、连字符、下划线与引号并转小写。
+/// Normalize a font name: drop spaces, hyphens, underscores and quotes, then lower-case.
 fn normalize(name: &str) -> String {
     name.chars()
         .filter(|c| !matches!(c, ' ' | '-' | '_' | '\'' | '"'))
@@ -147,7 +147,7 @@ impl FontSet {
         })
     }
 
-    /// 按字体文件主名找路径：先直接尝试扩展名，失败时建立全目录索引。
+    /// Find a path by font-file stem: try known extensions first, then build the directory index.
     fn lookup(&mut self, stem: &str) -> Option<PathBuf> {
         for d in &self.dirs {
             for ext in ["ttf", "ttc", "otf", "TTF", "TTC", "OTF"] {
@@ -167,7 +167,7 @@ impl FontSet {
         self.files.as_ref().and_then(|m| m.get(stem).cloned())
     }
 
-    /// 批量解析字体名，文件读取并行进行。未命中索引的名字落到默认字体。
+    /// Resolve font names in bulk with parallel reads. Names missing from the index use the default font.
     pub fn prefetch(&mut self, names: &[String]) {
         let mut todo: Vec<(String, u32, Option<PathBuf>)> = Vec::new();
         for name in names {
@@ -233,7 +233,7 @@ impl FontSet {
         }
     }
 
-    /// 字体名对应的槽号；无法解析时落到默认字体。
+    /// Slot for a font name; unresolved names use the default font.
     pub fn resolve(&mut self, name: &str) -> usize {
         let key = normalize(name);
         if key.is_empty() {
@@ -269,7 +269,7 @@ impl FontSet {
             }
             _ => 0,
         };
-        // 解析失败也登记，避免同一名字反复读盘。
+        // Record failures too, so a bad name costs one read, not one per run.
         self.by_name.insert(key, slot);
         slot
     }
@@ -291,18 +291,18 @@ impl FontSet {
         Face::parse(&s.data, s.index).ok()
     }
 
-    /// 全部已加载字体的 face，排版阶段一次取出后复用。
+    /// Faces of all loaded fonts, fetched once and reused during layout.
     pub fn faces(&self) -> Vec<Option<Face<'_>>> {
         (0..self.slots.len()).map(|i| self.face(i)).collect()
     }
 }
 
-/// 排版需要的字体度量，比例为 em。
+/// Font metrics needed for layout, as ratios of em.
 #[derive(Debug, Clone, Copy)]
 pub struct Metrics {
     pub upem: f32,
     pub ascent: f32,
-    /// 带符号的下伸值，通常为负。
+    /// Signed descent, usually negative.
     pub descender: f32,
     pub line_gap: f32,
 }
@@ -318,7 +318,7 @@ impl Metrics {
         }
     }
 
-    /// 字体自身占用的高度，单倍行距是它的 1.298 倍。
+    /// Height the font occupies; single spacing is 1.298 x this.
     pub fn em_height(&self) -> f32 {
         self.ascent - self.descender + self.line_gap
     }

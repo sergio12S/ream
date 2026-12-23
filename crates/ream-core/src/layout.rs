@@ -6,11 +6,11 @@ use crate::model::{
     VAlign,
 };
 
-/// Word 单倍行距相对字体度量的放大系数。
+/// Word single spacing, as a multiplier over the font metrics.
 ///
-/// 实测 Word 导出 PDF：等线 10/11/12/18pt 单倍行距依次为 13.56/14.88/16.20/24.36pt，
-/// 微软雅黑 11pt 为 18.84pt，二者都等于字体 (ascent - descent + lineGap) 的 1.298 倍；
-/// 1.5 倍行距是该值 × 1.5，`w:lineRule="exact"` 则直接用 `w:line` 的磅值。
+/// From Word-exported PDFs: Deng at 10/11/12/18 pt gives 13.56/14.88/16.20/24.36 pt,
+/// Microsoft YaHei at 11 pt gives 18.84 pt; both are 1.298 x (ascent - descent + lineGap).
+/// 1.5 lines scales that value, while `w:lineRule="exact"` takes `w:line` in points.
 pub const WORD_LINE_HEADROOM: f32 = 1.298;
 
 pub const DEC_BOLD: u8 = 1;
@@ -22,9 +22,9 @@ pub const DEC_STRIKE: u8 = 8;
 pub struct Glyph {
     pub gid: u16,
     pub ch: char,
-    /// 所属字体槽，决定 PDF 中使用的字体资源。
+    /// Font slot, selecting the PDF font resource.
     pub slot: u8,
-    /// 相对版心左边界。
+    /// Offset from the text-area left edge.
     pub x: f32,
     pub adv: f32,
     pub size: f32,
@@ -50,13 +50,13 @@ fn dec_of(f: &Format) -> u8 {
 
 #[derive(Clone)]
 pub struct Line {
-    /// 基线纵坐标，原点在页面左下角。
+    /// Baseline y, origin at the page bottom-left.
     pub baseline: f32,
     pub size: f32,
     pub glyphs: Vec<Glyph>,
 }
 
-/// 表格边框，坐标原点在页面左下角。
+/// Table border, origin at the page bottom-left.
 #[derive(Clone)]
 pub struct Rect {
     pub x: f32,
@@ -64,11 +64,11 @@ pub struct Rect {
     pub w: f32,
     pub h: f32,
     pub lw: f32,
-    /// 填充色 0xRRGGBB；`lw` 为 0 时只填充不描边。
+    /// Fill 0xRRGGBB; `lw` of 0 fills without stroking.
     pub fill: Option<u32>,
 }
 
-/// 已落位的图片，坐标原点在页面左下角。
+/// Placed image, origin at the page bottom-left.
 #[derive(Clone)]
 pub struct PlacedImage {
     pub id: usize,
@@ -82,9 +82,9 @@ pub struct Page {
     pub lines: Vec<Line>,
     pub rects: Vec<Rect>,
     pub images: Vec<PlacedImage>,
-    /// 本页所属节的页面参数。
+    /// Page geometry of the section this page belongs to.
     pub setup: PageSetup,
-    /// 本页所属节的序号，用来选该节的页眉页脚槽位。
+    /// Section index, used to pick its header and footer slots.
     pub sec: usize,
 }
 
@@ -114,18 +114,18 @@ const NO_LINE_END: &[char] = &['（', '【', '《', '「', '『', '“', '‘'];
 #[derive(Clone)]
 struct RawLine {
     glyphs: Vec<Glyph>,
-    /// 行内图片：`x` 相对行首，底边贴基线。
+    /// Inline image: `x` from the line start, bottom edge on the baseline.
     images: Vec<(f32, f32, f32, usize)>,
-    /// 行内图片的最大高度，参与基线定位。
+    /// Tallest inline image in the line, used for baseline placement.
     img_h: f32,
     size: f32,
-    /// 该行占用的高度，取行内各字符按自身字体度量的最大值。
+    /// Line height: the largest per-glyph font metric in the line.
     lh: f32,
     align: Align,
     width: f32,
 }
 
-/// 中日韩字符判定，决定一个字符取东方字体还是西文字体。
+/// Han test deciding whether a character takes the East Asian or Latin font.
 fn is_cjk(ch: char) -> bool {
     matches!(ch,
         '\u{2E80}'..='\u{9FFF}'
@@ -135,7 +135,7 @@ fn is_cjk(ch: char) -> bool {
     )
 }
 
-/// 当前文档使用的字体集合，随 `FontSet` 与字体名映射构造。
+/// Font set of the current document, built from `FontSet` and the font-name mapping.
 struct Fonts<'a> {
     faces: Vec<Option<ttf_parser::Face<'a>>>,
     metrics: Vec<Metrics>,
@@ -156,8 +156,8 @@ impl<'a> Fonts<'a> {
             .iter()
             .map(|f| f.as_ref().map(Metrics::of).unwrap_or(fallback))
             .collect();
-        // 1.298 的 headroom 只对含汉字的字体成立：Word 对 CJK 字体把行高抬到约 1.3 em，
-        // 西文字体直接用 hhea 的 ascent - descent + lineGap（Times 即 1.15 em）。
+        // The 1.298 headroom applies only to fonts with Han coverage: Word lifts CJK
+        // line height to about 1.3 em; Latin fonts use hhea ascent - descent + lineGap.
         let base_lh = faces
             .iter()
             .zip(metrics.iter())
@@ -184,7 +184,7 @@ impl<'a> Fonts<'a> {
         }
     }
 
-    /// 按字符选字体：中文用东亚字体，西文用西文字体，缺字形时逐级回退。
+    /// Pick a font per character: Han from the East Asian slot, Latin from the western slot, falling back level by level when coverage is missing.
     fn pick(&self, f: &Format, ch: char) -> usize {
         let (primary, secondary) = if is_cjk(ch) {
             (f.font_ea.as_deref(), f.font_ascii.as_deref())
@@ -219,16 +219,16 @@ impl<'a> Fonts<'a> {
     }
 }
 
-/// 制表位上下文。`stops` 为空时只使用默认间距。
+/// Tab stop context. Empty `stops` uses the default interval only.
 struct TabCfg<'a> {
     stops: &'a [TabStop],
     step: f32,
-    /// 段落左缩进：`pos` 相对文本区左边界，行内坐标从缩进后起算。
+    /// Left indent: `pos` is measured from the text-area left edge; in-line coordinates start after it.
     left: f32,
 }
 
 impl TabCfg<'_> {
-    /// 下一个制表位；`cur` 相对文本区左边界。
+    /// Next tab stop; `cur` is measured from the text-area left edge.
     fn next(&self, cur: f32) -> TabStop {
         let found = self.stops.iter().find(|s| s.pos > cur + 0.05).copied();
         found.unwrap_or(TabStop {
@@ -239,7 +239,7 @@ impl TabCfg<'_> {
     }
 }
 
-/// 从指定字符位置起量到下一个制表符或换行前的宽度。
+/// Measure from a character index to the next tab stop or line break.
 fn width_ahead(
     runs: &[crate::model::Run],
     from: (usize, usize),
@@ -276,7 +276,7 @@ fn width_ahead(
     w
 }
 
-/// 小数点对齐时，制表位到小数点的距离；没有小数点则退化为右对齐宽度。
+/// For decimal alignment, the distance from the stop to the point; without a point it degrades to right-aligned width.
 fn decimal_ahead(
     runs: &[crate::model::Run],
     from: (usize, usize),
@@ -318,7 +318,7 @@ fn decimal_ahead(
     w
 }
 
-/// 按字号与可用宽度断行，字形坐标相对行首。
+/// Break lines by size and available width; glyph x is relative to the line start.
 fn wrap_runs(
     runs: &[crate::model::Run],
     fonts: &Fonts<'_>,
@@ -337,11 +337,11 @@ fn wrap_runs(
     let mut size_max = default_pt;
     let mut lh_max = 0.0f32;
     let mut pending_newline = false;
-    // 当前行最近的可断点：字形下标与该处宽度。西文只在空格或连字符处断行。
+    // Nearest break opportunity in the line: glyph index and width there. Latin text breaks only at spaces or hyphens.
     let mut brk: Option<(usize, f32)> = None;
 
-    // 行高取行内最大字号，字体由行首字形决定；两者缺一都会让单元格
-    // 在默认字号的行高上虚高，表行累积后整页容量偏移。
+    // Line height takes the largest size in the line, and the font of the leading
+    // glyph; missing either inflates cells at the default size and shifts page capacity as rows accumulate.
     let flush = |glyphs: &mut Vec<Glyph>,
                  images: &mut Vec<(f32, f32, f32, usize)>,
                  img_h: &mut f32,
@@ -405,7 +405,7 @@ fn wrap_runs(
             .map(|v| v as f32 / 2.0)
             .unwrap_or(default_pt);
         let dec = dec_of(&run.format);
-        // \u{2} 是域占位，按当前页替换；正文排版时 (0, 0) 表示不解析页码。
+        // \u{2} is the field placeholder, replaced per page; during body layout (0, 0) disables page numbers.
         let text: std::borrow::Cow<'_, str> =
             if run.text.contains('\u{2}') || run.text.contains('\u{3}') {
                 let page = if nums.0 > 0 {
@@ -450,7 +450,7 @@ fn wrap_runs(
                         TabAlign::Right => width_ahead(runs, ahead, fonts, default_pt),
                         TabAlign::Decimal => decimal_ahead(runs, ahead, fonts, default_pt),
                     };
-                // 内容宽度已越过该制表位时，退到下一个默认制表位并左对齐。
+                // Past this stop already: fall back to the next default stop, left aligned.
                 if target <= x + 0.05 {
                     let pos = ((cur / tab.step).floor() + 1.0) * tab.step;
                     stop = TabStop {
@@ -477,7 +477,7 @@ fn wrap_runs(
                             .and_then(|f| f.glyph_index(lc))
                         {
                             let adv = fonts.advance(lslot, lg.0, size);
-                            // 前导符与正文之间留半个字宽，余下空隙由全部前导符均分，末符贴住目标位置。
+                            // Half a glyph separates leader from text; leaders share the rest, the last one touching the target.
                             let start = x + adv * 0.5;
                             let gap = target - start;
                             if gap >= adv * 0.5 {
@@ -515,8 +515,8 @@ fn wrap_runs(
 
             let over = x + adv > cur_max && !glyphs.is_empty();
             if over {
-                // 回退到行内最近的可断点，把尾部的整词搬到下一行；行内没有可断点时
-                // （单个超长词、连续标点）才退回按字断行。
+                // Fall back to the nearest break opportunity and move the trailing word down;
+                // without one (long unbroken word, punctuation run) break per character.
                 if let Some((at, w)) = brk.filter(|&(at, _)| at > 0 && at < glyphs.len()) {
                     let mut rest = glyphs.split_off(at);
                     flush(
@@ -603,7 +603,7 @@ fn wrap_runs(
                 size,
                 dec,
             });
-            // 空格前断开并丢弃该空格；汉字与连接号后断开。
+            // Break before a space and drop it; Han characters and hyphens break after.
             if ch == ' ' {
                 brk = Some((glyphs.len() - 1, x));
             } else if is_cjk(ch) || ch == '-' || ch == '/' {
@@ -640,22 +640,22 @@ struct Ctx {
     y: f32,
     top: f32,
     bottom: f32,
-    /// 各字体槽的 ascender 比例，用于基线定位。
+    /// Ascender ratio per font slot, used for baseline placement.
     ascent: Vec<f32>,
     body_w: f32,
-    /// 各字体槽的单倍行高（已乘 1.298）。
+    /// Single line height per font slot, already scaled by 1.298.
     base_lh: Vec<f32>,
-    /// 当前段落的绝对行高，由 `w:spacing` 与文档网格决定，`None` 表示用字体度量。
+    /// Absolute line height of the current paragraph from `w:spacing` and the grid; `None` uses font metrics.
     cur_lh: Option<f32>,
     images: Vec<PlacedImage>,
     stats: Stats,
-    /// 默认制表位间距，来自 `settings.xml`。
+    /// Default tab interval from `settings.xml`.
     default_tab: f32,
-    /// 当前节的页面参数。
+    /// Page geometry of the current section.
     setup: PageSetup,
-    /// 当前节序号。
+    /// Current section index.
     sec: usize,
-    /// 上一个正文段落的样式 ID，用于 `w:contextualSpacing` 的相邻判定。
+    /// Style id of the previous body paragraph, for the `w:contextualSpacing` check.
     prev_style: Option<String>,
 }
 
@@ -667,7 +667,7 @@ impl Ctx {
         }
     }
 
-    /// 切节：页面参数整体替换。`fresh` 表示从新页开始，纵坐标要回到新页版心顶。
+    /// Switch section and replace page geometry. `fresh` starts a new page, so the cursor returns to the new text-area top.
     fn enter_section(&mut self, s: &Section, idx: usize, fresh: bool) {
         let page = &s.page;
         self.setup = *page;
@@ -700,7 +700,7 @@ impl Ctx {
         }
     }
 
-    /// 行内图片的 `y` 取基线，与文字底边对齐。
+    /// Inline images take the baseline as `y`, aligning their bottom edge with the text.
     #[allow(clippy::too_many_arguments)]
     fn push_line(
         &mut self,
@@ -715,10 +715,18 @@ impl Ctx {
     ) {
         let slot = glyphs.first().map(|g| g.slot as usize).unwrap_or(0);
         let ascent = *self.ascent.get(slot).unwrap_or(&0.75);
-        // 图片行按图片高度撑开：网格吸附与固定行距都不能把它压回一行文字的高度。
+        // Image lines grow to the image height: neither grid snapping nor fixed spacing may squeeze them to one text line.
         let lh = match self.cur_lh.unwrap_or(lh) {
             base if img_h > 0.0 => base.max((size * ascent).max(img_h) + size * 0.2),
             base => base,
+        };
+        // Height beyond single spacing splits above and below the line box, moving the baseline down by half.
+        let font_lh = size * self.base_lh.get(slot).copied().unwrap_or(1.0);
+        // Image lines align to the line box top and take no split gap.
+        let extra = if img_h > 0.0 {
+            0.0
+        } else {
+            (lh - font_lh).max(0.0) * 0.5
         };
         if !self.lines.is_empty() && self.y - lh < self.bottom {
             self.end_page();
@@ -736,14 +744,6 @@ impl Ctx {
                 g.x += shift;
             }
         }
-        // 行高大于字体单倍行高时，多出的空间在行盒上下均分，基线随之下移一半。
-        let font_lh = size * self.base_lh.get(slot).copied().unwrap_or(1.0);
-        // 图片行顶对齐行盒顶，不再均分间隙。
-        let extra = if img_h > 0.0 {
-            0.0
-        } else {
-            (lh - font_lh).max(0.0) * 0.5
-        };
         let baseline = self.y - (size * ascent).max(img_h) - extra;
         self.lines.push(Line {
             baseline,
@@ -813,7 +813,7 @@ fn resolve_cols(tbl: &Table, body_w: f32) -> Vec<f32> {
         tbl.cols.clone()
     };
 
-    // 表格网格等宽而单元格各自写了宽度时，以单元格宽度为准。
+    // Grid columns and cells disagree on width: cells win.
     let uniform = cols
         .first()
         .map(|w| cols.iter().all(|x| (x - w).abs() < 0.01))
@@ -853,7 +853,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
     let pad_lr = tbl.cell_pad_lr;
     let pad_tb = tbl.cell_pad_tb;
     let cols_total: f32 = cols.iter().sum();
-    // 连续开头的 tblHeader 行，跨页时在新页顶部重排。
+    // Leading tblHeader rows replay at the top of each new page.
     let mut head_rows: Vec<(Vec<CellBox>, f32)> = Vec::new();
     let mut in_head = true;
 
@@ -933,7 +933,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             x += w;
         }
 
-        // 行高按各单元格自带的上边距计算，表格级边距只是缺省值。
+        // Row height uses each cell own top padding; table-level padding is only the default.
         let content_h = boxes
             .iter()
             .fold(0.0f32, |a, b| a.max(b.height + b.pad_tb * 2.0));
@@ -972,8 +972,9 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 true,
             );
             ctx.y -= row_h;
-        } else if row.height.is_some() && !row.at_least {
-            // 固定行高不可拆分，整行搬到下一页。
+        } else if (row.height.is_some() && !row.at_least) || (row.no_split && row_h <= page_h) {
+            // The row must stay whole: exact height, or cantSplit. A row taller than the page
+            // still splits, or it would never fit.
             if !ctx.lines.is_empty() || !ctx.rects.is_empty() {
                 new_page(ctx, tbl, &head_rows, cols_total);
             }
@@ -990,7 +991,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             );
             ctx.y -= row_h;
         } else {
-            // 行允许跨页：按剩余空间切片，各切片共用同一行的边框与底纹。
+            // Rows may split: cut by remaining space; slices share the row borders and shading.
             loop {
                 let remaining: usize = boxes
                     .iter()
@@ -1002,7 +1003,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 }
                 let avail = ctx.y - ctx.bottom;
                 let pad = pad_tb * 2.0;
-                // 剩余空间放不下最短的一行时不切片，换页后重新铺。
+                // Space too small for even the shortest line: skip slicing and lay out after the page break.
                 let need = boxes
                     .iter()
                     .enumerate()
@@ -1172,21 +1173,21 @@ fn layout_blocks(
                     .filter_map(|r| r.format.size_hp)
                     .map(|v| v as f32 / 2.0)
                     .fold(default_pt, f32::max);
-                // 段落行距由段内首个字符的字体决定，Word 对整段使用同一行高。
+                // Paragraph spacing follows the first character font; Word applies one line height to the whole paragraph.
                 let lead = p
                     .runs
                     .iter()
                     .find_map(|r| r.text.chars().next().map(|c| fonts.pick(&r.format, c)))
                     .unwrap_or(0);
                 let font_lh = size * ctx.base_lh[lead];
-                // 行高只由字体度量与 `w:spacing` 决定，`docGrid` 的 linePitch 不参与。
+                // Line height depends only on font metrics and `w:spacing`; docGrid linePitch stays out.
                 ctx.cur_lh = match p.line_rule {
                     LineRule::Auto => Some(font_lh),
                     LineRule::Multiple(m) => Some(font_lh * m),
                     LineRule::Exact(pt) => Some(pt),
                     LineRule::AtLeast(pt) => Some(font_lh.max(pt)),
                 };
-                // `w:contextualSpacing` 只抑制同一样式相邻段落的段前距，段后距照常。
+                // `w:contextualSpacing` suppresses space-before only between same-style paragraphs; space-after still applies.
                 let same_style = p.contextual
                     && !p.in_table
                     && p.style_id.is_some()
@@ -1283,7 +1284,7 @@ fn layout_blocks(
                     ctx.end_page();
                 }
             }
-            // 分节符：非 continuous 时换页，之后按新节参数排版。
+            // Section break: non-continuous starts a new page, then lays out with the new geometry.
             Block::SectionBreak(k) => {
                 let Some(sec) = secs.get(*k) else { continue };
                 let has_content = !ctx.lines.is_empty() || !ctx.rects.is_empty();
@@ -1352,7 +1353,7 @@ pub fn layout(
 
     let (mut pages, mut stats) = ctx.finish();
 
-    // 页眉页脚按所属节的正文宽度排一次，再复制到该节的每一页。
+    // Lay out the header and footer once at the section body width, then copy to every page of the section.
     let total = pages.len();
     let region = |blocks: &[Block],
                   y0: f32,
@@ -1389,10 +1390,10 @@ pub fn layout(
         (lines, images)
     };
 
-    // 页眉行盒顶、页脚行盒底分别贴住页眉页脚距离，基线再按行盒内的均分间隙下移。
+    // Header box top and footer box bottom sit at the header/footer distance; the baseline then drops by the split gap inside the box.
     let asc = ascent.first().copied().unwrap_or(0.75);
     let gap = (base_lh.first().copied().unwrap_or(1.0) - 1.0) / 2.0;
-    // 首页用 first 需该节 `titlePg`，偶数页用 even 需文档级 `evenAndOddHeaders`。
+    // First uses first only with `titlePg`; even pages use even only with document-level `evenAndOddHeaders`.
     let pick = |slots: [Option<usize>; 3], title_pg: bool, i: usize| -> Option<usize> {
         if title_pg && i == 0 {
             return slots[1];
@@ -1415,7 +1416,7 @@ pub fn layout(
                 pw,
                 &setup,
             );
-            // 整体平移：首行贴住页眉距离，其余行保持相对位置。
+            // Shift as a block: the first line sits at the header distance, later lines keep their offsets.
             if let Some(l) = ls.first() {
                 let delta = setup.height - setup.header_dist - l.baseline - l.size * (asc + gap);
                 for l in ls.iter_mut() {

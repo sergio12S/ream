@@ -1,26 +1,29 @@
-# 更新记录
+# Changelog
 
-格式参考 Keep a Changelog，版本号按语义化版本。
+**English** | [简体中文](CHANGELOG.zh-CN.md)
+
+Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [0.1.0] - 2026-12-23
 
-首个可用版本，单二进制 709,120 B。
+First usable release, single binary of 709,120 B.
 
-### 新增
+### Added
 
-- ZIP 容器读取与 OOXML 解析：`document.xml`、`styles.xml` 继承链、`theme1.xml` 字体方案、`sectPr` 页面参数。
-- 文本排版：字形度量、按字符选字体（中文与西文分槽）、按词断行与换行禁则、分页、段落对齐、段前段后间距、首行与左缩进。
-- 行距：单倍、倍数（`auto`）、固定值（`exact`）、最小值（`atLeast`），以及同样式相邻段落不保留段前距（`contextualSpacing`）。
-- 表格：三类列宽、行列合并、垂直对齐、按单元格字号与 `tcMar` 计算行高、行跨页切片、跨页重复表头、底纹。
-- 分节：多节各自的页面参数与页眉页脚槽位，`continuous` 续排，横向页。
-- 页眉页脚：default / first / even 三槽，`titlePg`、`evenAndOddHeaders`，`PAGE`、`NUMPAGES` 域重填，页眉图片。
-- 字符装饰：粗体、斜体、下划线、删除线；制表位与前导符。
-- 内联图片：JPEG 直嵌 `DCTDecode`、PNG 重压、alpha 通道走 `SMask`，按 `wp:extent` 等比缩放。
-- 自研字体子集化与 PDF 1.7 输出，字体按需加载、按子集内嵌。TrueType 与 CFF 轮廓都支持，CFF 的三次曲线转二次后统一输出 TrueType，Linux 与 macOS 的系统字体不会整份内嵌。
-- 命令行：`convert`、`parse`，`--font`、`--size`、`--single`，`REAM_FONT` 环境变量，`--help`、`--version`。
+- ZIP container and OOXML parsing: `document.xml`, the `styles.xml` inheritance chain, the `theme1.xml` font scheme, `sectPr` page parameters.
+- Text layout: glyph metrics, per-character font selection with separate CJK and Latin slots, word wrapping with line-break prohibition rules, pagination, paragraph alignment, space before and after, first-line and left indent.
+- Line spacing: single, multiple (`auto`), exact and at-least rules, plus `contextualSpacing` suppressing space before between paragraphs of one style.
+- Tables: three column-width sources, row and column merges, vertical alignment, row height from cell size and `tcMar`, rows sliced across pages, repeated header rows, shading, `cantSplit` rows kept whole.
+- Sections: per-section page parameters and header and footer slots, `continuous` flow, landscape pages.
+- Headers and footers: default, first and even slots driven by `titlePg` and `evenAndOddHeaders`, `PAGE` and `NUMPAGES` fields refilled per page, images inside header parts.
+- Character decoration: bold, italic, underline, strike-through; tab stops with four leader kinds.
+- Inline images: JPEG embedded as `DCTDecode`, PNG decoded and recompressed, alpha through `SMask`, scaled proportionally from `wp:extent`.
+- In-house font subsetting and PDF 1.7 output, fonts loaded on demand and embedded per subset. TrueType and CFF outlines both supported; cubic CFF curves become quadratics, so output is always TrueType and Linux and macOS system fonts are never embedded whole.
+- Command line: `convert`, `parse`, `--font`, `--size`, `--single`, the `REAM_FONT` environment variable, `--help`, `--version`.
 
-### 已知限制
+### Known limits
 
-- `bug65649` 结构化文档 178 页，Word 177 页，差 1 页。
-- 不处理浮动图片与文字环绕、中西文自动间距、EMF/WMF/GIF 图片、页眉页脚中的水印与形状、表格内图片。
-- 不处理 VBA、加密文档、修订标记原样呈现。
+- `bug65649` (16 sections, 21 tables, 177 pages) converts to 178 pages, one over Word.
+- `zh-10p` breaks its second page one line earlier than Word.
+- Floating images and text wrapping, automatic Latin-CJK spacing, EMF/WMF/GIF images, watermarks and shapes inside headers and footers, and images inside tables are not handled.
+- VBA, encrypted documents and rendering revision marks as-is are out of scope.

@@ -91,7 +91,7 @@ struct ImgBuild {
 
 struct State {
     theme: Theme,
-    /// `document.xml.rels` 中图片关系 id 到 `word/media` 序号的映射。
+    /// Image relationship id from `document.xml.rels` to the `word/media` index.
     media: HashMap<String, usize>,
     para: Option<ParaBuild>,
     run: Option<RunBuild>,
@@ -104,12 +104,12 @@ struct State {
     page: PageSetup,
     pending_break: bool,
     title_pg: bool,
-    /// 已完成的节，最后一个 `sectPr` 关闭时追加。
+    /// Finished sections; the last `sectPr` appends on close.
     sec_list: Vec<Section>,
-    /// 段内分节符：段落关闭后插入 `Block::SectionBreak`。
+    /// In-paragraph section break: `Block::SectionBreak` follows when the paragraph closes.
     pending_section: Option<usize>,
     in_sect: bool,
-    /// 当前 `sectPr` 的 `w:type`，空为 nextPage。
+    /// `w:type` of the current `sectPr`; empty means nextPage.
     sec_type: String,
     headers: Vec<(String, String)>,
     footers: Vec<(String, String)>,
@@ -119,7 +119,7 @@ struct State {
     fld_kind: u8,
     fld_out: bool,
     fld_emitted: bool,
-    /// 已解析到但未能输出的图片。
+    /// Images parsed but not emitted.
     dropped: usize,
 }
 
@@ -226,7 +226,7 @@ impl State {
             b"ind" if self.in_ppr => {
                 if let Some(pb) = self.para.as_mut() {
                     let chars = |k: &[u8]| attr(e, k).and_then(|v| v.parse::<f32>().ok());
-                    // 1 char 以 10.5pt 计；显式 twips 只在没有字符单位时生效。
+                    // 1 char counts as 10.5 pt; explicit twips apply only without a character unit.
                     pb.first_indent = chars(b"firstLineChars")
                         .map(|v| v / 100.0 * 10.5)
                         .or_else(|| twips(e, b"firstLine"))
@@ -287,7 +287,7 @@ impl State {
             }
             b"t" => self.in_t = true,
             b"tab" => {
-                // `pPr` 里的 `w:tab` 是制表位定义，`run` 里的是制表符本身。
+                // `w:tab` inside `pPr` defines a tab stop; inside a run it is the tab character.
                 if self.in_ppr {
                     if let Some(pos) = attr(e, b"pos").and_then(|v| v.parse::<f32>().ok()) {
                         let val = attr(e, b"val").unwrap_or_default();
@@ -333,7 +333,7 @@ impl State {
             }
             b"extent" => {
                 if let Some(i) = self.img.as_mut() {
-                    // EMU 转 pt：914400 EMU = 1 英寸。
+                    // EMU to pt: 914400 EMU per inch.
                     let emu = |k: &[u8]| attr(e, k).and_then(|v| v.parse::<f32>().ok());
                     if let (Some(cx), Some(cy)) = (emu(b"cx"), emu(b"cy")) {
                         i.w = cx / 12700.0;
@@ -445,6 +445,13 @@ impl State {
                     }
                 }
             }
+            b"cantSplit" => {
+                if attr_bool(e).unwrap_or(true) {
+                    if let Some(r) = self.tbls.last_mut().and_then(|t| t.row.as_mut()) {
+                        r.no_split = true;
+                    }
+                }
+            }
             b"sectPr" => {
                 self.in_sect = true;
                 self.sec_type.clear();
@@ -472,7 +479,7 @@ impl State {
                 _ => {}
             },
             b"fldSimple" => {
-                // 简化域只有一条指令，直接当作已进入输出区。
+                // A simple field holds one instruction and already counts as inside the output region.
                 if let Some(v) = attr(e, b"instr") {
                     self.fld_kind = fld_kind_of(&v);
                     self.fld_out = self.fld_kind > 0;
@@ -552,14 +559,14 @@ impl State {
         }
     }
 
-    /// 收尾当前段落并重建一个续段，用于在段落中间插入图片等独立块。
+    /// Close the current paragraph and reopen a continuation, to insert an image or another block mid-paragraph.
     fn push_text(&mut self, s: &str) {
         if self.in_instr {
             self.instr_buf.push_str(s);
             return;
         }
         if self.fld_out && self.fld_kind > 0 {
-            // 域结果里的缓存文字整体替换为一个占位字符。
+            // Replace the cached field result with one placeholder character.
             if !self.fld_emitted {
                 if let Some(rb) = self.run.as_mut() {
                     rb.text
@@ -592,7 +599,7 @@ impl State {
         match name {
             b"drawing" => {
                 let Some(i) = self.img.take() else { return };
-                // 关系缺失或格式不支持：`a:blip` 为空、GIF/EMF/WMF、浮动图走 VML。
+                // Missing relationship or unsupported format: empty `a:blip`, GIF/EMF/WMF, or a floating image carried by VML.
                 let Some(&id) = self.media.get(&i.rid) else {
                     self.dropped += 1;
                     return;
@@ -601,14 +608,14 @@ impl State {
                     self.dropped += 1;
                     return;
                 }
-                // 表格单元格内的图片不参与排版。
+                // Images inside table cells stay out of layout.
                 if !self.tbls.is_empty() {
                     self.dropped += 1;
                     return;
                 }
                 let fmt = self.run.as_ref().map(|r| r.fmt.clone()).unwrap_or_default();
                 match self.para.as_mut() {
-                    // 段落内图片按行内元素排，与前后文字同行基线。
+                    // In-paragraph images lay out inline, sharing the baseline with surrounding text.
                     Some(pb) => pb.runs.push(Run {
                         text: String::new(),
                         format: fmt,
@@ -647,7 +654,7 @@ impl State {
                 }
             }
             b"sectPr" => {
-                // `pPr` 内的 `sectPr` 结束本节，其后内容属于下一节；`body` 内的只收起最后一节。
+                // `sectPr` inside `pPr` ends this section and later content belongs to the next; the `body`-level one only closes the last section.
                 let sec = Section {
                     page: self.page,
                     header_refs: std::mem::take(&mut self.headers),
@@ -658,7 +665,7 @@ impl State {
                     continuous: std::mem::take(&mut self.sec_type) == "continuous",
                 };
                 self.sec_list.push(sec);
-                // 段内的 `sectPr` 结束本节，后续内容属于下一节；`body` 级的不切页。
+                // A `sectPr` inside a paragraph ends the section and later content belongs to the next; the `body`-level one does not break the page.
                 self.pending_section = if self.in_ppr {
                     Some(self.sec_list.len())
                 } else {
@@ -668,7 +675,7 @@ impl State {
             }
             b"p" => {
                 if let Some(pb) = self.para.take() {
-                    // 只承载分节符的空段落不占行，Word 也不为它留高度。
+                    // An empty paragraph carrying only a section break takes no line; Word leaves no height either.
                     let only_break = self.pending_section.is_some()
                         && pb
                             .runs
@@ -738,7 +745,7 @@ impl State {
                         };
                         self.blocks.push(Block::Table(t.table));
                     }
-                    // 嵌套表格不参与排版，单元格文字并入外层，避免丢字。
+                    // Nested tables stay out of layout; their cell text merges into the outer cell so no text is lost.
                     Some(t) => {
                         let mut paras: Vec<Paragraph> = Vec::new();
                         for r in &t.table.row_items {
@@ -746,7 +753,7 @@ impl State {
                                 paras.extend(c.paras.iter().cloned());
                             }
                         }
-                        // 直接并入最外层单元格，避免逐层复制导致深度嵌套时耗时暴涨。
+                        // Merge straight into the outermost cell, avoiding per-level copies that blow up on deep nesting.
                         match self.tbls.first_mut().and_then(|x| x.cell.as_mut()) {
                             Some(parent) => parent.paras.extend(paras),
                             None => {
@@ -777,7 +784,7 @@ pub fn parse_document(
         match ev {
             Event::Start(e) => {
                 let name = e.local_name().as_ref().to_vec();
-                // 页眉页脚部件以 hdr/ftr 为根，没有 body 包一层。
+                // Header and footer parts root at hdr/ftr, with no body wrapper.
                 if name == b"body" || name == b"hdr" || name == b"ftr" {
                     body_open = true;
                     continue;

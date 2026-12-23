@@ -19,14 +19,14 @@ impl Align {
     }
 }
 
-/// 字符级格式。`None` 表示未显式指定，继承上一层的值。
+/// Character-level formatting. `None` means unset here; the enclosing layer supplies the value.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Format {
-    /// 中日韩字符的字体名，来自 `w:rFonts/@w:eastAsia` 或主题的东亚字体。
+    /// East Asian font name, from `w:rFonts/@w:eastAsia` or the theme East Asian font.
     pub font_ea: Option<String>,
-    /// 西文字体名，来自 `w:rFonts/@w:ascii` 或主题的西文字体。
+    /// Latin font name, from `w:rFonts/@w:ascii` or the theme Latin font.
     pub font_ascii: Option<String>,
-    /// 半磅。OOXML 的 `w:sz` 单位是半磅，24 表示 12pt。
+    /// Half-points: `w:sz` counts half-points, so 24 is 12 pt.
     pub size_hp: Option<u16>,
     pub bold: Option<bool>,
     pub italic: Option<bool>,
@@ -37,7 +37,7 @@ pub struct Format {
 }
 
 impl Format {
-    /// 用 `other` 中已设置的字段覆盖自身。
+    /// Overwrite fields set in `other`.
     pub fn overlay(&mut self, other: &Format) {
         if other.font_ea.is_some() {
             self.font_ea = other.font_ea.clone();
@@ -65,14 +65,14 @@ impl Format {
 pub struct Run {
     pub text: String,
     pub format: Format,
-    /// 行内图片；非空时 `text` 为空，按字符宽度占位。
+    /// Inline image; when set, `text` is empty and the run occupies the image width.
     pub image: Option<Image>,
 }
 
-/// `w:spacing/@w:lineRule` 对应的行距规则。
+/// Line spacing rule behind `w:spacing/@w:lineRule`.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum LineRule {
-    /// 单倍、1.5 倍等倍数行距，以及未显式指定时的默认值。
+    /// Multiple of single spacing (1.0, 1.5, …), also the default when unset.
     #[default]
     Auto,
     Multiple(f32),
@@ -80,7 +80,7 @@ pub enum LineRule {
     AtLeast(f32),
 }
 
-/// 段落级格式，`None` 表示未在该层指定。
+/// Paragraph-level formatting; `None` means unset at this layer.
 #[derive(Debug, Clone, Default)]
 pub struct ParaFormat {
     pub before: Option<f32>,
@@ -89,7 +89,7 @@ pub struct ParaFormat {
     pub first_indent: Option<f32>,
     pub left_indent: Option<f32>,
     pub align: Option<Align>,
-    /// `w:contextualSpacing`：同一样式的相邻段落之间不保留段前距。
+    /// `w:contextualSpacing`: drop space-before between paragraphs of the same style.
     pub contextual: Option<bool>,
 }
 
@@ -112,7 +112,7 @@ impl ParaFormat {
     }
 }
 
-/// 自定义制表位的对齐方式。
+/// Alignment of a custom tab stop.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum TabAlign {
     #[default]
@@ -122,7 +122,7 @@ pub enum TabAlign {
     Decimal,
 }
 
-/// 制表位前导符。
+/// Tab stop leader.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum Leader {
     #[default]
@@ -133,7 +133,7 @@ pub enum Leader {
     MidDot,
 }
 
-/// `w:tabs/w:tab`，`pos` 相对文本区左边界，单位 pt。
+/// `w:tabs/w:tab`; `pos` is measured from the text-area left edge, in pt.
 #[derive(Debug, Clone, Copy)]
 pub struct TabStop {
     pub pos: f32,
@@ -145,16 +145,16 @@ pub struct TabStop {
 pub struct Paragraph {
     pub style_id: Option<String>,
     pub align: Align,
-    /// 段前、段后间距，单位 pt。
+    /// Space before and after, in pt.
     pub before: f32,
     pub after: f32,
     pub line_rule: LineRule,
-    /// 首行缩进与左缩进，单位 pt。
+    /// First-line and left indent, in pt.
     pub first_indent: f32,
     pub left_indent: f32,
     pub runs: Vec<Run>,
     pub in_table: bool,
-    /// 与上一段样式相同时不保留段前距，见 `w:contextualSpacing`。
+    /// Drop space-before when the previous paragraph shares the style; see `w:contextualSpacing`.
     pub contextual: bool,
     pub tabs: Vec<TabStop>,
 }
@@ -172,15 +172,15 @@ impl Paragraph {
 pub struct Table {
     pub rows: usize,
     pub cells: usize,
-    /// 列宽，按 `tblGrid` 顺序排列，单位 pt。
+    /// Column widths in `tblGrid` order, in pt.
     pub cols: Vec<f32>,
     pub row_items: Vec<Row>,
     pub border: Border,
-    /// `tblW` 的绝对值，单位 pt。
+    /// Absolute `tblW`, in pt.
     pub width: Option<f32>,
-    /// `tblW` 的百分比形式，0–1，相对版心宽度。
+    /// Fractional `tblW`, 0–1 of the text-area width.
     pub pct: Option<f32>,
-    /// 单元格左右内边距，单位 pt。
+    /// Cell left and right padding, in pt.
     pub cell_pad_lr: f32,
     pub cell_pad_tb: f32,
 }
@@ -188,25 +188,27 @@ pub struct Table {
 #[derive(Debug, Clone, Default)]
 pub struct Row {
     pub cells: Vec<Cell>,
-    /// `trHeight` 给出的高度，单位 pt。
+    /// Height from `trHeight`, in pt.
     pub height: Option<f32>,
-    /// true 为「最小值」，false 为「固定值」。
+    /// true for the minimum rule, false for exact.
     pub at_least: bool,
-    /// `tblHeader`，跨页时重复该行。
+    /// `tblHeader`: repeat the row across pages.
     pub header: bool,
+    /// `cantSplit`: keep the row on one page.
+    pub no_split: bool,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Cell {
     pub paras: Vec<Paragraph>,
-    /// `shd` 填充色，0xRRGGBB。
+    /// `shd` fill, 0xRRGGBB.
     pub shade: Option<u32>,
-    /// `tcMar` 覆盖表格级内边距，单位 pt。
+    /// `tcMar` overriding table-level padding, in pt.
     pub pad_lr: Option<f32>,
     pub pad_tb: Option<f32>,
-    /// `gridSpan`，缺省为 1。
+    /// `gridSpan`; 1 when absent.
     pub span: usize,
-    /// `tcW`，单位 pt。
+    /// `tcW`, in pt.
     pub width: Option<f32>,
     pub valign: VAlign,
 }
@@ -219,7 +221,7 @@ pub enum VAlign {
     Bottom,
 }
 
-/// 线宽单位 pt，0 表示该边不画线。
+/// Line width in pt; 0 skips the edge.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Border {
     pub outer: f32,
@@ -228,9 +230,9 @@ pub struct Border {
 
 #[derive(Debug, Clone)]
 pub struct Image {
-    /// `word/media` 中的序号，用于取回原始字节。
+    /// Index into `word/media`, used to fetch the original bytes.
     pub id: usize,
-    /// 显示尺寸，单位 pt，来自 `wp:extent` 的 EMU 值。
+    /// Displayed size in pt, from the `wp:extent` EMU values.
     pub w: f32,
     pub h: f32,
     pub align: Align,
@@ -241,9 +243,9 @@ pub enum Block {
     Para(Paragraph),
     Table(Table),
     Image(Image),
-    /// `w:br/@w:type="page"` 产生的强制分页。
+    /// Forced page break from `w:br/@w:type="page"`.
     PageBreak,
-    /// 分节符：之后的内容按 `Doc::sections` 的第 k 节排版。
+    /// Section break: following content lays out as section k of `Doc::sections`.
     SectionBreak(usize),
 }
 
@@ -261,7 +263,7 @@ pub struct PageSetup {
 }
 
 impl Default for PageSetup {
-    /// A4，上下 2.54 cm、左右 3.18 cm，对应 Word 中文文档的常见默认值。
+    /// A4 with 2.54 cm top/bottom and 3.18 cm left/right, the usual Word default.
     fn default() -> Self {
         PageSetup {
             width: 595.28,
@@ -278,28 +280,28 @@ impl Default for PageSetup {
 }
 
 impl PageSetup {
-    /// 版心宽度（pt）。
+    /// Text-area width, in pt.
     pub fn body_width(&self) -> f32 {
         self.width - self.margin_left - self.margin_right
     }
-    /// 版心高度（pt）。
+    /// Text-area height, in pt.
     pub fn body_height(&self) -> f32 {
         self.height - self.margin_top - self.margin_bottom
     }
 }
 
-/// 一个排版节：页面参数、页眉页脚引用，对应一个 `sectPr`。
+/// One layout section: page geometry and header/footer references from a single `sectPr`.
 #[derive(Debug, Clone, Default)]
 pub struct Section {
     pub page: PageSetup,
-    /// `(w:type, r:id)`，在部件解析完成后折算成 `header_slot`。
+    /// `(w:type, r:id)`, resolved into `header_slot` once parts are parsed.
     pub header_refs: Vec<(String, String)>,
     pub footer_refs: Vec<(String, String)>,
-    /// 页眉部件槽位：0 default、1 first、2 even。
+    /// Header part slot: 0 default, 1 first, 2 even.
     pub header_slot: [Option<usize>; 3],
     pub footer_slot: [Option<usize>; 3],
     pub title_pg: bool,
-    /// `w:type[@w:val="continuous"]`：不换页，接着当前页排。
+    /// `w:type[@w:val="continuous"]`: continue on the current page.
     pub continuous: bool,
 }
 
@@ -307,16 +309,16 @@ pub struct Section {
 pub struct Doc {
     pub blocks: Vec<Block>,
     pub page: PageSetup,
-    /// 解析后的页眉页脚部件。
+    /// Resolved header and footer parts.
     pub headers: Vec<Box<Doc>>,
     pub footers: Vec<Box<Doc>>,
-    /// 各节的页面参数与页眉页脚引用，至少一节。
+    /// Per-section page geometry and header/footer references; at least one section.
     pub sections: Vec<Section>,
-    /// `settings.xml` 的 `w:evenAndOddHeaders`，偶数页使用 even 页眉页脚。
+    /// `w:evenAndOddHeaders` from `settings.xml`: even pages take the even header and footer.
     pub even_odd: bool,
-    /// 解析阶段被丢弃的图片数：格式不识别、尺寸为零、位于表格单元格内。
+    /// Images dropped while parsing: unknown format, zero size, or inside a table cell.
     pub dropped_images: usize,
-    /// `settings.xml` 的 `w:defaultTabStop`，单位 pt。
+    /// `w:defaultTabStop` from `settings.xml`, in pt.
     pub default_tab: f32,
 }
 

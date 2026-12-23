@@ -65,19 +65,19 @@ fn subset_preserves_every_contour() {
 
     let (bytes, map) = subset(&face, face.units_per_em(), &used);
     let sub = Face::parse(&bytes, 0).unwrap();
-    // CFF 的三次曲线会转成多条二次曲线，点数必然变，只核对轮廓数。
+    // Cubic CFF outlines become several quadratics, so point counts change; check contours only.
     let cubic = face.tables().glyf.is_none();
 
     for (old, want) in &expect {
         let new = map[old];
         let got = shape(&sub, new);
-        assert_eq!(got.0, want.0, "字形 {} 轮廓数不一致", old);
+        assert_eq!(got.0, want.0, "glyph {} contour count differs", old);
         if cubic {
-            assert!(got.1 >= want.1, "字形 {} 点数减少", old);
+            assert!(got.1 >= want.1, "glyph {} lost points", old);
         } else {
-            assert_eq!(got.1, want.1, "字形 {} 点数不一致", old);
+            assert_eq!(got.1, want.1, "glyph {} point count differs", old);
         }
-        assert!(want.0 > 0, "测试字形不应为空");
+        assert!(want.0 > 0, "test glyph must not be empty");
     }
 }
 
@@ -104,7 +104,7 @@ fn subset_advances_match_source() {
         assert_eq!(
             sub.glyph_hor_advance(GlyphId(map[old])),
             face.glyph_hor_advance(GlyphId(*old)),
-            "字形 {} 宽度不一致",
+            "glyph {} advance differs",
             old
         );
     }

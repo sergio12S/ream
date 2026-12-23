@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-/// 缺省字体候选，与 ream-cli 的查找顺序一致。CI 装 fonts-noto-cjk 后命中 Linux 条目。
+/// Default font candidates, matching ream-cli order. CI installs fonts-noto-cjk, hitting the Linux entries.
 pub const FONT_CANDIDATES: &[&str] = &[
     r"C:\Windows\Fonts\Deng.ttf",
     r"C:\Windows\Fonts\msyh.ttc",
@@ -17,8 +17,8 @@ pub const FONT_CANDIDATES: &[&str] = &[
     "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
 ];
 
-/// 第一个存在的候选字体。缺失时测试自行跳过，避免在无中文字体的机器上误报失败。
-/// 设 REAM_TEST_FONT 可指定字体文件，用来验证 CFF 等非默认轮廓。
+/// First existing candidate. A missing font makes the test skip rather than fail on machines without CJK fonts.
+/// REAM_TEST_FONT pins one font file, used to exercise non-default outlines such as CFF.
 pub fn font_path() -> Option<PathBuf> {
     if let Some(v) = std::env::var_os("REAM_TEST_FONT") {
         let p = PathBuf::from(v);

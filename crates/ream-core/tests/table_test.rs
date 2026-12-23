@@ -153,13 +153,17 @@ fn layout_places_table_rows_and_borders() {
     assert_eq!(st.tables, 1);
     assert_eq!(st.skipped_tables, 0);
     let page = &lo.pages[0];
-    assert_eq!(page.rects.len(), 4, "两行两列应有四个单元格框");
-    assert_eq!(page.lines.len(), 4, "每个单元格各一条文本行");
+    assert_eq!(
+        page.rects.len(),
+        4,
+        "two rows and two columns give four cell frames"
+    );
+    assert_eq!(page.lines.len(), 4, "one text line per cell");
     let g: Vec<char> = page.lines[0].glyphs.iter().map(|x| x.ch).collect();
     assert_eq!(g, vec!['甲', '乙']);
     let g2: Vec<char> = page.lines[1].glyphs.iter().map(|x| x.ch).collect();
     assert_eq!(g2, vec!['丙', '丁']);
-    // 第二列的起点应落在第一列宽度之后
+    // The second column starts beyond the first column width
     let third = page.lines[1].glyphs.first().unwrap();
     assert!(third.x > 200.0 && third.x < 230.0, "x {}", third.x);
 }
@@ -186,12 +190,16 @@ fn table_rows_paginate_by_row() {
     let Some((lo, st)) = lay(&doc) else {
         return;
     };
-    assert!(st.pages >= 2, "70 行应跨页，实际 {} 页", st.pages);
+    assert!(
+        st.pages >= 2,
+        "70 rows must paginate; got {} pages",
+        st.pages
+    );
     for p in &lo.pages {
         for r in &p.rects {
             assert!(
                 r.y >= 60.0 && r.y + r.h <= 800.0,
-                "框超出页面 {:?}",
+                "frame outside the page {:?}",
                 (r.y, r.h)
             );
         }
@@ -217,16 +225,78 @@ fn tall_cell_splits_across_pages() {
     let Some((lo, st)) = lay(&doc) else {
         return;
     };
-    assert!(st.pages >= 2, "单行高内容应切片跨页，实际 {} 页", st.pages);
+    assert!(
+        st.pages >= 2,
+        "a single tall row must slice across pages; got {} pages",
+        st.pages
+    );
     for p in &lo.pages {
         for r in &p.rects {
             assert!(
                 r.y >= -0.5 && r.y + r.h <= lo.page.height + 0.5,
-                "框越界 {:?}",
+                "frame out of bounds {:?}",
                 (r.y, r.h)
             );
         }
     }
+}
+
+#[test]
+fn cant_split_row_moves_whole() {
+    let mut leading = String::new();
+    for i in 0..40 {
+        leading.push_str(&format!("<w:p><w:r><w:t>第{}段</w:t></w:r></w:p>", i + 1));
+    }
+    let mut cell = String::new();
+    for i in 0..20 {
+        cell.push_str(&format!("<w:p><w:r><w:t>行内{}</w:t></w:r></w:p>", i + 1));
+    }
+    let row = |tr_pr: &str| {
+        format!(
+            r#"<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr>{}<w:tc>{}</w:tc></w:tr></w:tbl>"#,
+            tr_pr, cell
+        )
+    };
+    let split = body(&format!("{}{}", leading, row("")));
+    let whole = body(&format!(
+        "{}{}",
+        leading,
+        row("<w:trPr><w:cantSplit/></w:trPr>")
+    ));
+    let styles = StyleTable::default();
+    let theme = Theme::default();
+    let names = std::collections::HashMap::<String, usize>::new();
+    let d1 = parse_document(&split, &styles, &theme, &names);
+    let d2 = parse_document(&whole, &styles, &theme, &names);
+    let (Some((slo, sst)), Some((wlo, wst))) = (lay(&d1), lay(&d2)) else {
+        return;
+    };
+    assert!(
+        sst.pages >= 2 && wst.pages >= 2,
+        "both layouts paginate; split {} whole {}",
+        sst.pages,
+        wst.pages
+    );
+    // Splitting cuts the row at the page bottom, so the table draws frames on page one.
+    assert!(
+        !slo.pages[0].rects.is_empty(),
+        "a splittable row must start on page one"
+    );
+    // cantSplit moves the row as a unit, leaving page one without table frames.
+    assert!(
+        wlo.pages[0].rects.is_empty(),
+        "cantSplit row must not start on page one"
+    );
+    let top = wlo.pages[1]
+        .rects
+        .iter()
+        .map(|r| r.y + r.h)
+        .fold(f32::NEG_INFINITY, f32::max);
+    assert!(
+        top > wlo.page.height - 90.0,
+        "cantSplit row must open page two; top {}",
+        top
+    );
 }
 
 #[test]
