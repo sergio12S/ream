@@ -13,7 +13,7 @@ Kein Office. Kein LibreOffice. Kein Chromium. Kein Skia. Kein Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-723%20KB-success.svg)](#messungen)
+[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#messungen)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#übersetzungen)
 
 [Inhalt](#inhalt) · [Build](#build) · [Nutzung](#nutzung) · [Schriften](#schriften) · [Messungen](#messungen) · [Bekannte Abweichungen](#bekannte-abweichungen) · [Mitwirken](#mitwirken)
@@ -55,7 +55,7 @@ Hyperlinks aus `w:hyperlink` werden zu Link-Anmerkungen über demselben Rechteck
 cargo build --release
 ```
 
-Das Binary liegt unter `target/release/ream` (unter Windows `ream.exe`). Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic=abort`; die Größe beträgt 739.840 B.
+Das Binary liegt unter `target/release/ream` (unter Windows `ream.exe`). Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic=abort`; die Größe beträgt 741.888 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` stellt den rustup-Pfad wieder her und reicht seine Argumente weiter, für Shells ohne geerbte Toolchain-Umgebung. Enthält der Projektpfad unter Windows Nicht-ASCII-Zeichen, muss `target-dir` auf einen ASCII-Pfad zeigen, sonst scheitert lld beim Linken; diese Einstellung gehört in eine lokale `.cargo/config.toml` und wird nicht versioniert.
 
@@ -86,7 +86,9 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 - Zeichen, die keine gewählte Schrift zeichnen kann, fallen auf skriptspezifische Systemschriften zurück (Hangul, Thai, Devanagari, Hebräisch, Arabisch, Symbole), bei Bedarf geladen. Rechts-nach-links- und Kursivschriften behalten die Zeichenreihenfolge des Dokuments; umsortiert oder geformt wird nichts.
 - Han-Text und lateinische Buchstaben oder Ziffern erhalten beidseitig ein Viertelgeviert Abstand nach `autoSpaceDE` und `autoSpaceDN`; Absätze können das abschalten.
 - Ein Design ohne ostasiatische Schrift greift nur bei Chinesisch auf `script="Hans"` zurück; Text mit anderem `w:lang` nimmt die Standardschrift des Renderers, wie bei Word.
-- Die Zeilenhöhe ist `(ascender - descender + lineGap) / upem` der Schrift des ersten Zeichens, multipliziert mit der Word-Reservekonstante.
+- Die `lineGap` der Schrift zählt nicht zur Zeilenhöhe: Word rechnet nur mit Ober- und Unterlänge, eine Schrift mit deklariertem Abstand (SimSun, Times) wird also nicht höher.
+- Han-Text in einem Run, der nur eine lateinische Schrift nennt, wird mit der Han-Schrift der Plattform gezeichnet; deren Metriken bestimmen die Zeilenhöhe.
+- Die Zeilenhöhe ist `(ascender - descender) / upem` der Schrift des ersten Zeichens, multipliziert mit der Word-Reservekonstante.
 - CFF-Konturen (Noto CJK unter Linux, PingFang unter macOS) haben keine `glyf`-Tabelle. Der Subsetter wandelt kubische Kurven mit 1/500-em-Toleranz in quadratische um und gibt TrueType aus, sodass ein 72-pt-Glyph vergrößert glatt bleibt.
 - Eine von mehreren Namen referenzierte Schriftdatei wird einmal geladen; jeder Schriftschnitt wird ein Type0-CID-Font mit eigenem Subset.
 
@@ -94,7 +96,7 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 
 | Element | Ziel | Aktuell |
 |---|---|---|
-| Release-Binary | ≤ 2 MB | 739.840 B |
+| Release-Binary | ≤ 2 MB | 741.888 B |
 | 14 Seiten, 12.572 Glyphen, 1 Schrift | ≤ 60 ms | 40,0 ms |
 | 1 Seite, 291 Glyphen, 5 Schriften | — | 34,5 ms |
 | 1 Seite, zwei Bilder, 59 Glyphen | — | 28,6 ms |
@@ -129,7 +131,7 @@ Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit
 
 | Bereich | Stand |
 |---|---|
-| `bug65649` (16 Abschnitte, 21 Tabellen, 177 Seiten) | 178 Seiten, eine zu viel |
+| `bug65649` (16 Abschnitte, 21 Tabellen, 177 Seiten) | 174 Seiten, drei zu wenig |
 | `cantSplit` | Zeilen bleiben ganz; der Korpus enthält 5 solche Zeilen |
 | Zeilenhöhen | Innenlinie eingerechnet, 15,92 pt Zeilenschritt gegen 15,94 pt bei Word |
 | Spaltenbreiten von Tabellen | 1–10 pt neben Words aufgelösten Breiten |

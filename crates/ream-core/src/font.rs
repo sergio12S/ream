@@ -398,8 +398,9 @@ impl Metrics {
         }
     }
 
-    /// Height the font occupies; single spacing is 1.298 x this.
+    /// Height the font occupies; single spacing is 1.298 x this. The line gap stays out:
+    /// Word spaces a line by ascender plus descender, and SimSun declares a gap that Word ignores.
     pub fn em_height(&self) -> f32 {
-        self.ascent - self.descender + self.line_gap
+        self.ascent - self.descender
     }
 }

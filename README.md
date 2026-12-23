@@ -13,7 +13,7 @@ No Office. No LibreOffice. No Chromium. No Skia. No Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-723%20KB-success.svg)](#measurements)
+[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#measurements)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#translations)
 
 [Contents](#contents) · [Build](#build) · [Usage](#usage) · [Fonts](#fonts) · [Measurements](#measurements) · [Known gaps](#known-gaps) · [Contributing](#contributing)
@@ -55,7 +55,7 @@ Hyperlinks from `w:hyperlink` runs become link annotations over the same rectang
 cargo build --release
 ```
 
-The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 739,840 B.
+The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 741,888 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restores the rustup location and forwards its arguments, for shells that do not inherit the toolchain environment. A Windows machine whose project path contains non-ASCII characters must redirect `target-dir` to an ASCII path or lld fails to link; that setting belongs in a local `.cargo/config.toml` and is not tracked.
 
@@ -86,7 +86,9 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 - Characters no chosen face can draw fall back to script families loaded on demand (Hangul, Thai, Devanagari, Hebrew, Arabic, symbols). Right-to-left and cursive scripts keep the order the document gives them: nothing is reordered or shaped.
 - Han text and Latin letters or digits are separated by a quarter em on each side, as `autoSpaceDE` and `autoSpaceDN` direct; a paragraph can switch this off.
 - A theme that names no East Asian face falls back to `script="Hans"` only for Chinese; text whose `w:lang` is another language takes the renderer's default face, as Word does.
-- Line height is `(ascender - descender + lineGap) / upem` of the first character's font, multiplied by the Word headroom constant.
+- The font's `lineGap` stays out of the line height: Word spaces a line by ascender and descender alone, so a face that declares a gap (SimSun, Times) does not grow.
+- Han text in a run that names only a Latin face is drawn with the platform Han face, and that face's metrics set the line height.
+- Line height is `(ascender - descender) / upem` of the first character's font, multiplied by the Word headroom constant.
 - CFF outlines (Noto CJK on Linux, PingFang on macOS) have no `glyf` table. Subsetting converts cubic curves to quadratics at a 1/500 em tolerance and emits TrueType, so a 72 pt glyph stays smooth when magnified.
 - A font file referenced by several names is loaded once; each face becomes one Type0 CID font with its own subset.
 
@@ -94,7 +96,7 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 
 | Item | Target | Current |
 |---|---|---|
-| Release binary | ≤ 2 MB | 739,840 B |
+| Release binary | ≤ 2 MB | 741,888 B |
 | 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 40.0 ms |
 | 1 page, 291 glyphs, 5 fonts | — | 34.5 ms |
 | 1 page, two images, 59 glyphs | — | 28.6 ms |
@@ -129,7 +131,7 @@ Table rows split at the page bottom by remaining space; rows with `exact` `trHei
 
 | Area | Status |
 |---|---|
-| `bug65649` (16 sections, 21 tables, 177 pages) | 178 pages, one over |
+| `bug65649` (16 sections, 21 tables, 177 pages) | 174 pages, three short |
 | `cantSplit` | rows stay whole; corpus contains 5 such rows |
 | Table row heights | inside rule counted, pitch 15.92 pt against Word's 15.94 |
 | Table column widths | 1–10 pt off Word's resolved widths |

@@ -13,7 +13,7 @@ Office も LibreOffice も Chromium も Skia も Typst も不要。
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#ビルド)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#ビルド)
-[![Binary](https://img.shields.io/badge/binary-723%20KB-success.svg)](#計測値)
+[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#計測値)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#翻訳)
 
 [目次](#目次) · [ビルド](#ビルド) · [使い方](#使い方) · [フォント](#フォント) · [計測値](#計測値) · [既知の差](#既知の差) · [コントリビュート](#コントリビュート)
@@ -55,7 +55,7 @@ Ream は単一の静的バイナリで `.docx` を PDF にレンダリングす�
 cargo build --release
 ```
 
-成果物は `target/release/ream`（Windows では `ream.exe`）。release プロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic=abort` を指定し、サイズは 739,840 B。
+成果物は `target/release/ream`（Windows では `ream.exe`）。release プロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic=abort` を指定し、サイズは 741,888 B。
 
 Rust stable、edition 2021。`scripts/cargo.ps1` は rustup の位置を補って引数を転送する。ツールチェーン環境を継承しないシェル向け。Windows でプロジェクトのパスに非 ASCII 文字が含まれる場合は `target-dir` を ASCII のみのパスへ向ける必要がある（さもないと lld のリンクに失敗する）。この設定はローカルの `.cargo/config.toml` に置き、追跡しない。
 
@@ -86,7 +86,9 @@ ream --version
 - 選択したフォントが描けない文字は、書体系ごとのシステムフォント（ハングル、タイ、デーヴァナーガリー、ヘブライ、アラビア、記号）へ実行時にフォールバックする。右から左へ書く文字と連綿体は文書の文字順のままで、並べ替えも字形結合もしない。
 - 漢字とラテン文字・数字の境界には `autoSpaceDE` と `autoSpaceDN` に従い両側 0.25 em の間隔が入り、段落単位で無効にできる。
 - テーマが東アジア書体を指定しない場合、`script="Hans"` は中国語にだけ適用され、`w:lang` が他の言語なら既定の書体を使う（Word と同じ）。
-- 行の高さは先頭文字のフォントの `(ascender - descender + lineGap) / upem` に Word の余裕係数を掛けた値。
+- 行の高さは上伸と下伸だけで決まり、`lineGap` は含めない。ギャップを宣言する書体（SimSun、Times）も高くならない。
+- ラテン書体だけを指定した run の漢字はプラットフォームの漢字書体で描かれ、行の高さもその書体のメトリクスで決まる。
+- 行の高さは先頭文字のフォントの `(ascender - descender) / upem` に Word の余裕係数を掛けた値。
 - CFF 輪郭（Linux の Noto CJK、macOS の PingFang）には `glyf` 表がない。サブセット化は 1/500 em の許容誤差で三次曲線を二次へ変換し TrueType として出力するため、72 pt のグリフも拡大時に滑らかなまま。
 - 複数の名前から参照されるフォントファイルは一度だけ読み込み、書体ごとに Type0 CID フォント1つとそのサブセットを生成する。
 
@@ -94,7 +96,7 @@ ream --version
 
 | 項目 | 目標 | 現在 |
 |---|---|---|
-| リリースバイナリ | ≤ 2 MB | 739,840 B |
+| リリースバイナリ | ≤ 2 MB | 741,888 B |
 | 14 ページ、12,572 グリフ、1 フォント | ≤ 60 ms | 40.0 ms |
 | 1 ページ、291 グリフ、5 フォント | — | 34.5 ms |
 | 1 ページ、画像2枚、59 グリフ | — | 28.6 ms |
@@ -129,7 +131,7 @@ ream --version
 
 | 範囲 | 状態 |
 |---|---|
-| `bug65649`（16 セクション、21 表、177 ページ） | 178 ページ、1 ページ超過 |
+| `bug65649`（16 セクション、21 表、177 ページ） | 174 ページ、3 ページ不足 |
 | `cantSplit` | 行は分割されない。コーパスに該当行が5つ |
 | 表の行高 | 内側の罫線を数え、行送り 15.92 pt、Word は 15.94 pt |
 | 表の列幅 | Word の解決幅と 1–10 pt の差 |

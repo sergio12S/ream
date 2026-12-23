@@ -150,7 +150,7 @@ struct RawLine {
 }
 
 /// Han test deciding whether a character takes the East Asian or Latin font.
-fn is_cjk(ch: char) -> bool {
+pub(crate) fn is_cjk(ch: char) -> bool {
     matches!(ch,
         '\u{2E80}'..='\u{9FFF}'
         | '\u{F900}'..='\u{FAFF}'
@@ -229,6 +229,17 @@ impl<'a> Fonts<'a> {
         let s = slot_of(secondary);
         if self.has_glyph(s, ch) {
             return s;
+        }
+        // Han text under a Latin face takes the platform Han face, which is where Word lands
+        // when the run names no East Asian font.
+        if is_cjk(ch) || (ea_space && ch == ' ') {
+            for n in ["宋体", "SimSun"] {
+                if let Some(&s) = self.names.get(n) {
+                    if self.has_glyph(s, ch) {
+                        return s;
+                    }
+                }
+            }
         }
         if self.has_glyph(0, ch) {
             return 0;

@@ -9,6 +9,35 @@ pub mod styles;
 pub mod subset;
 pub mod theme;
 
+/// Families that carry Han glyphs, so a document naming one needs no fallback face.
+fn is_han_family(name: &str) -> bool {
+    const HAN: [&str; 22] = [
+        "宋体",
+        "SimSun",
+        "新宋体",
+        "NSimSun",
+        "黑体",
+        "SimHei",
+        "楷体",
+        "KaiTi",
+        "楷体_GB2312",
+        "仿宋",
+        "FangSong",
+        "仿宋_GB2312",
+        "等线",
+        "DengXian",
+        "微软雅黑",
+        "Microsoft YaHei",
+        "MS Mincho",
+        "Yu Mincho",
+        "Yu Gothic",
+        "Meiryo",
+        "Malgun Gothic",
+        "PingFang SC",
+    ];
+    HAN.iter().any(|h| name.eq_ignore_ascii_case(h))
+}
+
 /// A document whose East Asian language is not Chinese ignores the theme's `Hans` mapping.
 fn east_asian_is_chinese(styles: &str) -> bool {
     let tag = "w:eastAsia=\"";
@@ -407,8 +436,17 @@ pub fn convert(
     st.parse_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
     let mut names = BTreeSet::new();
+    let mut chars = BTreeSet::new();
     if !single_font {
         collect_fonts(&parsed.doc, &parsed.styles.defaults, &mut names);
+        collect_chars(&parsed.doc, &mut chars);
+        // Han text under faces that cannot draw it lands on the platform Han face, so load one
+        // unless the document itself names a Han family.
+        if chars.iter().any(|&c| crate::layout::is_cjk(c))
+            && !names.iter().any(|n| is_han_family(n))
+        {
+            names.insert("宋体".to_string());
+        }
     }
     let tf = std::time::Instant::now();
     let mut set = font::FontSet::new(font_path)
@@ -421,8 +459,6 @@ pub fn convert(
 
     let tc = std::time::Instant::now();
     if !single_font {
-        let mut chars = BTreeSet::new();
-        collect_chars(&parsed.doc, &mut chars);
         set.cover(&mut chars);
     }
     st.font_cover_ms = tc.elapsed().as_secs_f64() * 1000.0;

@@ -86,7 +86,9 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 - Caracteres que nenhuma fonte escolhida desenha passam a famílias do sistema por escrita (hangul, tailandês, devanagari, hebraico, árabe, símbolos), carregadas sob demanda. Escritas da direita para a esquerda e cursivas mantêm a ordem dos caracteres do documento: nada é reordenado nem modelado.
 - Texto han e letras ou dígitos latinos ficam separados por um quarto de em de cada lado, conforme `autoSpaceDE` e `autoSpaceDN`; cada parágrafo pode desativar isso.
 - Um tema sem fonte do Leste Asiático recorre a `script="Hans"` apenas para chinês; texto com outro `w:lang` usa a fonte padrão do renderizador, como no Word.
-- A altura de linha é `(ascender - descender + lineGap) / upem` da fonte do primeiro caractere, multiplicada pela constante de folga do Word.
+- O `lineGap` da fonte não entra na altura: o Word usa apenas ascendente e descendente, então uma fonte que declara folga (SimSun, Times) não cresce.
+- Texto han em um run que nomeia só uma fonte latina é desenhado com a fonte han da plataforma, e suas métricas definem a altura.
+- A altura de linha é `(ascender - descender) / upem` da fonte do primeiro caractere, multiplicada pela constante de folga do Word.
 - Contornos CFF (Noto CJK no Linux, PingFang no macOS) não têm tabela `glyf`. O subsetter converte curvas cúbicas em quadráticas com tolerância de 1/500 em e emite TrueType, então um glifo de 72 pt continua suave ao ser ampliado.
 - Um arquivo de fonte referenciado por vários nomes é carregado uma vez; cada face vira uma fonte CID Type0 com seu próprio subconjunto.
 
@@ -129,7 +131,7 @@ Linhas de tabela se dividem no pé da página conforme o espaço restante; linha
 
 | Área | Estado |
 |---|---|
-| `bug65649` (16 seções, 21 tabelas, 177 páginas) | 178 páginas, uma a mais |
+| `bug65649` (16 seções, 21 tabelas, 177 páginas) | 174 páginas, três a menos |
 | `cantSplit` | as linhas permanecem inteiras; o corpus tem 5 linhas assim |
 | Alturas de linha | régua interna contada, passo de 15,92 pt contra 15,94 pt do Word |
 | Largura das colunas de tabela | 1–10 pt de diferença das larguras resolvidas pelo Word |

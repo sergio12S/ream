@@ -13,7 +13,7 @@ Sin Office. Sin LibreOffice. Sin Chromium. Sin Skia. Sin Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilación)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilación)
-[![Binary](https://img.shields.io/badge/binary-723%20KB-success.svg)](#mediciones)
+[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#mediciones)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traducciones)
 
 [Índice](#índice) · [Compilación](#compilación) · [Uso](#uso) · [Fuentes](#fuentes) · [Mediciones](#mediciones) · [Diferencias conocidas](#diferencias-conocidas) · [Contribuir](#contribuir)
@@ -55,7 +55,7 @@ Los hipervínculos de `w:hyperlink` salen como anotaciones de enlace sobre el mi
 cargo build --release
 ```
 
-El binario queda en `target/release/ream` (`ream.exe` en Windows). El perfil release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic=abort`; el tamaño resultante es 739.840 B.
+El binario queda en `target/release/ream` (`ream.exe` en Windows). El perfil release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic=abort`; el tamaño resultante es 741.888 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restaura la ubicación de rustup y reenvía sus argumentos, para shells que no heredan el entorno del toolchain. En Windows, si la ruta del proyecto contiene caracteres no ASCII, hay que redirigir `target-dir` a una ruta ASCII o lld falla al enlazar; ese ajuste vive en un `.cargo/config.toml` local y no se versiona.
 
@@ -86,7 +86,9 @@ Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego 
 - Los caracteres que ninguna fuente elegida puede dibujar pasan a familias del sistema por escritura (hangul, tailandés, devanagari, hebreo, árabe, símbolos), cargadas a demanda. Las escrituras de derecha a izquierda y cursivas conservan el orden de caracteres del documento: nada se reordena ni se conforma.
 - El texto han y las letras o dígitos latinos quedan separados por un cuarto de em a cada lado, según `autoSpaceDE` y `autoSpaceDN`; cada párrafo puede desactivarlo.
 - Un tema sin fuente de Asia oriental recurre a `script="Hans"` solo para el chino; un texto con otro `w:lang` toma la fuente por defecto del renderizador, como hace Word.
-- La altura de línea es `(ascender - descender + lineGap) / upem` de la fuente del primer carácter, multiplicada por la constante de holgura de Word.
+- El `lineGap` de la fuente no entra en la altura: Word usa solo ascender y descender, así que una fuente que declara un gap (SimSun, Times) no crece.
+- El texto han de un run que solo nombra una fuente latina se dibuja con la fuente han de la plataforma, y sus métricas fijan la altura.
+- La altura de línea es `(ascender - descender) / upem` de la fuente del primer carácter, multiplicada por la constante de holgura de Word.
 - Los contornos CFF (Noto CJK en Linux, PingFang en macOS) no tienen tabla `glyf`. El subsetter convierte curvas cúbicas en cuadráticas con tolerancia de 1/500 em y emite TrueType, así que un glifo de 72 pt sigue siendo suave al ampliarlo.
 - Un archivo de fuente referenciado por varios nombres se carga una vez; cada estilo tipográfico se convierte en un CID font Type0 con su propio subconjunto.
 
@@ -94,7 +96,7 @@ Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego 
 
 | Elemento | Objetivo | Actual |
 |---|---|---|
-| Binario de publicación | ≤ 2 MB | 739.840 B |
+| Binario de publicación | ≤ 2 MB | 741.888 B |
 | 14 páginas, 12.572 glifos, 1 fuente | ≤ 60 ms | 40,0 ms |
 | 1 página, 291 glifos, 5 fuentes | — | 34,5 ms |
 | 1 página, dos imágenes, 59 glifos | — | 28,6 ms |
@@ -129,7 +131,7 @@ Las filas de tabla se dividen en el pie de página según el espacio restante; l
 
 | Área | Estado |
 |---|---|
-| `bug65649` (16 secciones, 21 tablas, 177 páginas) | 178 páginas, una de más |
+| `bug65649` (16 secciones, 21 tablas, 177 páginas) | 174 páginas, tres de menos |
 | `cantSplit` | las filas quedan enteras; el corpus contiene 5 filas de este tipo |
 | Alturas de fila | regla interior contada, paso 15.92 pt frente a 15.94 pt de Word |
 | Ancho de columnas de tabla | 1–10 pt de diferencia con los anchos resueltos por Word |
