@@ -244,59 +244,94 @@ fn tall_cell_splits_across_pages() {
 #[test]
 fn cant_split_row_moves_whole() {
     let mut leading = String::new();
-    for i in 0..40 {
-        leading.push_str(&format!("<w:p><w:r><w:t>第{}段</w:t></w:r></w:p>", i + 1));
+    // Fixed 24 pt line box per paragraph: fills the A4 text area to 648 pt of 697.89 pt,
+    // leaving ~50 pt, far less than the row below. Fonts cannot move these numbers.
+    for i in 0..27 {
+        leading.push_str(&format!(
+            r#"<w:p><w:pPr><w:spacing w:line="480" w:lineRule="exact"/></w:pPr><w:r><w:t>第{}段</w:t></w:r></w:p>"#,
+            i + 1
+        ));
     }
     let mut cell = String::new();
     for i in 0..20 {
         cell.push_str(&format!("<w:p><w:r><w:t>行内{}</w:t></w:r></w:p>", i + 1));
     }
+    // Auto row height, taller than the ~50 pt strip left by the leading text and shorter than a page.
     let row = |tr_pr: &str| {
         format!(
             r#"<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr>{}<w:tc>{}</w:tc></w:tr></w:tbl>"#,
             tr_pr, cell
         )
     };
-    let split = body(&format!("{}{}", leading, row("")));
-    let whole = body(&format!(
-        "{}{}",
-        leading,
-        row("<w:trPr><w:cantSplit/></w:trPr>")
-    ));
     let styles = StyleTable::default();
     let theme = Theme::default();
     let names = std::collections::HashMap::<String, usize>::new();
-    let d1 = parse_document(&split, &styles, &theme, &names);
-    let d2 = parse_document(&whole, &styles, &theme, &names);
-    let (Some((slo, sst)), Some((wlo, wst))) = (lay(&d1), lay(&d2)) else {
-        return;
+    let plain = parse_document(&body(&row("")), &styles, &theme, &names);
+    let split = parse_document(
+        &body(&format!("{}{}", leading, row(""))),
+        &styles,
+        &theme,
+        &names,
+    );
+    let whole = parse_document(
+        &body(&format!(
+            "{}{}",
+            leading,
+            row("<w:trPr><w:cantSplit/></w:trPr>")
+        )),
+        &styles,
+        &theme,
+        &names,
+    );
+    let flag = |doc: &ream_core::model::Doc| match doc.blocks.last() {
+        Some(Block::Table(t)) => t.row_items[0].no_split,
+        _ => panic!("the table is the last block"),
     };
     assert!(
-        sst.pages >= 2 && wst.pages >= 2,
-        "both layouts paginate; split {} whole {}",
-        sst.pages,
-        wst.pages
+        !flag(&plain),
+        "an absent cantSplit leaves the row splittable"
     );
-    // Splitting cuts the row at the page bottom, so the table draws frames on page one.
-    assert!(
-        !slo.pages[0].rects.is_empty(),
-        "a splittable row must start on page one"
-    );
-    // cantSplit moves the row as a unit, leaving page one without table frames.
-    assert!(
-        wlo.pages[0].rects.is_empty(),
-        "cantSplit row must not start on page one"
-    );
-    let top = wlo.pages[1]
+    assert!(flag(&whole), "cantSplit marks the row no-split");
+
+    let (Some((plo, _)), Some((slo, sst)), Some((wlo, wst))) =
+        (lay(&plain), lay(&split), lay(&whole))
+    else {
+        return;
+    };
+    // Height measured from the row alone on its own page keeps every assertion free of font
+    // metrics: absolute line height differs per platform font, the ratios do not.
+    let full = plo.pages[0]
         .rects
         .iter()
-        .map(|r| r.y + r.h)
-        .fold(f32::NEG_INFINITY, f32::max);
+        .map(|r| r.h)
+        .fold(0.0_f32, f32::max);
+    assert!(full > 0.0, "the reference row must paint a frame");
     assert!(
-        top > wlo.page.height - 90.0,
-        "cantSplit row must open page two; top {}",
-        top
+        sst.pages >= 2,
+        "splittable row paginates; got {}",
+        sst.pages
     );
+    assert!(wst.pages >= 2, "cantSplit row paginates; got {}", wst.pages);
+    // Without cantSplit the row is cut at the page bottom, so one fragment is shorter.
+    assert!(
+        slo.pages
+            .iter()
+            .flat_map(|p| &p.rects)
+            .any(|r| r.h < full - 2.0),
+        "splittable row must be cut; full {}",
+        full
+    );
+    // cantSplit keeps the row intact: every frame matches the reference height.
+    for p in &wlo.pages {
+        for r in &p.rects {
+            assert!(
+                r.h >= full - 2.0,
+                "cantSplit row must stay whole; {} vs {}",
+                r.h,
+                full
+            );
+        }
+    }
 }
 
 #[test]
