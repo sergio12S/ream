@@ -131,17 +131,15 @@ Las filas de tabla se dividen en el pie de página según el espacio restante; l
 
 | Área | Estado |
 |---|---|
-| `bug65649` (16 secciones, 21 tablas, 177 páginas) | 174 páginas, tres de menos |
+| `bug65649` (16 secciones, 21 tablas, 177 páginas) | 178 páginas, una de más |
 | `cantSplit` | las filas quedan enteras; el corpus contiene 5 filas de este tipo |
 | Alturas de fila | regla interior contada, paso 15.92 pt frente a 15.94 pt de Word |
 | Ancho de columnas de tabla | 1–10 pt de diferencia con los anchos resueltos por Word |
 | Línea base del encabezado | 0,2–2,6 pt por debajo de la de Word |
 | Marcas de agua y formas en encabezados | omitidas |
-| Espaciado automático latino–CJK | no implementado |
 | Texto bidireccional, conformado complejo | los caracteres conservan el orden del documento; el árabe y las escrituras índicas no se unen ni se reordenan |
 | Texto de la página de índice | `zh-toc` coincide página por página con Word; sus ocho números de página y destinos de enlace también, aunque los puntos guía difieren en un glifo por línea |
 
-Word puede usar un estilo que el documento no declara (en la máquina de desarrollo `zh-10p` declara SimSun mientras Word dibuja con Microsoft YaHei); un estilo distinto cambia necesariamente el recuento de páginas, así que las comparaciones fijan una sola fuente.
 
 ## Estructura del repositorio
 

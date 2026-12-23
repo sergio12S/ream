@@ -131,17 +131,15 @@ Table rows split at the page bottom by remaining space; rows with `exact` `trHei
 
 | Area | Status |
 |---|---|
-| `bug65649` (16 sections, 21 tables, 177 pages) | 174 pages, three short |
+| `bug65649` (16 sections, 21 tables, 177 pages) | 178 pages, one over |
 | `cantSplit` | rows stay whole; corpus contains 5 such rows |
 | Table row heights | inside rule counted, pitch 15.92 pt against Word's 15.94 |
 | Table column widths | 1–10 pt off Word's resolved widths |
 | Header baseline | 0.2–2.6 pt below Word's |
 | Watermarks, shapes in headers | skipped |
-| Automatic Latin–CJK spacing | not implemented |
 | Bidirectional text, complex shaping | characters keep the order the document gives; Arabic and Indic text is neither joined nor reordered |
 | TOC page text | `zh-toc` matches Word page for page; its eight page numbers and link targets agree, while dot leaders differ by one glyph per line |
 
-Word may use a face the document does not declare (on the development machine `zh-10p` declares SimSun while Word renders Microsoft YaHei); a different face necessarily changes the page count, so comparisons pin one font.
 
 ## Repository layout
 

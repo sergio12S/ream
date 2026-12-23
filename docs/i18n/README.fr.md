@@ -131,17 +131,15 @@ Les lignes de tableau se découpent en bas de page selon l'espace restant ; les 
 
 | Domaine | État |
 |---|---|
-| `bug65649` (16 sections, 21 tableaux, 177 pages) | 174 pages, trois de moins |
+| `bug65649` (16 sections, 21 tableaux, 177 pages) | 178 pages, une de trop |
 | `cantSplit` | les lignes restent entières ; le corpus en contient 5 |
 | Hauteurs de ligne | filet intérieur compté, pas de 15,92 pt contre 15,94 pt chez Word |
 | Largeur des colonnes de tableau | 1–10 pt d'écart avec les largeurs résolues par Word |
 | Ligne de base des en-têtes | 0,2–2,6 pt sous celle de Word |
 | Filigranes et formes dans les en-têtes | ignorés |
-| Espacement automatique latin–CJK | non implémenté |
 | Texte bidirectionnel, façonnage complexe | les caractères gardent l'ordre du document ; l'arabe et les écritures indiennes ne sont ni liés ni réordonnés |
 | Texte de la page de sommaire | `zh-toc` correspond page pour page avec Word ; ses huit numéros de page et destinations de lien aussi, mais les points de suite diffèrent d'un glyphe par ligne |
 
-Word peut utiliser une fonte que le document ne déclare pas (sur la machine de développement, `zh-10p` déclare SimSun alors que Word compose avec Microsoft YaHei) ; une fonte différente change nécessairement le nombre de pages, aussi les comparaisons fixent une seule police.
 
 ## Structure du dépôt
 

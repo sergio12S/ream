@@ -131,17 +131,15 @@ Linhas de tabela se dividem no pé da página conforme o espaço restante; linha
 
 | Área | Estado |
 |---|---|
-| `bug65649` (16 seções, 21 tabelas, 177 páginas) | 174 páginas, três a menos |
+| `bug65649` (16 seções, 21 tabelas, 177 páginas) | 178 páginas, uma a mais |
 | `cantSplit` | as linhas permanecem inteiras; o corpus tem 5 linhas assim |
 | Alturas de linha | régua interna contada, passo de 15,92 pt contra 15,94 pt do Word |
 | Largura das colunas de tabela | 1–10 pt de diferença das larguras resolvidas pelo Word |
 | Linha de base do cabeçalho | 0,2–2,6 pt abaixo da do Word |
 | Marcas d'água e formas em cabeçalhos | ignoradas |
-| Espaçamento automático latino–CJK | não implementado |
 | Texto bidirecional, modelagem complexa | os caracteres mantêm a ordem do documento; árabe e escritas índicas não são ligados nem reordenados |
 | Texto da página de sumário | `zh-toc` coincide página a página com o Word, assim como os oito números de página e destinos de link; os pontilhados diferem em um glifo por linha |
 
-O Word pode usar uma face que o documento não declara (na máquina de desenvolvimento, `zh-10p` declara SimSun enquanto o Word desenha com Microsoft YaHei); uma face diferente altera necessariamente a contagem de páginas, então as comparações fixam uma só fonte.
 
 ## Estrutura do repositório
 

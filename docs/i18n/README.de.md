@@ -131,17 +131,15 @@ Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit
 
 | Bereich | Stand |
 |---|---|
-| `bug65649` (16 Abschnitte, 21 Tabellen, 177 Seiten) | 174 Seiten, drei zu wenig |
+| `bug65649` (16 Abschnitte, 21 Tabellen, 177 Seiten) | 178 Seiten, eine zu viel |
 | `cantSplit` | Zeilen bleiben ganz; der Korpus enthält 5 solche Zeilen |
 | Zeilenhöhen | Innenlinie eingerechnet, 15,92 pt Zeilenschritt gegen 15,94 pt bei Word |
 | Spaltenbreiten von Tabellen | 1–10 pt neben Words aufgelösten Breiten |
 | Kopfzeilen-Grundlinie | 0,2–2,6 pt unter der von Word |
 | Wasserzeichen, Formen in Kopfzeilen | übersprungen |
-| Automatischer Latin-CJK-Abstand | nicht umgesetzt |
 | Bidirektionaler Text, komplexe Formung | Zeichen behalten die Reihenfolge des Dokuments; Arabisch und indische Schriften werden nicht verbunden oder umsortiert |
 | Text der Verzeichnisseite | `zh-toc` stimmt Seite für Seite mit Word überein, ebenso seine acht Seitenzahlen und Linkziele; die Punktlinien weichen je Zeile um ein Zeichen ab |
 
-Word kann einen Schriftschnitt nutzen, den das Dokument nicht angibt (auf dem Entwicklungsrechner deklariert `zh-10p` SimSun, während Word mit Microsoft YaHei setzt); ein anderer Schnitt ändert zwangsläufig die Seitenzahl, daher fixieren Vergleiche eine Schrift.
 
 ## Repository-Aufbau
 

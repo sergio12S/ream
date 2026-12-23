@@ -180,8 +180,9 @@ impl<'a> Fonts<'a> {
             .iter()
             .map(|f| f.as_ref().map(Metrics::of).unwrap_or(fallback))
             .collect();
-        // The 1.298 headroom applies only to fonts with Han coverage: Word lifts CJK
-        // line height to about 1.3 em; Latin fonts use hhea ascent - descent + lineGap.
+        // A face with Han coverage spaces a line at 1.298 em of its body, gap excluded;
+        // a Latin face adds its declared gap back: Times 12 pt at single spacing is
+        // 13.8 pt, which is 1.149 em of its hhea metrics.
         let base_lh = faces
             .iter()
             .zip(metrics.iter())
@@ -190,7 +191,11 @@ impl<'a> Fonts<'a> {
                     .as_ref()
                     .map(|x| x.glyph_index('中').is_some())
                     .unwrap_or(true);
-                m.em_height() * if cjk { WORD_LINE_HEADROOM } else { 1.0 }
+                if cjk {
+                    m.em_height() * WORD_LINE_HEADROOM
+                } else {
+                    m.em_height() + m.line_gap
+                }
             })
             .collect();
         Fonts {
