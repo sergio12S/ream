@@ -50,6 +50,10 @@ python scripts/paginate-compare.py samples/manual --font <the font Word used>
 - Explicit non-goals are listed under 不做 in `docs/00-项目总览.md`, including VBA, encrypted documents and rendering revision marks as-is.
 - Comments, log lines and error messages are English, matching the current output. The Chinese font alias table in `font.rs` is data, not prose, and stays in Chinese.
 
+## Documentation
+
+English is the canonical text. `README.md` has nine translations in the repository root; a change to a section means the same edit in every `README.*.md` file, keeping the section order and the tables identical. `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` exist in English and 简体中文, and both versions change together.
+
 ## Commits
 
 - One commit does one thing.

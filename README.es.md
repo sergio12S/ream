@@ -1,0 +1,170 @@
+[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | **Español** | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+
+<div align="center">
+
+# Ream
+
+**Conversión determinista de `.docx` a `.pdf` en un único binario.**
+
+Sin Office. Sin LibreOffice. Sin Chromium. Sin Skia. Sin Typst.
+
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#licencia)
+[![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilación)
+[![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilación)
+[![Binary](https://img.shields.io/badge/binary-709%20KB-success.svg)](#mediciones)
+[![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traducciones)
+
+[Índice](#índice) · [Compilación](#compilación) · [Uso](#uso) · [Fuentes](#fuentes) · [Mediciones](#mediciones) · [Diferencias conocidas](#diferencias-conocidas) · [Contribuir](#contribuir)
+
+</div>
+
+---
+
+Ream renderiza `.docx` a PDF con un único binario estático. Incluye su propio lector de ZIP, analizador OOXML, divisor de líneas, subsetter de TrueType y escritor de PDF, de modo que el equipo no necesita Office, LibreOffice, Chromium, Skia ni Typst, y el binario de publicación permanece por debajo de 2 MB.
+
+## Índice
+
+- [Alcance](#alcance)
+- [Compilación](#compilación)
+- [Uso](#uso)
+- [Fuentes](#fuentes)
+- [Mediciones](#mediciones)
+- [Modelo de paginación](#modelo-de-paginación)
+- [Diferencias conocidas](#diferencias-conocidas)
+- [Estructura del repositorio](#estructura-del-repositorio)
+- [Traducciones](#traducciones)
+- [Contribuir](#contribuir)
+- [Licencia](#licencia)
+
+## Alcance
+
+| Entrada | Salida |
+|---|---|
+| Paquetes `.docx` creados por Word, LibreOffice u otras herramientas OOXML | PDF 1.7, un CID font por cada estilo tipográfico usado, con subconjuntos de glifos incrustados |
+| Documentos de hasta cientos de páginas con secciones, tablas, encabezados y pies | Texto, bordes, sombreado, imágenes en línea, encabezados y pies, campos de número de página |
+
+Fuera de alcance por diseño: VBA, paquetes cifrados, marcas de revisión tal como aparecen, fórmulas `OMML` como gráfico, formas flotantes y ajuste de texto, imágenes EMF/WMF/GIF.
+
+## Compilación
+
+```
+cargo build --release
+```
+
+El binario queda en `target/release/ream` (`ream.exe` en Windows). El perfil release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic=abort`; el tamaño resultante es 709.120 B.
+
+Rust stable, edition 2021. `scripts/cargo.ps1` restaura la ubicación de rustup y reenvía sus argumentos, para shells que no heredan el entorno del toolchain. En Windows, si la ruta del proyecto contiene caracteres no ASCII, hay que redirigir `target-dir` a una ruta ASCII o lld falla al enlazar; ese ajuste vive en un `.cargo/config.toml` local y no se versiona.
+
+## Uso
+
+```
+ream convert input.docx output.pdf
+ream parse input.docx
+ream --help
+ream --version
+```
+
+`convert` acepta:
+
+| Opción | Significado |
+|---|---|
+| `--font <path>` | Archivo de fuente (`.ttf`, `.ttc`, `.otf`). Por defecto usa los candidatos de la plataforma y luego `REAM_FONT` |
+| `--size <pt>` | Tamaño usado cuando el documento no declara ninguno; 10,5 pt |
+| `--single` | Una sola fuente para todos los caracteres, para comparar glifo a glifo contra Word |
+
+`parse` informa recuentos de estructura sin escribir PDF. Ambos comandos imprimen una línea de estadísticas: páginas, líneas, glifos, tablas, imágenes, fuentes, bytes y tiempos por etapa.
+
+## Fuentes
+
+Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego el `fontScheme` de `theme1.xml` (`latin`, `ea`, `script="Hans"`). El orden de resolución es la tabla de alias chinos (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri) y después un índice de directorios construido bajo demanda, que cuesta unos 6 ms en arranque en frío.
+
+- Los caracteres CJK y latinos de un mismo run pueden usar estilos distintos: cada carácter se clasifica y ocupa su propia ranura, retrocediendo a la fuente secundaria y luego a la predeterminada cuando falta un glifo.
+- La altura de línea es `(ascender - descender + lineGap) / upem` de la fuente del primer carácter, multiplicada por la constante de holgura de Word.
+- Los contornos CFF (Noto CJK en Linux, PingFang en macOS) no tienen tabla `glyf`. El subsetter convierte curvas cúbicas en cuadráticas con tolerancia de 1/500 em y emite TrueType, así que un glifo de 72 pt sigue siendo suave al ampliarlo.
+- Un archivo de fuente referenciado por varios nombres se carga una vez; cada estilo tipográfico se convierte en un CID font Type0 con su propio subconjunto.
+
+## Mediciones
+
+| Elemento | Objetivo | Actual |
+|---|---|---|
+| Binario de publicación | ≤ 2 MB | 709.120 B |
+| 14 páginas, 12.572 glifos, 1 fuente | ≤ 60 ms | 49,2 ms |
+| 1 página, 291 glifos, 5 fuentes | — | 34,5 ms |
+| 1 página, dos imágenes, 59 glifos | — | 28,6 ms |
+| 2 páginas con encabezado y pie, 1.110 glifos | — | 18,4 ms |
+| 1 página, logo en el encabezado, 312 glifos | — | 16,4 ms |
+| 1 página, tabulaciones, 344 glifos | — | 28,1 ms |
+| Memoria residente máxima | ≤ 30 MB | 23,5 MB |
+| Salida, 14 páginas en chino, un estilo | ≤ 5× la entrada + 120 KB | 65.505 B desde 38.160 B |
+| Recuento de páginas frente a la exportación de Word, misma fuente | ≥ 90 % de coincidencia | 12/12 muestras, 100 % de solapamiento de páginas, 98,0 % de caracteres en la misma página |
+| Corpus, 128 documentos públicos | — | 115 convertidos, 13 rechazados por malformados, 47,5 ms de media |
+
+Los tiempos cubren carga de fuentes, análisis, composición, subsetting y escritura, sin creación de proceso. El arranque en frío mide 50–70 ms en la máquina de desarrollo, dominado por el escaneo de seguridad del binario, y se informa aparte.
+
+## Modelo de paginación
+
+La altura de línea depende solo de las métricas de la fuente y de `w:spacing`.
+
+| Regla | Valor |
+|---|---|
+| Sencillo | 1,1499 em para métricas tipo Times, 1,298 × métricas CJK, multiplicado por el tamaño de fuente |
+| Múltiple (`auto`) | espaciado sencillo × factor |
+| Mínimo (`atLeast`) | el mayor entre el valor en puntos y el espaciado sencillo |
+| Exacto (`exact`) | el valor en puntos |
+
+`docGrid` queda fuera de la altura de línea: `linePitch` de 240, 360 y 420 twips producen la misma altura de línea que Word. El factor 1,298 solo se cumple en estilos con caracteres han.
+
+Las filas de tabla se dividen en el pie de página según el espacio restante; las filas con `trHeight` `exact` o con `cantSplit` se mueven enteras, salvo que la fila sea más alta que la página.
+
+## Diferencias conocidas
+
+| Área | Estado |
+|---|---|
+| `bug65649` (16 secciones, 21 tablas, 177 páginas) | 178 páginas, una de más |
+| Salto de la segunda página en `zh-10p` | una línea antes que Word |
+| `cantSplit` | las filas quedan enteras; el corpus contiene 5 filas de este tipo |
+| Ancho de columnas de tabla | 1–10 pt de diferencia con los anchos resueltos por Word |
+| Línea base del encabezado | 0,2–2,6 pt por debajo de la de Word |
+| Marcas de agua y formas en encabezados | omitidas |
+| Espaciado automático latino–CJK | no implementado |
+
+Word puede usar un estilo que el documento no declara (en la máquina de desarrollo `zh-10p` declara SimSun mientras Word dibuja con Microsoft YaHei); un estilo distinto cambia necesariamente el recuento de páginas, así que las comparaciones fijan una sola fuente.
+
+## Estructura del repositorio
+
+| Ruta | Contenido |
+|---|---|
+| `crates/ream-core` | Contenedor ZIP, análisis OOXML, composición, subsetting, escritura de PDF |
+| `crates/ream-cli` | Frontal de línea de comandos `ream` |
+| `samples/manual` | Muestras escritas a mano con PDF de referencia de Word |
+| `samples/corpus` | Corpus público de Apache POI, obtenido con `python scripts/fetch-corpus.py`, no versionado |
+| `scripts` | Scripts de regresión, comparación y diagnóstico |
+| `docs` | Línea base de viabilidad, mediciones por ronda, notas de diseño |
+| `docs/evidence` | Imágenes renderizadas a las que remiten las mediciones |
+
+## Traducciones
+
+| Idioma | Archivo |
+|---|---|
+| English | `README.md` |
+| 简体中文 | `README.zh-CN.md` |
+| 繁體中文 | `README.zh-TW.md` |
+| 日本語 | `README.ja.md` |
+| 한국어 | `README.ko.md` |
+| Español | `README.es.md` |
+| Français | `README.fr.md` |
+| Deutsch | `README.de.md` |
+| Русский | `README.ru.md` |
+| Português (BR) | `README.pt-BR.md` |
+
+Las traducciones del README se mantienen junto al texto inglés. `CONTRIBUTING.md`, `CHANGELOG.md` y `SECURITY.md` existen solo en inglés y 简体中文; abre un issue si necesitas otro idioma.
+
+## Contribuir
+
+Consulta [CONTRIBUTING.md](CONTRIBUTING.md). Los informes de seguridad siguen [SECURITY.md](SECURITY.md). Los cambios se listan en [CHANGELOG.md](CHANGELOG.md).
+
+## Licencia
+
+MIT OR Apache-2.0, a elección. Textos completos en `LICENSE-MIT` y `LICENSE-APACHE`.

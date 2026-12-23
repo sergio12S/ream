@@ -1,11 +1,42 @@
+**English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+
+<div align="center">
+
 # Ream
 
-**English** | [简体中文](README.zh-CN.md)
+**Deterministic `.docx` → `.pdf` conversion in a single binary.**
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg)](https://github.com/tanlei888/ream/actions/workflows/ci.yml)
+No Office. No LibreOffice. No Chromium. No Skia. No Typst.
+
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
+[![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
+[![Binary](https://img.shields.io/badge/binary-709%20KB-success.svg)](#measurements)
+[![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#translations)
+
+[Contents](#contents) · [Build](#build) · [Usage](#usage) · [Fonts](#fonts) · [Measurements](#measurements) · [Known gaps](#known-gaps) · [Contributing](#contributing)
+
+</div>
+
+---
 
 Ream renders `.docx` to PDF from one static binary. It carries its own ZIP reader, OOXML parser, line breaker, TrueType subsetter and PDF writer, so the host needs no Office, LibreOffice, Chromium, Skia or Typst installation, and the release binary stays below 2 MB.
+
+## Contents
+
+- [Scope](#scope)
+- [Build](#build)
+- [Usage](#usage)
+- [Fonts](#fonts)
+- [Measurements](#measurements)
+- [Pagination model](#pagination-model)
+- [Known gaps](#known-gaps)
+- [Repository layout](#repository-layout)
+- [Translations](#translations)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Scope
 
@@ -112,6 +143,23 @@ Word may use a face the document does not declare (on the development machine `z
 | `scripts` | Regression, comparison and diagnostic scripts |
 | `docs` | Feasibility baseline, per-round measurements, design notes |
 | `docs/evidence` | Rendered images referenced by the measurements |
+
+## Translations
+
+| Language | File |
+|---|---|
+| English | `README.md` |
+| 简体中文 | `README.zh-CN.md` |
+| 繁體中文 | `README.zh-TW.md` |
+| 日本語 | `README.ja.md` |
+| 한국어 | `README.ko.md` |
+| Español | `README.es.md` |
+| Français | `README.fr.md` |
+| Deutsch | `README.de.md` |
+| Русский | `README.ru.md` |
+| Português (BR) | `README.pt-BR.md` |
+
+README translations are maintained alongside the English text. `CONTRIBUTING.md`, `CHANGELOG.md` and `SECURITY.md` exist in English and 简体中文 only; open an issue if another language is needed.
 
 ## Contributing
 

@@ -21,6 +21,15 @@
 - 自研字体子集化与 PDF 1.7 输出，字体按需加载、按子集内嵌。TrueType 与 CFF 轮廓都支持，CFF 的三次曲线转二次后统一输出 TrueType，Linux 与 macOS 的系统字体不会整份内嵌。
 - 命令行：`convert`、`parse`、`--font`、`--size`、`--single`，`REAM_FONT` 环境变量，`--help`、`--version`。
 
+### 文档
+
+- README 提供十种语言：English、简体中文、繁體中文、日本語、한국어、Español、Français、Deutsch、Русский、Português (BR)。各版本顶部有语言切换，章节顺序与表格结构一致。
+- `CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md` 提供英文与简体中文两个版本。
+
+### 变更
+
+- `cant_split_row_moves_whole` 改为与“单独排版的整行”比较分片高度，不再用页号断言，结果不再受平台字体影响。
+
 ### 已知限制
 
 - `bug65649`（16 节、21 表、177 页）转换后 178 页，比 Word 多一页。

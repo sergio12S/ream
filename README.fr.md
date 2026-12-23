@@ -1,0 +1,170 @@
+[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | **Français** | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+
+<div align="center">
+
+# Ream
+
+**Conversion déterministe de `.docx` en `.pdf` dans un seul binaire.**
+
+Sans Office. Sans LibreOffice. Sans Chromium. Sans Skia. Sans Typst.
+
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#licence)
+[![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilation)
+[![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilation)
+[![Binary](https://img.shields.io/badge/binary-709%20KB-success.svg)](#mesures)
+[![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traductions)
+
+[Sommaire](#sommaire) · [Compilation](#compilation) · [Utilisation](#utilisation) · [Polices](#polices) · [Mesures](#mesures) · [Écarts connus](#écarts-connus) · [Contribution](#contribution)
+
+</div>
+
+---
+
+Ream rend un `.docx` en PDF depuis un unique binaire statique. Il embarque son propre lecteur ZIP, son analyseur OOXML, son découpeur de lignes, son sous-ensembleur TrueType et son écriture PDF : la machine n'a besoin ni d'Office, ni de LibreOffice, ni de Chromium, ni de Skia, ni de Typst, et le binaire de publication reste sous 2 Mo.
+
+## Sommaire
+
+- [Périmètre](#périmètre)
+- [Compilation](#compilation)
+- [Utilisation](#utilisation)
+- [Polices](#polices)
+- [Mesures](#mesures)
+- [Modèle de pagination](#modèle-de-pagination)
+- [Écarts connus](#écarts-connus)
+- [Structure du dépôt](#structure-du-dépôt)
+- [Traductions](#traductions)
+- [Contribution](#contribution)
+- [Licence](#licence)
+
+## Périmètre
+
+| Entrée | Sortie |
+|---|---|
+| Paquets `.docx` produits par Word, LibreOffice ou d'autres outils OOXML | PDF 1.7, une police CID par fonte utilisée, sous-ensembles de glyphes incorporés |
+| Documents allant jusqu'à plusieurs centaines de pages avec sections, tableaux, en-têtes et pieds | Texte, bordures, trames, images en ligne, en-têtes et pieds, champs de numéro de page |
+
+Hors périmètre par choix : VBA, paquets chiffrés, marques de révision telles quelles, formules `OMML` en image, formes flottantes et habillage du texte, images EMF/WMF/GIF.
+
+## Compilation
+
+```
+cargo build --release
+```
+
+Le binaire apparaît dans `target/release/ream` (`ream.exe` sous Windows). Le profil release applique `opt-level="z"`, LTO, `codegen-units=1`, `strip` et `panic=abort` ; la taille obtenue est de 709 120 o.
+
+Rust stable, edition 2021. `scripts/cargo.ps1` rétablit l'emplacement de rustup et transmet ses arguments, pour les shells qui n'héritent pas de l'environnement de la chaîne d'outils. Sous Windows, si le chemin du projet contient des caractères non ASCII, il faut rediriger `target-dir` vers un chemin ASCII, sinon lld échoue à l'édition de liens ; ce réglage vit dans un `.cargo/config.toml` local et n'est pas suivi.
+
+## Utilisation
+
+```
+ream convert input.docx output.pdf
+ream parse input.docx
+ream --help
+ream --version
+```
+
+`convert` accepte :
+
+| Option | Signification |
+|---|---|
+| `--font <path>` | Fichier de police (`.ttf`, `.ttc`, `.otf`). Par défaut les candidats de la plateforme, puis `REAM_FONT` |
+| `--size <pt>` | Taille utilisée quand le document n'en déclare aucune ; 10,5 pt |
+| `--single` | Une seule police pour tous les caractères, pour comparer glyphe par glyphe avec Word |
+
+`parse` rapporte les comptes de structure sans écrire de PDF. Les deux commandes impriment une ligne de statistiques : pages, lignes, glyphes, tableaux, images, polices, octets et durées par étape.
+
+## Polices
+
+Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `fontScheme` de `theme1.xml` (`latin`, `ea`, `script="Hans"`). L'ordre de résolution est la table d'alias chinois (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), puis un index de répertoire construit à la demande, environ 6 ms à froid.
+
+- Les caractères CJK et latins d'un même run peuvent utiliser des fontes distinctes : chaque caractère est classé et occupe son propre emplacement, avec repli sur la police secondaire puis la police par défaut quand un glyphe manque.
+- La hauteur de ligne vaut `(ascender - descender + lineGap) / upem` de la police du premier caractère, multipliée par la constante de marge de Word.
+- Les contours CFF (Noto CJK sous Linux, PingFang sous macOS) n'ont pas de table `glyf`. Le sous-ensembleur convertit les courbes cubiques en quadratiques avec une tolérance de 1/500 em et émet du TrueType : un glyphe de 72 pt reste lisse à l'agrandissement.
+- Un fichier de police référencé par plusieurs noms n'est chargé qu'une fois ; chaque fonte devient une police CID Type0 avec son propre sous-ensemble.
+
+## Mesures
+
+| Élément | Cible | Actuel |
+|---|---|---|
+| Binaire de publication | ≤ 2 Mo | 709 120 o |
+| 14 pages, 12 572 glyphes, 1 police | ≤ 60 ms | 49,2 ms |
+| 1 page, 291 glyphes, 5 polices | — | 34,5 ms |
+| 1 page, deux images, 59 glyphes | — | 28,6 ms |
+| 2 pages avec en-tête et pied, 1 110 glyphes | — | 18,4 ms |
+| 1 page, logo en en-tête, 312 glyphes | — | 16,4 ms |
+| 1 page, tabulations, 344 glyphes | — | 28,1 ms |
+| Mémoire résidente maximale | ≤ 30 Mo | 23,5 Mo |
+| Sortie, 14 pages en chinois, une fonte | ≤ 5× l'entrée + 120 Ko | 65 505 o pour 38 160 o |
+| Nombre de pages face à l'export Word, même police | ≥ 90 % de concordance | 12/12 échantillons, 100 % de recouvrement des pages, 98,0 % des caractères sur la même page |
+| Corpus, 128 documents publics | — | 115 convertis, 13 rejetés comme malformés, 47,5 ms en moyenne |
+
+Les durées couvrent le chargement des polices, l'analyse, la composition, le sous-ensemble et l'écriture, sans création de processus. Le démarrage à froid mesure 50–70 ms sur la machine de développement, dominé par l'analyse antivirus du binaire, et est rapporté à part.
+
+## Modèle de pagination
+
+La hauteur de ligne ne dépend que des métriques de police et de `w:spacing`.
+
+| Règle | Valeur |
+|---|---|
+| Simple | 1,1499 em pour les métriques de type Times, 1,298 × métriques CJK, multiplié par la taille de police |
+| Multiple (`auto`) | interligne simple × facteur |
+| Au moins (`atLeast`) | la plus grande valeur entre les points et l'interligne simple |
+| Exact (`exact`) | la valeur en points |
+
+`docGrid` reste hors du calcul : `linePitch` de 240, 360 et 420 twips donnent la même hauteur de ligne que Word. Le facteur 1,298 ne vaut que pour les fontes contenant des caractères han.
+
+Les lignes de tableau se découpent en bas de page selon l'espace restant ; les lignes avec `trHeight` `exact` ou `cantSplit` passent entières, sauf si la ligne dépasse une page.
+
+## Écarts connus
+
+| Domaine | État |
+|---|---|
+| `bug65649` (16 sections, 21 tableaux, 177 pages) | 178 pages, une de trop |
+| Saut de la deuxième page de `zh-10p` | une ligne plus tôt que Word |
+| `cantSplit` | les lignes restent entières ; le corpus en contient 5 |
+| Largeur des colonnes de tableau | 1–10 pt d'écart avec les largeurs résolues par Word |
+| Ligne de base des en-têtes | 0,2–2,6 pt sous celle de Word |
+| Filigranes et formes dans les en-têtes | ignorés |
+| Espacement automatique latin–CJK | non implémenté |
+
+Word peut utiliser une fonte que le document ne déclare pas (sur la machine de développement, `zh-10p` déclare SimSun alors que Word compose avec Microsoft YaHei) ; une fonte différente change nécessairement le nombre de pages, aussi les comparaisons fixent une seule police.
+
+## Structure du dépôt
+
+| Chemin | Contenu |
+|---|---|
+| `crates/ream-core` | Conteneur ZIP, analyse OOXML, composition, sous-ensemble, écriture PDF |
+| `crates/ream-cli` | Façade en ligne de commande `ream` |
+| `samples/manual` | Échantillons écrits à la main avec PDF de référence Word |
+| `samples/corpus` | Corpus public Apache POI, récupéré par `python scripts/fetch-corpus.py`, non suivi |
+| `scripts` | Scripts de régression, de comparaison et de diagnostic |
+| `docs` | Base de faisabilité, mesures par tour, notes de conception |
+| `docs/evidence` | Images rendues citées par les mesures |
+
+## Traductions
+
+| Langue | Fichier |
+|---|---|
+| English | `README.md` |
+| 简体中文 | `README.zh-CN.md` |
+| 繁體中文 | `README.zh-TW.md` |
+| 日本語 | `README.ja.md` |
+| 한국어 | `README.ko.md` |
+| Español | `README.es.md` |
+| Français | `README.fr.md` |
+| Deutsch | `README.de.md` |
+| Русский | `README.ru.md` |
+| Português (BR) | `README.pt-BR.md` |
+
+Les traductions du README sont maintenues avec le texte anglais. `CONTRIBUTING.md`, `CHANGELOG.md` et `SECURITY.md` n'existent qu'en anglais et en 简体中文 ; ouvrez une issue si une autre langue est nécessaire.
+
+## Contribution
+
+Voir [CONTRIBUTING.md](CONTRIBUTING.md). Les signalements de sécurité suivent [SECURITY.md](SECURITY.md). Les changements sont listés dans [CHANGELOG.md](CHANGELOG.md).
+
+## Licence
+
+MIT OR Apache-2.0, au choix. Textes intégraux dans `LICENSE-MIT` et `LICENSE-APACHE`.

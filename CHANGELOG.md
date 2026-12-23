@@ -21,6 +21,15 @@ First usable release, single binary of 709,120 B.
 - In-house font subsetting and PDF 1.7 output, fonts loaded on demand and embedded per subset. TrueType and CFF outlines both supported; cubic CFF curves become quadratics, so output is always TrueType and Linux and macOS system fonts are never embedded whole.
 - Command line: `convert`, `parse`, `--font`, `--size`, `--single`, the `REAM_FONT` environment variable, `--help`, `--version`.
 
+### Documentation
+
+- README in ten languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Русский, Português (BR). Each file carries the language switcher, the same section order and the same tables.
+- `CONTRIBUTING.md`, `CHANGELOG.md` and `SECURITY.md` in English and 简体中文.
+
+### Changed
+
+- `cant_split_row_moves_whole` compares fragment heights with the row measured on its own page instead of with page numbers, so platform fonts no longer decide the result.
+
 ### Known limits
 
 - `bug65649` (16 sections, 21 tables, 177 pages) converts to 178 pages, one over Word.

@@ -50,6 +50,10 @@ python scripts/paginate-compare.py samples/manual --font <与 Word 相同的字�
 - 明确的非目标列在 `docs/00-项目总览.md` 的「不做」一节，包括 VBA、加密文档、按原样呈现修订标记。
 - 注释、日志与错误信息用英文，与现有输出一致。`font.rs` 的中文字体别名表是数据，保留中文。
 
+## 文档
+
+英文是基准文本。根目录下 `README.md` 另有九个译本；改动某一节时，所有 `README.*.md` 同步修改，章节顺序与表格结构保持一致。`CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md` 各有英文与简体中文两版，两版同时修改。
+
 ## 提交
 
 - 一个提交只做一件事。

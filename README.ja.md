@@ -1,0 +1,170 @@
+[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+
+<div align="center">
+
+# Ream
+
+**単一バイナリで `.docx` を `.pdf` へ決定的に変換する。**
+
+Office も LibreOffice も Chromium も Skia も Typst も不要。
+
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#ライセンス)
+[![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#ビルド)
+[![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#ビルド)
+[![Binary](https://img.shields.io/badge/binary-709%20KB-success.svg)](#計測値)
+[![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#翻訳)
+
+[目次](#目次) · [ビルド](#ビルド) · [使い方](#使い方) · [フォント](#フォント) · [計測値](#計測値) · [既知の差](#既知の差) · [コントリビュート](#コントリビュート)
+
+</div>
+
+---
+
+Ream は単一の静的バイナリで `.docx` を PDF にレンダリングする。ZIP 読み取り、OOXML 解析、行分割、TrueType サブセット化、PDF 書き出しをすべて内蔵するため、ホストに Office、LibreOffice、Chromium、Skia、Typst の導入は要らず、リリースバイナリは 2 MB 未満に収まる。
+
+## 目次
+
+- [対象範囲](#対象範囲)
+- [ビルド](#ビルド)
+- [使い方](#使い方)
+- [フォント](#フォント)
+- [計測値](#計測値)
+- [ページ分割の規則](#ページ分割の規則)
+- [既知の差](#既知の差)
+- [リポジトリ構成](#リポジトリ構成)
+- [翻訳](#翻訳)
+- [コントリビュート](#コントリビュート)
+- [ライセンス](#ライセンス)
+
+## 対象範囲
+
+| 入力 | 出力 |
+|---|---|
+| Word、LibreOffice その他の OOXML ツールが生成した `.docx` パッケージ | PDF 1.7、実際に使う書体ごとに CID フォント1つ、グリフサブセットを埋め込み |
+| セクション、表、ヘッダー／フッターを含む数百ページまでの文書 | 文字、罫線、網掛け、インライン画像、ヘッダー／フッター、ページ番号フィールド |
+
+設計上扱わないもの：VBA、暗号化パッケージ、変更履歴のそのまま表示、`OMML` 数式の図形化、浮動図形と文字列の回り込み、EMF/WMF/GIF 画像。
+
+## ビルド
+
+```
+cargo build --release
+```
+
+成果物は `target/release/ream`（Windows では `ream.exe`）。release プロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic=abort` を指定し、サイズは 709,120 B。
+
+Rust stable、edition 2021。`scripts/cargo.ps1` は rustup の位置を補って引数を転送する。ツールチェーン環境を継承しないシェル向け。Windows でプロジェクトのパスに非 ASCII 文字が含まれる場合は `target-dir` を ASCII のみのパスへ向ける必要がある（さもないと lld のリンクに失敗する）。この設定はローカルの `.cargo/config.toml` に置き、追跡しない。
+
+## 使い方
+
+```
+ream convert input.docx output.pdf
+ream parse input.docx
+ream --help
+ream --version
+```
+
+`convert` のオプション：
+
+| オプション | 意味 |
+|---|---|
+| `--font <path>` | フォントファイル（`.ttf`、`.ttc`、`.otf`）。既定はプラットフォーム候補、次に `REAM_FONT` |
+| `--size <pt>` | 文書がサイズを指定しない場合の値。10.5 pt |
+| `--single` | 全文字を1書体で組む。Word とのグリフ単位の比較用 |
+
+`parse` は PDF を書かずに構造の数だけを報告する。両コマンドとも統計1行を出力する：ページ数、行数、グリフ数、表、画像、フォント、バイト数、各段階の所要時間。
+
+## フォント
+
+フォント名は文書から取得する。まず `styles.xml` の `rFonts`、次に `theme1.xml` の `fontScheme`（`latin`、`ea`、`script="Hans"`）。解決順は中国語フォント別名表（SimSun、SimHei、KaiTi、FangSong、Microsoft YaHei、DengXian、Times、Arial、Calibri）、続いて必要時に構築するディレクトリ索引で、コールドスタートで約 6 ms。
+
+- 同じ run 内の CJK とラテン文字は別書体を取り得る。文字ごとに分類して別スロットへ割り当て、グリフ欠落時は第二フォント、次に既定フォントへ退避する。
+- 行の高さは先頭文字のフォントの `(ascender - descender + lineGap) / upem` に Word の余裕係数を掛けた値。
+- CFF 輪郭（Linux の Noto CJK、macOS の PingFang）には `glyf` 表がない。サブセット化は 1/500 em の許容誤差で三次曲線を二次へ変換し TrueType として出力するため、72 pt のグリフも拡大時に滑らかなまま。
+- 複数の名前から参照されるフォントファイルは一度だけ読み込み、書体ごとに Type0 CID フォント1つとそのサブセットを生成する。
+
+## 計測値
+
+| 項目 | 目標 | 現在 |
+|---|---|---|
+| リリースバイナリ | ≤ 2 MB | 709,120 B |
+| 14 ページ、12,572 グリフ、1 フォント | ≤ 60 ms | 49.2 ms |
+| 1 ページ、291 グリフ、5 フォント | — | 34.5 ms |
+| 1 ページ、画像2枚、59 グリフ | — | 28.6 ms |
+| ヘッダーとフッター付き 2 ページ、1,110 グリフ | — | 18.4 ms |
+| 1 ページ、ヘッダーにロゴ、312 グリフ | — | 16.4 ms |
+| 1 ページ、タブストップ、344 グリフ | — | 28.1 ms |
+| ピーク常駐メモリ | ≤ 30 MB | 23.5 MB |
+| 出力、中国語 14 ページ、1 書体 | ≤ 入力の 5 倍 + 120 KB | 38,160 B から 65,505 B |
+| Word 書き出しとのページ数一致（同一フォント） | 一致率 ≥ 90 % | 12/12 サンプル、ページ重なり 100 %、同一ページの文字 98.0 % |
+| コーパス、公開文書 128 件 | — | 115 件変換、13 件は不正として拒否、平均 47.5 ms |
+
+所要時間はフォント読み込み、解析、配置、サブセット化、書き出しを含み、プロセス生成は含まない。コールドスタートは開発機で 50–70 ms、主にセキュリティソフトによるバイナリスキャンで、別途計測する。
+
+## ページ分割の規則
+
+行の高さはフォントメトリクスと `w:spacing` だけで決まる。
+
+| 規則 | 値 |
+|---|---|
+| 単一 | Times 系メトリクスは 1.1499 em、CJK を含む書体は 1.298 × メトリクス、いずれも文字サイズの倍数 |
+| 倍数（`auto`） | 単一行間 × 係数 |
+| 最小値（`atLeast`） | ポイント値と単一行間の大きい方 |
+| 固定値（`exact`） | そのポイント値 |
+
+`docGrid` は行の高さに関与しない。`linePitch` が 240、360、420 twips のいずれでも Word の行の高さは同じ。1.298 の係数は漢字を含む書体にのみ当てはまる。
+
+表の行はページ下端の残り空間で分割される。`trHeight` が `exact` の行、または `cantSplit` の行は行単位で次ページへ移る。ただし行が1ページより高い場合は分割する。
+
+## 既知の差
+
+| 範囲 | 状態 |
+|---|---|
+| `bug65649`（16 セクション、21 表、177 ページ） | 178 ページ、1 ページ超過 |
+| `zh-10p` の2ページ目の改ページ | Word より1行早い |
+| `cantSplit` | 行は分割されない。コーパスに該当行が5つ |
+| 表の列幅 | Word の解決幅と 1–10 pt の差 |
+| ヘッダーのベースライン | Word より 0.2–2.6 pt 低い |
+| ヘッダー内の透かし、図形 | 省略 |
+| ラテン文字と中国語の自動間隔 | 未実装 |
+
+Word は文書が宣言していない書体を使うことがある（開発機では `zh-10p` が SimSun を宣言し、Word は Microsoft YaHei で描画する）。書体が違えばページ数も必ず変わるため、比較では1つのフォントに固定する。
+
+## リポジトリ構成
+
+| パス | 内容 |
+|---|---|
+| `crates/ream-core` | ZIP コンテナ、OOXML 解析、配置、サブセット化、PDF 書き出し |
+| `crates/ream-cli` | `ream` コマンドラインのフロントエンド |
+| `samples/manual` | 手書きサンプルと Word 参照 PDF |
+| `samples/corpus` | 公開 Apache POI コーパス。`python scripts/fetch-corpus.py` で取得し、追跡しない |
+| `scripts` | 回帰、比較、診断スクリプト |
+| `docs` | 実現性の基準値、各ラウンドの計測、設計メモ |
+| `docs/evidence` | 計測値が参照するレンダリング画像 |
+
+## 翻訳
+
+| 言語 | ファイル |
+|---|---|
+| English | `README.md` |
+| 简体中文 | `README.zh-CN.md` |
+| 繁體中文 | `README.zh-TW.md` |
+| 日本語 | `README.ja.md` |
+| 한국어 | `README.ko.md` |
+| Español | `README.es.md` |
+| Français | `README.fr.md` |
+| Deutsch | `README.de.md` |
+| Русский | `README.ru.md` |
+| Português (BR) | `README.pt-BR.md` |
+
+各言語の README は英語版と同期して維持する。`CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md` は英語と简体中文のみ用意している。他の言語が必要な場合は issue を立ててほしい。
+
+## コントリビュート
+
+[CONTRIBUTING.md](CONTRIBUTING.md) を参照。セキュリティ報告は [SECURITY.md](SECURITY.md) に従う。変更履歴は [CHANGELOG.md](CHANGELOG.md)。
+
+## ライセンス
+
+MIT OR Apache-2.0、いずれかを選択。全文は `LICENSE-MIT` と `LICENSE-APACHE`。
