@@ -56,13 +56,13 @@ English is the canonical text. `README.md` has nine translations in the reposito
 
 ## Star history chart
 
-`docs/assets/star-history.svg` is generated, never edited by hand:
+The README embeds the live chart from `api.star-history.com`; nothing in the repository feeds it. `docs/assets/star-history.svg` is the offline copy and is generated, never edited by hand:
 
 ```
 GH_TOKEN=<token> python scripts/star-history.py
 ```
 
-`.github/workflows/star-history.yml` runs the same command weekly with `GITHUB_TOKEN` and commits the result. Regenerate it after the repository is renamed or moved, since the layout takes the full name.
+`.github/workflows/star-history.yml` runs the same command weekly with `GITHUB_TOKEN` and commits the result. Regenerate it after the repository is renamed or moved, since the chart takes the full name.
 
 ## Commits
 

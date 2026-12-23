@@ -172,6 +172,6 @@ MIT OR Apache-2.0、いずれかを選択。全文は `LICENSE-MIT` と `LICENSE
 
 ## スター履歴
 
-[![スター履歴](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+[![スター履歴](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
 
-`scripts/star-history.py` が GitHub API からスターの時刻を読み取り、この図を描く。`.github/workflows/star-history.yml` が毎週更新して結果をコミットする。画像はリポジトリ内にあるため、リポジトリが非公開でも表示され、第三者のキャッシュにも依存しない。公開後、リンクは star-history.com の最新グラフを開く。
+曲線は [star-history.com](https://star-history.com/#tanlei888/ream&Date) が GitHub のスター情報から描くため、リポジトリに画像を置かなくても常に最新になる。`docs/assets/star-history.svg` はオフライン用の複製で、`.github/workflows/star-history.yml` が毎週更新し、サービスに到達できない読者向けに残している。リポジトリが非公開の間はサービスがデータを読めず曲線は空で、公開後に描画が始まる。

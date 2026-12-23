@@ -172,6 +172,6 @@ MIT OR Apache-2.0, 둘 중 선택. 전문은 `LICENSE-MIT`와 `LICENSE-APACHE`.
 
 ## 스타 기록
 
-[![스타 기록](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+[![스타 기록](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
 
-`scripts/star-history.py`가 GitHub API에서 스타 시각을 읽어 이 그래프를 그린다. `.github/workflows/star-history.yml`이 매주 갱신해 결과를 커밋한다. 이미지가 저장소 안에 있어 비공개 상태에서도 표시되며 제3자 캐시에 의존하지 않는다. 저장소가 공개되면 링크는 star-history.com의 실시간 그래프를 연다.
+곡선은 [star-history.com](https://star-history.com/#tanlei888/ream&Date)이 GitHub 스타 데이터로 그리므로 저장소에 이미지를 두지 않아도 항상 최신이다. `docs/assets/star-history.svg`는 오프라인 사본으로, `.github/workflows/star-history.yml`이 매주 갱신하며 서비스에 접근할 수 없는 독자를 위해 남겨 둔다. 저장소가 비공개인 동안은 서비스가 데이터를 읽지 못해 곡선이 비어 있고, 공개 후부터 그려진다.

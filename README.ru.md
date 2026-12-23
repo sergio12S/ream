@@ -172,6 +172,6 @@ MIT OR Apache-2.0, на выбор. Полные тексты в `LICENSE-MIT` �
 
 ## История звёзд
 
-[![История звёзд](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+[![История звёзд](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
 
-`scripts/star-history.py` читает отметки времени звёзд через API GitHub и рисует этот график; `.github/workflows/star-history.yml` обновляет его раз в неделю и коммитит результат. Изображение лежит в репозитории, поэтому показывается и пока репозиторий закрыт, и не зависит от кеша третьей стороны. Ссылка открывает живой график на star-history.com после публикации.
+Кривую рисует [star-history.com](https://star-history.com/#tanlei888/ream&Date) по данным о звёздах GitHub, поэтому она остаётся актуальной без файла в репозитории. `docs/assets/star-history.svg` — офлайн-копия, которую `.github/workflows/star-history.yml` обновляет каждую неделю, для читателей, чья сеть блокирует сервис. Пока репозиторий закрыт, сервис не может его прочитать и линия пуста; она начинается с момента публикации.

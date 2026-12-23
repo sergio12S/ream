@@ -172,6 +172,6 @@ MIT OR Apache-2.0, à escolha. Textos completos em `LICENSE-MIT` e `LICENSE-APAC
 
 ## Histórico de estrelas
 
-[![Histórico de estrelas](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+[![Histórico de estrelas](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
 
-`scripts/star-history.py` lê os horários das estrelas na API do GitHub e desenha este gráfico; `.github/workflows/star-history.yml` atualiza toda semana e confirma o resultado. A imagem fica no repositório, então aparece mesmo com o repositório privado e não depende de cache de terceiros. O link abre o gráfico ao vivo em star-history.com quando o repositório for público.
+A curva é desenhada pelo [star-history.com](https://star-history.com/#tanlei888/ream&Date) a partir dos dados de estrelas do GitHub, então fica sempre atual sem imagem no repositório. `docs/assets/star-history.svg` é uma cópia offline, renovada toda semana por `.github/workflows/star-history.yml`, para leitores cuja rede bloqueia o serviço. Enquanto o repositório for privado o serviço não consegue lê-lo e a linha fica vazia; ela começa na publicação.

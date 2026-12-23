@@ -56,7 +56,7 @@ python scripts/paginate-compare.py samples/manual --font <与 Word 相同的字�
 
 ## 星标历史图
 
-`docs/assets/star-history.svg` 由脚本生成，不手工编辑：
+README 嵌入的是 `api.star-history.com` 的实时图，仓库内不向它提供任何数据。`docs/assets/star-history.svg` 是离线副本，由脚本生成，不手工编辑：
 
 ```
 GH_TOKEN=<token> python scripts/star-history.py

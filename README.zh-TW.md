@@ -172,6 +172,6 @@ MIT OR Apache-2.0，兩者任選。全文見 `LICENSE-MIT` 與 `LICENSE-APACHE`�
 
 ## 星標歷史
 
-[![星標歷史](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+[![星標歷史](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
 
-`scripts/star-history.py` 從 GitHub API 讀取每顆星標的時間並畫出這張圖，`.github/workflows/star-history.yml` 每週刷新一次並提交結果。圖片存放在儲存庫內，儲存庫仍為私有時也能正常顯示，也不依賴第三方的快取。儲存庫公開後，連結跳轉到 star-history.com 上的即時曲線。
+曲線由 [star-history.com](https://star-history.com/#tanlei888/ream&Date) 依 GitHub 星標資料繪製，即時更新，儲存庫內無需存圖。`docs/assets/star-history.svg` 是離線副本，由 `.github/workflows/star-history.yml` 每週刷新，供連不上該服務的讀者使用。儲存庫為私有時服務讀不到資料，曲線為空；公開後開始有曲線。
