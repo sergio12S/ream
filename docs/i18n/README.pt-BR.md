@@ -97,7 +97,7 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 | Item | Meta | Atual |
 |---|---|---|
 | Binário de release | ≤ 2 MB | 738.304 B |
-| 14 páginas, 12.572 glifos, 1 fonte | ≤ 60 ms | 40,0 ms |
+| 14 páginas, 12.572 glifos, 3 fontes | ≤ 60 ms | 49,0 ms |
 | 1 página, 291 glifos, 5 fontes | — | 34,5 ms |
 | 1 página, duas imagens, 59 glifos | — | 28,6 ms |
 | 2 páginas com cabeçalho e rodapé, 1.110 glifos | — | 18,4 ms |

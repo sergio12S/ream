@@ -97,7 +97,7 @@ Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego 
 | Elemento | Objetivo | Actual |
 |---|---|---|
 | Binario de publicación | ≤ 2 MB | 741.888 B |
-| 14 páginas, 12.572 glifos, 1 fuente | ≤ 60 ms | 40,0 ms |
+| 14 páginas, 12.572 glifos, 3 fuentes | ≤ 60 ms | 49,0 ms |
 | 1 página, 291 glifos, 5 fuentes | — | 34,5 ms |
 | 1 página, dos imágenes, 59 glifos | — | 28,6 ms |
 | 2 páginas con encabezado y pie, 1.110 glifos | — | 18,4 ms |

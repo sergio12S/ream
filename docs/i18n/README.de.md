@@ -97,7 +97,7 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 | Element | Ziel | Aktuell |
 |---|---|---|
 | Release-Binary | ≤ 2 MB | 741.888 B |
-| 14 Seiten, 12.572 Glyphen, 1 Schrift | ≤ 60 ms | 40,0 ms |
+| 14 Seiten, 12.572 Glyphen, 3 Schriften | ≤ 60 ms | 49,0 ms |
 | 1 Seite, 291 Glyphen, 5 Schriften | — | 34,5 ms |
 | 1 Seite, zwei Bilder, 59 Glyphen | — | 28,6 ms |
 | 2 Seiten mit Kopf- und Fußzeile, 1.110 Glyphen | — | 18,4 ms |

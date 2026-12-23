@@ -97,7 +97,7 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 | Item | Target | Current |
 |---|---|---|
 | Release binary | ≤ 2 MB | 741,888 B |
-| 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 40.0 ms |
+| 14 pages, 12,572 glyphs, 3 fonts | ≤ 60 ms | 49.0 ms |
 | 1 page, 291 glyphs, 5 fonts | — | 34.5 ms |
 | 1 page, two images, 59 glyphs | — | 28.6 ms |
 | 2 pages with header and footer, 1,110 glyphs | — | 18.4 ms |

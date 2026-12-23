@@ -97,7 +97,7 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 | Élément | Cible | Actuel |
 |---|---|---|
 | Binaire de publication | ≤ 2 Mo | 741 888 o |
-| 14 pages, 12 572 glyphes, 1 police | ≤ 60 ms | 40,0 ms |
+| 14 pages, 12 572 glyphes, 3 polices | ≤ 60 ms | 49,0 ms |
 | 1 page, 291 glyphes, 5 polices | — | 34,5 ms |
 | 1 page, deux images, 59 glyphes | — | 28,6 ms |
 | 2 pages avec en-tête et pied, 1 110 glyphes | — | 18,4 ms |

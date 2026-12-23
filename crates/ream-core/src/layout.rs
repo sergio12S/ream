@@ -552,8 +552,8 @@ fn wrap_runs(
                             .and_then(|f| f.glyph_index(lc))
                         {
                             let adv = fonts.advance(lslot, lg.0, size);
-                            // Half a glyph separates leader from text; leaders share the rest, the last one touching the target.
-                            let start = x + adv * 0.5;
+                            // A quarter glyph separates leader from text; leaders share the rest, the last one touching the target.
+                            let start = x + adv * 0.25;
                             let gap = target - start;
                             if gap >= adv * 0.5 {
                                 let n = (gap / adv).floor().max(1.0);
