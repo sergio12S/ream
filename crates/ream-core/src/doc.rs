@@ -159,7 +159,8 @@ impl State {
     fn open(&mut self, name: &[u8], e: &BytesStart<'_>, styles: &StyleTable) {
         match name {
             b"p" => {
-                let pd = &styles.para_defaults;
+                // A paragraph without `pStyle` still inherits the default paragraph style.
+                let pd = styles.base_para();
                 self.para = Some(ParaBuild {
                     style_id: None,
                     align: pd.align.unwrap_or(Align::Left),
@@ -168,7 +169,7 @@ impl State {
                     line_rule: pd.line_rule.unwrap_or(LineRule::Auto),
                     first_indent: pd.first_indent.unwrap_or(0.0),
                     left_indent: pd.left_indent.unwrap_or(0.0),
-                    fmt: styles.defaults.clone(),
+                    fmt: styles.base_format(),
                     runs: Vec::new(),
                     in_table: !self.tbls.is_empty(),
                     contextual: pd.contextual.unwrap_or(false),
@@ -273,13 +274,12 @@ impl State {
             b"rPr" => self.rpr_para = self.in_ppr || self.run.is_none(),
             b"rStyle" => {
                 if let Some(v) = attr(e, b"val") {
-                    let f = styles.resolve(&v);
                     if self.rpr_para {
                         if let Some(pb) = self.para.as_mut() {
-                            pb.fmt.overlay(&f);
+                            pb.fmt = styles.resolve_over(&v, &pb.fmt);
                         }
                     } else if let Some(rb) = self.run.as_mut() {
-                        rb.fmt.overlay(&f);
+                        rb.fmt = styles.resolve_over(&v, &rb.fmt);
                     }
                 }
             }

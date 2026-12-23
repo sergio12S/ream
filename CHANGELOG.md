@@ -31,6 +31,7 @@ First usable release, single binary of 710,144 B.
 
 - Line height is resolved per line from the tallest font the line holds, instead of once per paragraph from its first character, so a Latin-only line is shorter than a CJK line in the same paragraph.
 - Widow and orphan control follows `w:widowControl`: a paragraph never leaves a single line at the bottom or the top of a page.
+- Paragraphs and runs that name no style inherit the default paragraph style, so a document whose Normal style differs from `docDefaults` keeps Word's font size, line breaks and table-cell wrapping.
 - `cant_split_row_moves_whole` compares fragment heights with the row measured on its own page instead of with page numbers, so platform fonts no longer decide the result.
 - CI step names are English, and a push that only touches `**.md` or `docs/assets/**` no longer starts a build.
 

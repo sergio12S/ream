@@ -26,6 +26,10 @@ pub struct StyleTable {
     pub defaults: Format,
     pub para_defaults: ParaFormat,
     pub defs: HashMap<String, StyleDef>,
+    /// Style with `type="paragraph" default="1"`: what a paragraph without `pStyle` gets.
+    pub default_para: Option<String>,
+    /// Style with `type="character" default="1"`.
+    pub default_char: Option<String>,
 }
 
 impl StyleTable {
@@ -81,6 +85,48 @@ impl StyleTable {
 
     pub fn kind_of(&self, id: &str) -> Option<StyleKind> {
         self.defs.get(id).and_then(|d| d.kind)
+    }
+
+    /// Fold `id`'s `basedOn` chain over `base` instead of over `docDefaults`, so a character
+    /// style changes only what it declares and keeps the paragraph's own formatting.
+    pub fn resolve_over(&self, id: &str, base: &Format) -> Format {
+        let mut chain = Vec::new();
+        let mut cur = Some(id.to_string());
+        let mut depth = 0;
+        while let Some(c) = cur {
+            if depth > 12 {
+                break;
+            }
+            match self.defs.get(&c) {
+                Some(d) => {
+                    chain.push(d.fmt.clone());
+                    cur = d.based_on.clone();
+                }
+                None => break,
+            }
+            depth += 1;
+        }
+        let mut out = base.clone();
+        for f in chain.into_iter().rev() {
+            out.overlay(&f);
+        }
+        out
+    }
+
+    /// Character format for a run that names no `rStyle` and inherits no paragraph style.
+    pub fn base_format(&self) -> Format {
+        match &self.default_para {
+            Some(id) => self.resolve(id),
+            None => self.defaults.clone(),
+        }
+    }
+
+    /// Paragraph format for a paragraph that names no `pStyle`.
+    pub fn base_para(&self) -> ParaFormat {
+        match &self.default_para {
+            Some(id) => self.resolve_para(id),
+            None => self.para_defaults.clone(),
+        }
     }
 }
 
@@ -160,6 +206,16 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
                 Some("character") => Some(StyleKind::Character),
                 _ => Some(StyleKind::Other),
             };
+            if matches!(
+                attr(e, b"default").as_deref(),
+                Some("1") | Some("true") | Some("on")
+            ) {
+                match kind {
+                    Some(StyleKind::Paragraph) => table.default_para = Some(id.clone()),
+                    Some(StyleKind::Character) => table.default_char = Some(id.clone()),
+                    _ => {}
+                }
+            }
             ctx.cur = Some((
                 id,
                 StyleDef {

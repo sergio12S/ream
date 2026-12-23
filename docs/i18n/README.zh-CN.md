@@ -13,7 +13,7 @@
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#构建)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#构建)
-[![Binary](https://img.shields.io/badge/binary-710%20KB-success.svg)](#实测)
+[![Binary](https://img.shields.io/badge/binary-711%20KB-success.svg)](#实测)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#多语言版本)
 
 [目录](#目录) · [构建](#构建) · [用法](#用法) · [字体](#字体) · [实测](#实测) · [已知差距](#已知差距) · [参与](#参与)
@@ -54,7 +54,7 @@ Ream 用单个静态二进制把 `.docx` 渲染为 PDF。它自带 ZIP 读取、
 cargo build --release
 ```
 
-产物位于 `target/release/ream`（Windows 为 `ream.exe`）。release 配置启用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 与 `panic=abort`，当前体积为 710,144 B。
+产物位于 `target/release/ream`（Windows 为 `ream.exe`）。release 配置启用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 与 `panic=abort`，当前体积为 711,680 B。
 
 Rust stable、edition 2021。`scripts/cargo.ps1` 会补回 rustup 位置并转发参数，供未继承工具链环境的 shell 使用。Windows 上项目路径含非 ASCII 字符时，须把 `target-dir` 指向纯 ASCII 路径，否则 lld 链接失败；该设置写在本机 `.cargo/config.toml`，不入库。
 
@@ -90,7 +90,7 @@ ream --version
 
 | 项目 | 目标 | 当前 |
 |---|---|---|
-| 发布二进制 | ≤ 2 MB | 710,144 B |
+| 发布二进制 | ≤ 2 MB | 711,680 B |
 | 14 页、12,572 字形、1 种字体 | ≤ 60 ms | 36.2 ms |
 | 1 页、291 字形、5 种字体 | — | 34.5 ms |
 | 1 页、两张图片、59 字形 | — | 28.6 ms |
@@ -99,8 +99,8 @@ ream --version
 | 1 页、制表位、344 字形 | — | 28.1 ms |
 | 峰值常驻内存 | ≤ 30 MB | 23.5 MB |
 | 输出，14 页中文、单一字面 | ≤ 5× 输入 + 120 KB | 65,505 B / 输入 38,160 B |
-| 与 Word 导出比对页数，同字体 | 一致率 ≥ 90 % | 12/12 样本，页重合 100 %，字符同页 99.8 % |
-| 语料，128 份公开文档 | — | 115 份转换成功，13 份按畸形拒绝，均值 47.5 ms |
+| 与 Word 导出比对页数，同字体 | 一致率 ≥ 90 % | 12/12 样本，页重合 100 %，字符同页 100.0 % |
+| 语料，128 份公开文档 | — | 115 份转换成功，13 份按畸形拒绝，均值 45.9 ms |
 
 耗时含字体加载、解析、排版、子集化与写出，不含进程创建。冷启动在开发机上为 50–70 ms，主要花在安全软件扫描二进制上，单独统计。
 
@@ -127,6 +127,7 @@ ream --version
 |---|---|
 | `bug65649`（16 节、21 表、177 页） | 178 页，多 1 页 |
 | `cantSplit` | 整行搬页；语料中含 5 个此类行 |
+| 表格文字内缩 | 表格未声明 `tblInd` 时，文字比 Word 右 5.4 pt |
 | 表格列宽 | 与 Word 解析宽度差 1–10 pt |
 | 页眉基线 | 比 Word 低 0.2–2.6 pt |
 | 页眉中的水印、形状 | 跳过 |

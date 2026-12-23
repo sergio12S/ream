@@ -13,7 +13,7 @@ Sem Office. Sem LibreOffice. Sem Chromium. Sem Skia. Sem Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilação)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilação)
-[![Binary](https://img.shields.io/badge/binary-710%20KB-success.svg)](#medições)
+[![Binary](https://img.shields.io/badge/binary-711%20KB-success.svg)](#medições)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traduções)
 
 [Sumário](#sumário) · [Compilação](#compilação) · [Uso](#uso) · [Fontes](#fontes) · [Medições](#medições) · [Diferenças conhecidas](#diferenças-conhecidas) · [Contribuição](#contribuição)
@@ -99,7 +99,7 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 | 1 página, tabulações, 344 glifos | — | 28,1 ms |
 | Memória residente de pico | ≤ 30 MB | 23,5 MB |
 | Saída, 14 páginas em chinês, uma face | ≤ 5× a entrada + 120 KB | 65.505 B de 38.160 B |
-| Contagem de páginas contra exportação do Word, mesma fonte | ≥ 90 % de concordância | 12/12 amostras, 100 % de sobreposição de páginas, 99,8 % dos caracteres na mesma página |
+| Contagem de páginas contra exportação do Word, mesma fonte | ≥ 90 % de concordância | 12/12 amostras, 100 % de sobreposição de páginas, 100,0 % dos caracteres na mesma página |
 | Corpus, 128 documentos públicos | — | 115 convertidos, 13 rejeitados por malformação, 47,5 ms em média |
 
 Os tempos cobrem carregamento de fontes, análise, composição, subsetting e escrita, sem criação de processo. A partida a frio mede 50–70 ms na máquina de desenvolvimento, dominada pela varredura antivírus do binário, e é reportada à parte.
@@ -127,6 +127,7 @@ Linhas de tabela se dividem no pé da página conforme o espaço restante; linha
 |---|---|
 | `bug65649` (16 seções, 21 tabelas, 177 páginas) | 178 páginas, uma a mais |
 | `cantSplit` | as linhas permanecem inteiras; o corpus tem 5 linhas assim |
+| Recuo do texto em tabelas | 5,4 pt à direita do Word quando a tabela não declara `tblInd` |
 | Largura das colunas de tabela | 1–10 pt de diferença das larguras resolvidas pelo Word |
 | Linha de base do cabeçalho | 0,2–2,6 pt abaixo da do Word |
 | Marcas d'água e formas em cabeçalhos | ignoradas |

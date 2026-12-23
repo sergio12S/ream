@@ -80,3 +80,39 @@ fn kinsoku_moves_punctuation() {
     );
     assert_eq!(doc.paragraphs().next().unwrap().text(), "甲乙丙");
 }
+
+#[test]
+fn default_paragraph_style_reaches_styled_free_paragraph() {
+    // `docDefaults` says 11 pt, the default paragraph style says 10.5; Word renders the
+    // paragraph at 10.5, so a paragraph without `pStyle` must inherit the style.
+    let styles = r#"<?xml version="1.0"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="21"/></w:rPr></w:style></w:styles>"#;
+    let table = ream_core::styles::parse_styles(styles, &Theme::default());
+    let xml = body(r#"<w:p><w:r><w:t>无样式段落</w:t></w:r></w:p>"#);
+    let doc = parse_document(
+        &xml,
+        &table,
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let para = doc.paragraphs().next().unwrap();
+    assert_eq!(para.runs[0].format.size_hp, Some(21));
+}
+
+#[test]
+fn character_style_keeps_paragraph_size() {
+    // A character style that leaves `w:sz` out changes only what it declares; the
+    // paragraph's 10.5 pt must survive.
+    let styles = r#"<?xml version="1.0"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:sz w:val="21"/></w:rPr></w:style><w:style w:type="character" w:styleId="Strong"><w:name w:val="Strong"/><w:rPr><w:b/></w:rPr></w:style></w:styles>"#;
+    let table = ream_core::styles::parse_styles(styles, &Theme::default());
+    let xml =
+        body(r#"<w:p><w:r><w:rPr><w:rStyle w:val="Strong"/></w:rPr><w:t>粗</w:t></w:r></w:p>"#);
+    let doc = parse_document(
+        &xml,
+        &table,
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let run = &doc.paragraphs().next().unwrap().runs[0];
+    assert_eq!(run.format.size_hp, Some(21));
+    assert_eq!(run.format.bold, Some(true));
+}
