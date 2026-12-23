@@ -1447,11 +1447,13 @@ fn layout_blocks(
                     LineRule::AtLeast(pt) => Spacing::Fixed(font_lh.max(pt)),
                 };
                 // `w:contextualSpacing` suppresses space-before only between same-style paragraphs; space-after still applies.
+                // Word keeps space-before at the top of the document and after page or section breaks; a paragraph
+                // pushed to a fresh page by flow loses it, which `take == 0` below already does.
                 let same_style = p.contextual
                     && !p.in_table
                     && p.style_id.is_some()
                     && ctx.prev_style.as_deref() == p.style_id.as_deref();
-                if p.before > 0.0 && !ctx.lines.is_empty() && !same_style {
+                if p.before > 0.0 && !same_style {
                     ctx.y -= p.before;
                 }
                 let left = p.left_indent;

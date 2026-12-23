@@ -45,11 +45,12 @@ First usable release, single binary of 741,888 B.
 - Line height takes the font size of the run that owns the text, so a 9 pt run stays 9 pt in a document whose default is 10.5 pt.
 - Paragraphs and runs that name no style inherit the default paragraph style, so a document whose Normal style differs from `docDefaults` keeps Word's font size, line breaks and table-cell wrapping.
 - `cant_split_row_moves_whole` compares fragment heights with the row measured on its own page instead of with page numbers, so platform fonts no longer decide the result.
+- Space before is applied at the top of the document and after manual page and section breaks, while a paragraph pushed onto a fresh page by flow drops it, as Word does.
 - CI step names are English, and a push that only touches `**.md` or `docs/assets/**` no longer starts a build.
 
 ### Known limits
 
-- `bug65649` (16 sections, 21 tables, 177 pages) converts to 178 pages, one over Word; line spacing in it now matches Word (13.8 pt) and the first divergence is at a table split on page 2.
+- `bug65649` (16 sections, 21 tables, 177 pages) converts to 178 pages, one over Word. Its six footnotes are not laid out, and the cover table on page 1 packs about 57 pt tighter than Word's, so the body text drifts from page 3 on.
 - Floating images and text wrapping, EMF/WMF/GIF images, watermarks and shapes inside headers and footers, and images inside tables are not handled.
 - VBA, encrypted documents and rendering revision marks as-is are out of scope.
 - Dot leaders in a table of contents still differ by one glyph per line, so leader-heavy pages match Word one character short on every entry.
