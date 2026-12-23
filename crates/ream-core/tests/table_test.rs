@@ -377,3 +377,90 @@ fn block_enum_still_holds_paragraphs() {
     );
     assert!(matches!(doc.blocks[0], Block::Para(_)));
 }
+
+#[test]
+fn tc_borders_rule_heights_and_nil_edges() {
+    let xml = body(
+        r#"<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>
+        <w:tr><w:trPr><w:trHeight w:val="266"/></w:trPr><w:tc><w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="6"/></w:tcBorders></w:tcPr><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc></w:tr>
+        <w:tr><w:trPr><w:trHeight w:val="266"/></w:trPr><w:tc><w:tcPr><w:tcBorders><w:bottom w:val="nil"/></w:tcBorders></w:tcPr><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc></w:tr>
+        <w:tr><w:trPr><w:trHeight w:val="266"/></w:trPr><w:tc><w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="6"/></w:tcBorders></w:tcPr><w:p><w:r><w:t>C</w:t></w:r></w:p></w:tc></w:tr>
+        </w:tbl>"#,
+    );
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let t = doc.tables().next().unwrap();
+    assert_eq!(t.row_items[0].cells[0].borders[2], Some(0.75));
+    assert_eq!(t.row_items[1].cells[0].borders[2], Some(0.0));
+    let Some((lo, _)) = lay(&doc) else { return };
+    let ys: Vec<f32> = lo
+        .pages
+        .iter()
+        .flat_map(|p| p.lines.iter().map(|l| l.baseline))
+        .collect();
+    assert_eq!(ys.len(), 3);
+    // Row A draws a 0.75 pt bottom border; row B draws none, so the extra pitch is 0.75 pt.
+    let diff = (ys[0] - ys[1]) - (ys[1] - ys[2]);
+    assert!((diff - 0.75).abs() < 0.05, "border pitch delta {}", diff);
+}
+
+#[test]
+fn vmerge_suppresses_inner_rule_and_duplicates() {
+    let xml = body(
+        r#"<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
+        <w:tr>
+            <w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:vMerge w:val="restart"/><w:tcBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tcBorders></w:tcPr><w:p><w:r><w:t>MergedHeader</w:t></w:r></w:p></w:tc>
+            <w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:tcBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tcBorders></w:tcPr><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc>
+        </w:tr>
+        <w:tr>
+            <w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:vMerge/><w:tcBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tcBorders></w:tcPr><w:p/></w:tc>
+            <w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:tcBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tcBorders></w:tcPr><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc>
+        </w:tr>
+        <w:tr>
+            <w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>C</w:t></w:r></w:p></w:tc>
+            <w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>D</w:t></w:r></w:p></w:tc>
+        </w:tr>
+        </w:tbl>"#,
+    );
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let t = doc.tables().next().unwrap();
+    assert_eq!(t.row_items[0].cells[0].vmerge, Some(true));
+    assert_eq!(t.row_items[1].cells[0].vmerge, Some(false));
+    assert_eq!(t.row_items[2].cells[0].vmerge, None);
+    let Some((lo, _)) = lay(&doc) else { return };
+    let page = &lo.pages[0];
+    let mut col0_hys: Vec<i32> = Vec::new();
+    let mut col1_hys: Vec<i32> = Vec::new();
+    for r in &page.rects {
+        if r.h.abs() < 0.01 && r.w > 40.0 {
+            if r.w > 90.0 && r.x < 20.0 {
+                col0_hys.push((r.y * 100.0).round() as i32);
+            } else if r.x > 70.0 {
+                col1_hys.push((r.y * 100.0).round() as i32);
+            }
+        }
+    }
+    col0_hys.sort_unstable();
+    col0_hys.dedup();
+    col1_hys.sort_unstable();
+    col1_hys.dedup();
+    assert!(
+        col0_hys.len() < col1_hys.len(),
+        "col0 inner rule suppressed: {col0_hys:?} vs {col1_hys:?}"
+    );
+    let text: String = page
+        .lines
+        .iter()
+        .flat_map(|l| l.glyphs.iter().map(|g| g.ch))
+        .collect();
+    assert_eq!(text.matches("MergedHeader").count(), 1);
+}

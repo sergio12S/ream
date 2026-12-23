@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use quick_xml::events::{BytesStart, Event};
 
-use crate::model::{Align, Format, LineRule, ParaFormat};
+use crate::model::{Align, Format, LineRule, ParaFormat, Vert};
 use crate::theme::Theme;
 use crate::xml::{attr, attr_bool, parse_color, reader};
 
@@ -171,6 +171,11 @@ pub fn apply_ppr(pf: &mut ParaFormat, name: &[u8], e: &BytesStart<'_>) {
                     .and_then(|v| v.parse::<f32>().ok())
                     .map(|v| v / 20.0)
             });
+            pf.right_indent = chars(b"rightChars").map(|v| v / 100.0 * 10.5).or_else(|| {
+                attr(e, b"right")
+                    .and_then(|v| v.parse::<f32>().ok())
+                    .map(|v| v / 20.0)
+            });
         }
         b"jc" => {
             if let Some(v) = attr(e, b"val").and_then(|v| Align::from_jc(&v)) {
@@ -179,6 +184,12 @@ pub fn apply_ppr(pf: &mut ParaFormat, name: &[u8], e: &BytesStart<'_>) {
         }
         b"contextualSpacing" => {
             pf.contextual = Some(!matches!(
+                attr(e, b"val").as_deref(),
+                Some("0") | Some("false")
+            ));
+        }
+        b"widowControl" => {
+            pf.widow = Some(!matches!(
                 attr(e, b"val").as_deref(),
                 Some("0") | Some("false")
             ));
@@ -232,7 +243,7 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
                 d.based_on = Some(v);
             }
         }
-        b"spacing" | b"ind" | b"jc" | b"contextualSpacing" if ctx.in_ppr => {
+        b"spacing" | b"ind" | b"jc" | b"contextualSpacing" | b"widowControl" if ctx.in_ppr => {
             let tgt = match ctx.cur.as_mut() {
                 Some((_, d)) => &mut d.para,
                 None => &mut table.para_defaults,
@@ -306,6 +317,14 @@ pub fn apply_rpr(fmt: &mut Format, name: &[u8], e: &BytesStart<'_>, theme: &Them
             }
         }
         b"strike" => fmt.strike = attr_bool(e),
+        b"vertAlign" => {
+            fmt.vert = match attr(e, b"val").as_deref() {
+                Some("superscript") => Some(Vert::Superscript),
+                Some("subscript") => Some(Vert::Subscript),
+                Some(_) => Some(Vert::Baseline),
+                None => None,
+            }
+        }
         b"sz" => {
             if let Some(v) = attr(e, b"val").and_then(|s| s.parse::<u16>().ok()) {
                 fmt.size_hp = Some(v);

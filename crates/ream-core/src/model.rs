@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Align {
     #[default]
@@ -19,6 +21,14 @@ impl Align {
     }
 }
 
+/// Vertical run position from `w:vertAlign`; Word shrinks superscripts and subscripts to 65 % of the run size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Vert {
+    Baseline,
+    Superscript,
+    Subscript,
+}
+
 /// Character-level formatting. `None` means unset here; the enclosing layer supplies the value.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Format {
@@ -34,6 +44,7 @@ pub struct Format {
     pub strike: Option<bool>,
     /// 0xRRGGBB
     pub color: Option<u32>,
+    pub vert: Option<Vert>,
 }
 
 impl Format {
@@ -58,6 +69,7 @@ impl Format {
         ov!(underline);
         ov!(strike);
         ov!(color);
+        ov!(vert);
     }
 }
 
@@ -71,6 +83,8 @@ pub struct Run {
     pub link: Option<Box<str>>,
     /// Bookmark of a `PAGEREF` field, whose placeholder resolves to the page holding it.
     pub page_ref: Option<Box<str>>,
+    /// Footnote number whose reference mark this run opens; the noted text sits at the page bottom.
+    pub note: Option<u32>,
 }
 
 /// Line spacing rule behind `w:spacing/@w:lineRule`.
@@ -92,9 +106,12 @@ pub struct ParaFormat {
     pub line_rule: Option<LineRule>,
     pub first_indent: Option<f32>,
     pub left_indent: Option<f32>,
+    pub right_indent: Option<f32>,
     pub align: Option<Align>,
     /// `w:contextualSpacing`: drop space-before between paragraphs of the same style.
     pub contextual: Option<bool>,
+    /// `w:widowControl`; absence inherits the style, then defaults to true.
+    pub widow: Option<bool>,
 }
 
 impl ParaFormat {
@@ -111,8 +128,10 @@ impl ParaFormat {
         ov!(line_rule);
         ov!(first_indent);
         ov!(left_indent);
+        ov!(right_indent);
         ov!(align);
         ov!(contextual);
+        ov!(widow);
     }
 }
 
@@ -156,12 +175,15 @@ pub struct Paragraph {
     /// First-line and left indent, in pt.
     pub first_indent: f32,
     pub left_indent: f32,
+    pub right_indent: f32,
     pub runs: Vec<Run>,
     pub in_table: bool,
     /// Drop space-before when the previous paragraph shares the style; see `w:contextualSpacing`.
     pub contextual: bool,
     /// `w:widowControl`, on by default: keep two lines of a paragraph on each side of a page break.
     pub widow: bool,
+    /// Paragraph-mark `w:rPr` (`w:pPr/w:rPr` over the style defaults); sizes blank paragraphs.
+    pub mark: Format,
     /// `w:autoSpaceDE` and `w:autoSpaceDN`, on by default: a quarter em between Han and Latin text.
     pub auto_space: bool,
     pub tabs: Vec<TabStop>,
@@ -191,7 +213,8 @@ pub struct Table {
     /// Fractional `tblW`, 0–1 of the text-area width.
     pub pct: Option<f32>,
     /// Cell left and right padding, in pt.
-    pub cell_pad_lr: f32,
+    pub cell_pad_l: f32,
+    pub cell_pad_r: f32,
     pub cell_pad_tb: f32,
     /// `tblInd`, in pt: how far the first cell's text sits right of the margin.
     pub indent: Option<f32>,
@@ -216,13 +239,18 @@ pub struct Cell {
     /// `shd` fill, 0xRRGGBB.
     pub shade: Option<u32>,
     /// `tcMar` overriding table-level padding, in pt.
-    pub pad_lr: Option<f32>,
+    pub pad_l: Option<f32>,
+    pub pad_r: Option<f32>,
     pub pad_tb: Option<f32>,
     /// `gridSpan`; 1 when absent.
     pub span: usize,
     /// `tcW`, in pt.
     pub width: Option<f32>,
     pub valign: VAlign,
+    /// `tcBorders` widths in `top, left, bottom, right` order, in pt; `None` inherits the table default.
+    pub borders: [Option<f32>; 4],
+    /// `vMerge`: `Some(true)` starts a vertical merge, `Some(false)` continues one, `None` is unmerged.
+    pub vmerge: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -335,6 +363,12 @@ pub struct Doc {
     pub dropped_images: usize,
     /// `w:defaultTabStop` from `settings.xml`, in pt.
     pub default_tab: f32,
+    /// Footnote blocks by printed number, starting at 1; taken from `word/footnotes.xml`.
+    pub footnotes: HashMap<u32, Vec<Block>>,
+    /// Footnote ids in order of first reference; index plus one is the printed number.
+    pub note_order: Vec<u32>,
+    /// Font size of the Normal style, in pt, which sizes the separator line and its slot.
+    pub note_sep_size: f32,
 }
 
 impl Doc {

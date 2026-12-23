@@ -3,8 +3,20 @@ use std::collections::HashMap;
 use crate::font::{FontSet, Metrics};
 use crate::model::{
     Align, Block, Doc, Format, Leader, LineRule, PageSetup, Section, TabAlign, TabStop, Table,
-    VAlign,
+    VAlign, Vert,
 };
+
+/// Marker for `Glyph::note` on glyphs that carry no footnote reference.
+pub const NO_NOTE: u16 = u16::MAX;
+
+/// Separator line width above the footnote area, in pt: Word draws a fixed two inches.
+const NOTE_SEP_WIDTH: f32 = 144.0;
+
+/// Superscript and subscript size: 65 % of the run size rounded to half a point, as Word renders
+/// it. The half-point rounding meets exact halves such as 15 pt x 0.65 = 9.75 from below.
+fn script_size(base: f32) -> f32 {
+    ((base * 0.65 * 2.0 - 1e-4).round().max(2.0)) / 2.0
+}
 
 /// Word single spacing, as a multiplier over the font metrics.
 ///
@@ -12,6 +24,9 @@ use crate::model::{
 /// Microsoft YaHei at 11 pt gives 18.84 pt; both are 1.298 x (ascent - descent + lineGap).
 /// 1.5 lines scales that value, while `w:lineRule="exact"` takes `w:line` in points.
 pub const WORD_LINE_HEADROOM: f32 = 1.298;
+
+/// Minimum inter-word space used by Word's justified line breaker, relative to the font advance.
+const JUSTIFY_MIN_SPACE: f32 = 0.8;
 
 pub const DEC_BOLD: u8 = 1;
 pub const DEC_ITALIC: u8 = 2;
@@ -31,6 +46,10 @@ pub struct Glyph {
     pub adv: f32,
     pub size: f32,
     pub dec: u8,
+    /// Baseline shift for superscripts and subscripts, in pt.
+    pub rise: f32,
+    /// Footnote number whose reference mark this glyph is, or `NO_NOTE`.
+    pub note: u16,
 }
 
 /// Hyperlink targets of the document, indexed by `Glyph::link`.
@@ -394,7 +413,8 @@ fn wrap_runs(
     fonts: &Fonts<'_>,
     default_pt: f32,
     max_w: f32,
-    first_w: f32,
+    compress_spaces: bool,
+    first_indent: f32,
     nums: (usize, usize),
     tab: &TabCfg<'_>,
     links: &mut Links,
@@ -402,12 +422,13 @@ fn wrap_runs(
 ) -> Vec<RawLine> {
     // A paragraph holding Han text spaces its ASCII spaces with the East Asian face, as Word does.
     let ea_space = runs.iter().any(|r| r.text.chars().any(is_cjk));
-    let mut cur_max = first_w;
+    let mut cur_max = max_w;
     let mut out = Vec::new();
     let mut glyphs: Vec<Glyph> = Vec::new();
     let mut images: Vec<(f32, f32, f32, usize)> = Vec::new();
     let mut img_h = 0.0f32;
-    let mut x = 0.0f32;
+    // The first line opens at the paragraph's first-line indent; every later line starts at the left indent.
+    let mut x = first_indent;
     let mut size_max = 0.0f32;
     let mut lh_max = 0.0f32;
     let mut pending_newline = false;
@@ -475,11 +496,22 @@ fn wrap_runs(
             }
             continue;
         }
-        let size = run
+        let base = run
             .format
             .size_hp
             .map(|v| v as f32 / 2.0)
             .unwrap_or(default_pt);
+        // Superscripts and subscripts shrink to 65 % of the run size and shift off the baseline;
+        // the shift is the size they lose, which is what Word exports for raised marks.
+        let (size, rise) = match run.format.vert {
+            Some(Vert::Superscript) => (script_size(base), base - script_size(base)),
+            Some(Vert::Subscript) => (script_size(base), -(base * 0.1)),
+            _ => (base, 0.0),
+        };
+        let note = run
+            .note
+            .map(|n| n.min(NO_NOTE as u32 - 1) as u16)
+            .unwrap_or(NO_NOTE);
         let dec = dec_of(&run.format);
         let link = run.link.as_deref().map(|u| links.id(u)).unwrap_or(u16::MAX);
         // \u{2} is the field placeholder, replaced per page; during body layout (0, 0) disables page numbers.
@@ -568,6 +600,8 @@ fn wrap_runs(
                                         size,
                                         dec,
                                         link,
+                                        rise: 0.0,
+                                        note: NO_NOTE,
                                     });
                                 }
                             }
@@ -592,6 +626,11 @@ fn wrap_runs(
             } else {
                 fonts.advance(slot, gid, size)
             };
+            let adv = if compress_spaces && ch == ' ' {
+                adv * JUSTIFY_MIN_SPACE
+            } else {
+                adv
+            };
             let lh = size * fonts.base_lh[slot];
 
             // Word separates Han text from Latin letters and digits by a quarter em on either side.
@@ -614,11 +653,17 @@ fn wrap_runs(
                 }
                 _ => 0.0,
             };
-            let over = x + gap + adv > cur_max && !glyphs.is_empty();
+            // Justified text may hang a comma or full stop after a word that fits at minimum spacing.
+            let hanging = compress_spaces
+                && matches!(ch, ',' | '.')
+                && x + gap <= cur_max + 0.25
+                && x + gap + adv > cur_max;
+            let tolerance = if compress_spaces { 0.25 } else { 0.0 };
+            let over = x + gap + adv > cur_max + tolerance && !glyphs.is_empty() && !hanging;
             if over {
                 // Fall back to the nearest break opportunity and move the trailing word down;
                 // without one (long unbroken word, punctuation run) break per character.
-                if let Some((at, w)) = brk.filter(|&(at, _)| at > 0 && at < glyphs.len()) {
+                if let Some((at, w)) = brk.filter(|&(at, _)| at > 0 && at <= glyphs.len()) {
                     let mut rest = glyphs.split_off(at);
                     flush(
                         &mut glyphs,
@@ -634,6 +679,13 @@ fn wrap_runs(
                     brk = None;
                     if rest.first().is_some_and(|g| g.ch == ' ') {
                         rest.remove(0);
+                    }
+                    if rest.is_empty() {
+                        size_max = 0.0;
+                        lh_max = 0.0;
+                    }
+                    if rest.is_empty() && ch == ' ' {
+                        continue;
                     }
                     for mut g in rest {
                         g.x = x;
@@ -664,6 +716,8 @@ fn wrap_runs(
                         size: carry.size,
                         dec: carry.dec,
                         link: carry.link,
+                        rise: carry.rise,
+                        note: carry.note,
                     });
                     x += carry.adv;
                 } else {
@@ -705,9 +759,13 @@ fn wrap_runs(
                 size,
                 dec,
                 link,
+                rise,
+                note,
             });
             // Break before a space and drop it; Han characters and hyphens break after.
-            if ch == ' ' {
+            if hanging {
+                brk = Some((glyphs.len(), x + gap + adv));
+            } else if ch == ' ' {
                 brk = Some((glyphs.len() - 1, x));
             } else if is_cjk(ch) || ch == '-' || ch == '/' {
                 brk = Some((glyphs.len(), x + gap + adv));
@@ -736,6 +794,69 @@ fn wrap_runs(
     out
 }
 
+/// Justify every line but the last, which returns to natural word spacing.
+fn finish_justified(lines: &mut [RawLine], avail: f32) {
+    let Some((last, rest)) = lines.split_last_mut() else {
+        return;
+    };
+    for line in rest {
+        justify_line(line, avail);
+    }
+    let mut spaces = Vec::new();
+    let mut shift = 0.0f32;
+    for g in &mut last.glyphs {
+        let orig_x = g.x;
+        g.x += shift;
+        if g.ch == ' ' {
+            let natural = g.adv / JUSTIFY_MIN_SPACE;
+            let delta = natural - g.adv;
+            shift += delta;
+            spaces.push((orig_x, delta));
+            g.adv = natural;
+        }
+    }
+    for image in &mut last.images {
+        let d: f32 = spaces
+            .iter()
+            .filter(|(x, _)| *x < image.0)
+            .map(|(_, d)| d)
+            .sum();
+        image.0 += d;
+    }
+    last.width += shift;
+}
+
+/// Expand inter-word spaces to the measure; the paragraph's last line stays natural.
+fn justify_line(line: &mut RawLine, avail: f32) {
+    let spaces: Vec<f32> = line
+        .glyphs
+        .iter()
+        .filter(|g| g.ch == ' ')
+        .map(|g| g.x)
+        .collect();
+    if spaces.is_empty() {
+        return;
+    }
+    let extra = avail - line.width;
+    if extra <= 0.01 {
+        return;
+    }
+    let add = extra / spaces.len() as f32;
+    let mut shift = 0.0;
+    for g in &mut line.glyphs {
+        g.x += shift;
+        if g.ch == ' ' {
+            g.adv += add;
+            shift += add;
+        }
+    }
+    for image in &mut line.images {
+        let before = spaces.iter().filter(|&&x| x < image.0).count();
+        image.0 += before as f32 * add;
+    }
+    line.width = avail;
+}
+
 /// Line spacing of a paragraph, as declared by `w:spacing`.
 #[derive(Clone, Copy, PartialEq)]
 enum Spacing {
@@ -754,6 +875,23 @@ struct LineBox {
     extra: f32,
     /// Room the bottom margin must still hold for this line to start on the page.
     edge: f32,
+}
+
+/// One laid-out line of a footnote paragraph, ready to place at the page bottom.
+#[derive(Clone)]
+struct FnLine {
+    raw: RawLine,
+    lh: f32,
+    ascent: f32,
+    extra: f32,
+    align: Align,
+    left: f32,
+    avail: f32,
+    /// Space above this line from paragraph spacing, in pt.
+    gap: f32,
+    /// Identifies the source paragraph across page breaks.
+    para: usize,
+    widow: bool,
 }
 
 struct Ctx {
@@ -786,6 +924,14 @@ struct Ctx {
     anchors: Vec<(Box<str>, u32)>,
     /// Page index of every bookmark, so a `PAGEREF` field can print the page it points at.
     page_refs: HashMap<Box<str>, u32>,
+    /// Footnote lines per printed number: wrapped lines and their total height.
+    fn_cache: HashMap<u32, (Vec<FnLine>, f32)>,
+    /// Footnotes anchored on the current page, in order of reference.
+    fn_page: Vec<u32>,
+    /// Footnote lines that did not fit on their page and continue on the next one.
+    fn_carry: Vec<FnLine>,
+    /// Font size of the separator slot's paragraph, in pt.
+    fn_size: f32,
 }
 
 impl Ctx {
@@ -831,6 +977,7 @@ impl Ctx {
     }
 
     fn end_page(&mut self) {
+        self.flush_notes();
         self.pages.push(Page {
             lines: std::mem::take(&mut self.lines),
             rects: std::mem::take(&mut self.rects),
@@ -840,6 +987,175 @@ impl Ctx {
         });
         self.stats.pages += 1;
         self.y = self.top;
+    }
+
+    /// Height of the separator slot above the footnote text.
+    fn fn_sep_h(&self) -> f32 {
+        self.fn_size * 1.15
+    }
+
+    /// Height the footnote area takes on the current page, counting `extra` notes that the line
+    /// about to be placed would bring. Zero when the page has no notes.
+    fn fn_area(&self, extra: &[u32]) -> f32 {
+        let mut h: f32 = self.fn_carry.iter().map(|l| l.lh + l.gap).sum();
+        for n in &self.fn_page {
+            h += self.fn_cache.get(n).map(|x| x.1).unwrap_or(0.0);
+        }
+        for n in extra {
+            if !self.fn_page.contains(n) {
+                h += self.fn_cache.get(n).map(|x| x.1).unwrap_or(0.0);
+            }
+        }
+        if h > 0.0 {
+            h + self.fn_sep_h()
+        } else {
+            0.0
+        }
+    }
+
+    /// Lowest y body text may reach on the current page: the bottom margin plus the footnote area.
+    fn limit(&self) -> f32 {
+        self.bottom + self.fn_area(&[])
+    }
+
+    /// Separator rule: Word draws it 0.45 em above the footnote text top,
+    /// at 5 % of the slot font size, flush with the text-area left edge.
+    fn place_fn_sep(&mut self, note_top: f32, width: f32) {
+        let s = self.fn_size;
+        let t = (s * 0.05).max(0.4);
+        let cy = note_top + s * 0.45;
+        self.rects.push(Rect {
+            x: 0.0,
+            y: cy - t / 2.0,
+            w: width,
+            h: t,
+            lw: 0.0,
+            fill: Some(0),
+        });
+    }
+
+    /// Minimum note area that keeps two lines beside a reference instead of moving its body line.
+    fn fn_split_area(&self, prior: &[u32], fresh: &[u32]) -> f32 {
+        if fresh.is_empty() {
+            return 0.0;
+        }
+        let mut h = self.fn_area(prior);
+        if h <= 0.0 {
+            h = self.fn_sep_h();
+        }
+        let mut lines = 0;
+        for n in fresh {
+            if self.fn_page.contains(n) || prior.contains(n) {
+                continue;
+            }
+            if let Some((cached, _)) = self.fn_cache.get(n) {
+                for line in cached {
+                    h += line.lh + line.gap;
+                    lines += 1;
+                    if lines == 2 {
+                        return h;
+                    }
+                }
+            }
+        }
+        if lines == 0 {
+            0.0
+        } else {
+            h
+        }
+    }
+
+    /// A long note may split beside its reference, but only when two note lines remain on the page.
+    fn body_line_fits(&self, y: f32, edge: f32, area: f32, split: f32, can_split: bool) -> bool {
+        let room = y - edge - self.bottom;
+        room >= area - 0.01 || (can_split && room >= split - 0.01)
+    }
+
+    /// Move the page's footnotes into the page: the block is bottom-aligned to the bottom margin.
+    /// An overflowing block starts below the body already placed, or at the top on a continuation-only page.
+    fn flush_notes(&mut self) {
+        if self.fn_page.is_empty() && self.fn_carry.is_empty() {
+            return;
+        }
+        let continued = !self.fn_carry.is_empty();
+        let has_new = !self.fn_page.is_empty();
+        let mut all: Vec<FnLine> = std::mem::take(&mut self.fn_carry);
+        for n in std::mem::take(&mut self.fn_page) {
+            if let Some((lines, _)) = self.fn_cache.get(&n) {
+                all.extend(lines.iter().cloned());
+            }
+        }
+        if all.is_empty() {
+            return;
+        }
+        let sep_h = self.fn_sep_h();
+        let mut lines_h: f32 = all.iter().map(|l| l.lh + l.gap).sum();
+        let has_body = !self.lines.is_empty() || !self.rects.is_empty() || !self.images.is_empty();
+        let overflow = sep_h + lines_h > self.y - self.bottom + 0.01;
+        let mut take = all.len();
+        if overflow {
+            let body_end = if has_body { self.y } else { self.top };
+            let mut available = body_end - sep_h;
+            lines_h = 0.0;
+            take = 0;
+            for line in &all {
+                let need = line.gap + line.lh;
+                if take > 0 && available - need < self.bottom - 0.01 {
+                    break;
+                }
+                available -= need;
+                lines_h += need;
+                take += 1;
+            }
+        }
+        if overflow && take > 1 && take < all.len() {
+            let para = all[take - 1].para;
+            let remaining = all[take..].iter().take_while(|l| l.para == para).count();
+            if all[take - 1].widow && all[take].para == para && remaining == 1 {
+                lines_h -= all[take - 1].lh + all[take - 1].gap;
+                take -= 1;
+            }
+        }
+        // Word bottom-aligns the lines that fit, including the partial block of a split note.
+        let mut y = self.bottom + lines_h;
+        let sep_w = if continued && !has_new && all.len() > 1 {
+            self.body_w
+        } else {
+            NOTE_SEP_WIDTH
+        };
+        self.place_fn_sep(y, sep_w);
+        let mut i = 0;
+        while i < take {
+            let l = &all[i];
+            y -= l.gap;
+            let mut glyphs = l.raw.glyphs.clone();
+            let right = glyphs
+                .last()
+                .map(|g| g.x + g.adv)
+                .into_iter()
+                .chain(l.raw.images.last().map(|m| m.0 + m.1))
+                .fold(0.0f32, f32::max);
+            let width = (right - l.left).max(0.0);
+            let shift = self.align_shift(width, l.avail - l.left, l.align) + l.left;
+            if shift != 0.0 {
+                for g in glyphs.iter_mut() {
+                    g.x += shift;
+                }
+            }
+            let baseline = y - l.ascent - l.extra;
+            self.stats.lines += 1;
+            self.stats.glyphs += glyphs.len();
+            self.lines.push(Line {
+                baseline,
+                size: l.raw.size,
+                glyphs,
+            });
+            y -= l.lh;
+            i += 1;
+        }
+        if i < all.len() {
+            self.fn_carry = all[i..].to_vec();
+        }
     }
 
     fn align_shift(&self, width: f32, avail: f32, align: Align) -> f32 {
@@ -910,15 +1226,27 @@ impl Ctx {
     /// A line always starts a page when none is open, so an empty page holds at least one.
     fn count_fit(&self, lines: &[RawLine]) -> usize {
         let mut y = self.y;
-        let mut open = !self.lines.is_empty();
         let mut n = 0;
+        // Notes brought by earlier lines reserve their full height; only the current reference may split its note.
+        let mut brought: Vec<u32> = Vec::new();
         for l in lines {
             let b = self.line_box(l, l.size, l.img_h);
-            if open && y - b.edge < self.bottom {
+            let prior = brought.len();
+            for g in &l.glyphs {
+                if g.note != NO_NOTE {
+                    let num = g.note as u32;
+                    if !self.fn_page.contains(&num) && !brought.contains(&num) {
+                        brought.push(num);
+                    }
+                }
+            }
+            let fresh = &brought[prior..];
+            let area = self.fn_area(&brought);
+            let split = self.fn_split_area(&brought[..prior], fresh);
+            if !self.body_line_fits(y, b.edge, area, split, !fresh.is_empty()) {
                 break;
             }
             y -= b.lh;
-            open = true;
             n += 1;
         }
         n
@@ -946,8 +1274,29 @@ impl Ctx {
             width: 0.0,
         };
         let b = self.line_box(&probe, size, img_h);
-        if !self.lines.is_empty() && self.y - b.edge < self.bottom {
+        // Footnotes this line opens, in glyph order; each reserves its text at the page bottom.
+        let mut fresh: Vec<u32> = Vec::new();
+        for g in &glyphs {
+            if g.note != NO_NOTE {
+                let num = g.note as u32;
+                if !self.fn_page.contains(&num) && !fresh.contains(&num) {
+                    fresh.push(num);
+                }
+            }
+        }
+        loop {
+            let area = self.fn_area(&fresh);
+            let split = self.fn_split_area(&[], &fresh);
+            if self.body_line_fits(self.y, b.edge, area, split, !fresh.is_empty()) {
+                break;
+            }
+            if self.lines.is_empty() && self.fn_page.is_empty() && self.fn_carry.is_empty() {
+                break;
+            }
             self.end_page();
+        }
+        for n in fresh {
+            self.fn_page.push(n);
         }
         let right = glyphs
             .last()
@@ -983,15 +1332,22 @@ impl Ctx {
     }
 
     fn finish(mut self) -> (Vec<Page>, Stats) {
-        if !self.lines.is_empty() || !self.rects.is_empty() || !self.images.is_empty() {
-            self.pages.push(Page {
-                lines: std::mem::take(&mut self.lines),
-                rects: std::mem::take(&mut self.rects),
-                images: std::mem::take(&mut self.images),
-                setup: self.setup,
-                sec: self.sec,
-            });
-            self.stats.pages += 1;
+        loop {
+            self.flush_notes();
+            if !self.lines.is_empty() || !self.rects.is_empty() || !self.images.is_empty() {
+                self.pages.push(Page {
+                    lines: std::mem::take(&mut self.lines),
+                    rects: std::mem::take(&mut self.rects),
+                    images: std::mem::take(&mut self.images),
+                    setup: self.setup,
+                    sec: self.sec,
+                });
+                self.stats.pages += 1;
+            }
+            if self.fn_carry.is_empty() {
+                break;
+            }
+            self.y = self.top;
         }
         if self.pages.is_empty() {
             self.pages.push(Page {
@@ -1008,15 +1364,30 @@ impl Ctx {
 }
 
 #[derive(Clone)]
+struct CellLine {
+    raw: RawLine,
+    /// Paragraph left indent inside the padded cell, in pt.
+    left: f32,
+    /// Text measure after cell padding and paragraph indents, in pt.
+    width: f32,
+}
+
+#[derive(Clone)]
 struct CellBox {
     x: f32,
     w: f32,
-    lines: Vec<(RawLine, f32)>,
+    lines: Vec<CellLine>,
     height: f32,
     valign: VAlign,
     shade: Option<u32>,
-    pad_lr: f32,
+    pad_l: f32,
     pad_tb: f32,
+    edges: [f32; 4],
+    explicit_edges: bool,
+    /// Slot belongs to a multi-row `vMerge` group, so its own height is not summed into row content height.
+    vm_group: bool,
+    /// Extra vertical shift below the usual baseline start for vertical-merge centering.
+    vm_offset_y: f32,
 }
 
 fn resolve_cols(tbl: &Table, body_w: f32) -> Vec<f32> {
@@ -1068,19 +1439,70 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
     ctx.stats.tables += 1;
 
     let cols = resolve_cols(tbl, ctx.body_w);
-    let pad_lr = tbl.cell_pad_lr;
+    let pad_l = tbl.cell_pad_l;
+    let pad_r = tbl.cell_pad_r;
     let pad_tb = tbl.cell_pad_tb;
     let cols_total: f32 = cols.iter().sum();
     // Leading tblHeader rows replay at the top of each new page.
     let mut head_rows: Vec<(Vec<CellBox>, f32)> = Vec::new();
-    let mut in_head = true;
 
+    // Collect multi-row `vMerge` groups by matching grid column and span on continuation rows.
+    let find_slot = |r: usize, col0: usize, span: usize| -> Option<usize> {
+        let mut gc = 0usize;
+        for (ci, c) in tbl.row_items[r].cells.iter().enumerate() {
+            let s = c.span.max(1);
+            if gc == col0 && s == span {
+                return Some(ci);
+            }
+            if gc > col0 {
+                return None;
+            }
+            gc += s;
+        }
+        None
+    };
+    let mut vm_in_group: Vec<Vec<bool>> = tbl
+        .row_items
+        .iter()
+        .map(|r| vec![false; r.cells.len()])
+        .collect();
+    let mut vm_groups: Vec<(usize, Vec<usize>)> = Vec::new();
+    for ri in 0..tbl.row_items.len() {
+        let mut col0 = 0usize;
+        for (ci, cell) in tbl.row_items[ri].cells.iter().enumerate() {
+            let span = cell.span.max(1);
+            if cell.vmerge == Some(true) {
+                let mut indices = vec![ci];
+                let mut rj = ri + 1;
+                while rj < tbl.row_items.len() {
+                    let next = find_slot(rj, col0, span)
+                        .filter(|&cj| tbl.row_items[rj].cells[cj].vmerge == Some(false));
+                    match next {
+                        Some(cj) => {
+                            indices.push(cj);
+                            rj += 1;
+                        }
+                        None => break,
+                    }
+                }
+                if indices.len() > 1 {
+                    for (k, &slot) in indices.iter().enumerate() {
+                        vm_in_group[ri + k][slot] = true;
+                    }
+                    vm_groups.push((ri, indices));
+                }
+            }
+            col0 += span;
+        }
+    }
+
+    let mut all_boxes: Vec<Vec<CellBox>> = Vec::with_capacity(tbl.row_items.len());
     for (ri, row) in tbl.row_items.iter().enumerate() {
         let mut boxes: Vec<CellBox> = Vec::new();
         let mut col = 0usize;
         let mut x = 0.0f32;
 
-        for cell in &row.cells {
+        for (ci, cell) in row.cells.iter().enumerate() {
             let span = cell.span.max(1);
             let mut w = 0.0f32;
             for i in 0..span {
@@ -1091,11 +1513,37 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             }
             col += span;
 
-            let c_lr = cell.pad_lr.unwrap_or(pad_lr);
+            let c_l = cell.pad_l.unwrap_or(pad_l);
+            let c_r = cell.pad_r.unwrap_or(pad_r);
             let c_tb = cell.pad_tb.unwrap_or(pad_tb);
-            let inner_w = (w - c_lr * 2.0).max(1.0);
-            let mut lines: Vec<(RawLine, f32)> = Vec::new();
+            let edges = [
+                cell.borders[0].unwrap_or(if ri == 0 {
+                    tbl.border.outer
+                } else {
+                    tbl.border.inner
+                }),
+                cell.borders[1].unwrap_or(if ci == 0 {
+                    tbl.border.outer
+                } else {
+                    tbl.border.inner
+                }),
+                cell.borders[2].unwrap_or(if ri + 1 == tbl.row_items.len() {
+                    tbl.border.outer
+                } else {
+                    tbl.border.inner
+                }),
+                cell.borders[3].unwrap_or(if ci + 1 == row.cells.len() {
+                    tbl.border.outer
+                } else {
+                    tbl.border.inner
+                }),
+            ];
+            // Cell widths span border centers; text wraps inside the half-border inner faces.
+            let edge_inset = (edges[1] + edges[3]) * 0.5;
+            let mut lines: Vec<CellLine> = Vec::new();
             for p in &cell.paras {
+                let inner_w =
+                    (w - c_l - c_r - edge_inset - p.left_indent - p.right_indent).max(1.0);
                 let tab = TabCfg {
                     stops: &p.tabs,
                     step: ctx.default_tab,
@@ -1107,7 +1555,8 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     fonts,
                     default_pt,
                     inner_w,
-                    inner_w,
+                    p.align == Align::Justify,
+                    p.first_indent,
                     (0, 0),
                     &tab,
                     &mut ctx.links,
@@ -1118,24 +1567,44 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         .iter()
                         .all(|r| r.text.is_empty() && r.image.is_none())
                 {
+                    let size = p.mark.size_hp.map(|v| v as f32 / 2.0).unwrap_or(default_pt);
+                    let slot = p
+                        .mark
+                        .font_ascii
+                        .as_deref()
+                        .and_then(|n| fonts.names.get(n).copied())
+                        .unwrap_or(0);
                     raw.push(RawLine {
                         glyphs: Vec::new(),
                         images: Vec::new(),
                         img_h: 0.0,
-                        size: default_pt,
-                        lh: default_pt * fonts.base_lh[0],
+                        size,
+                        lh: size * fonts.base_lh[slot],
                         align: p.align,
                         width: 0.0,
                     });
                 }
+                if p.align == Align::Justify {
+                    finish_justified(&mut raw, inner_w);
+                }
                 for mut l in raw {
+                    l.lh = match p.line_rule {
+                        LineRule::Auto => l.lh,
+                        LineRule::Multiple(m) => l.lh * m,
+                        LineRule::Exact(pt) => pt,
+                        LineRule::AtLeast(pt) => l.lh.max(pt),
+                    };
                     l.align = p.align;
-                    lines.push((l, 0.0));
+                    lines.push(CellLine {
+                        raw: l,
+                        left: p.left_indent,
+                        width: inner_w,
+                    });
                 }
             }
             if lines.is_empty() {
-                lines.push((
-                    RawLine {
+                lines.push(CellLine {
+                    raw: RawLine {
                         glyphs: Vec::new(),
                         images: Vec::new(),
                         img_h: 0.0,
@@ -1144,10 +1613,11 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         align: Align::Left,
                         width: 0.0,
                     },
-                    0.0,
-                ));
+                    left: 0.0,
+                    width: (w - c_l - c_r - edge_inset).max(1.0),
+                });
             }
-            let content_h: f32 = lines.iter().map(|(l, _)| l.lh).sum();
+            let content_h: f32 = lines.iter().map(|cl| cl.raw.lh).sum();
 
             boxes.push(CellBox {
                 x,
@@ -1156,38 +1626,107 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 height: content_h,
                 valign: cell.valign,
                 shade: cell.shade,
-                pad_lr: c_lr,
+                pad_l: c_l,
                 pad_tb: c_tb,
+                edges,
+                explicit_edges: cell.borders.iter().any(Option::is_some),
+                vm_group: vm_in_group[ri][ci],
+                vm_offset_y: 0.0,
             });
             x += w;
         }
+        all_boxes.push(boxes);
+    }
 
-        // Row height uses each cell own top padding; table-level padding is only the default.
+    // Internal horizontal rules do not cross a vertical merge, and merged content bounds the group total.
+    for (start, indices) in &vm_groups {
+        for k in 0..indices.len() - 1 {
+            let above = *start + k;
+            let below = above + 1;
+            all_boxes[above][indices[k]].edges[2] = 0.0;
+            all_boxes[below][indices[k + 1]].edges[0] = 0.0;
+        }
+    }
+
+    let fallback_lh = ctx.line_h(default_pt, 0);
+    let row_height_of = |ri: usize, boxes: &[CellBox]| -> f32 {
+        let row = &tbl.row_items[ri];
         let content_h = boxes
             .iter()
+            .filter(|b| !b.vm_group)
             .fold(0.0f32, |a, b| a.max(b.height + b.pad_tb * 2.0));
         // Word measures a row border to border, so the horizontal rule sits inside the height it
         // reports; a borderless table adds nothing.
         let inked = boxes
             .iter()
-            .any(|b| b.lines.iter().any(|(l, _)| !l.glyphs.is_empty()));
-        // The last row owns the bottom rule, which the table outer border already covers.
-        let rule = if inked && ri + 1 < tbl.row_items.len() {
+            .any(|b| b.lines.iter().any(|cl| !cl.raw.glyphs.is_empty()));
+        let explicit_edges_row = boxes.iter().any(|b| b.explicit_edges);
+        let bot_rule = if explicit_edges_row {
+            boxes.iter().map(|b| b.edges[2]).fold(0.0, f32::max)
+        } else if inked && ri + 1 < tbl.row_items.len() {
             tbl.border.inner.min(0.5)
         } else {
             0.0
         };
-        let mut row_h = content_h + rule;
+        let mut row_h = content_h + bot_rule;
         if let Some(h) = row.height {
             row_h = if row.at_least {
-                row_h.max(h)
+                // At-least `trHeight` bounds the text area; a drawn bottom rule sits below it.
+                if explicit_edges_row {
+                    row_h.max(h + bot_rule)
+                } else {
+                    row_h.max(h)
+                }
             } else {
                 h.max(content_h)
             };
         }
         if row_h <= 0.0 {
-            row_h = ctx.line_h(default_pt, 0);
+            fallback_lh
+        } else {
+            row_h
         }
+    };
+
+    let mut all_row_h: Vec<f32> = all_boxes
+        .iter()
+        .enumerate()
+        .map(|(ri, boxes)| row_height_of(ri, boxes))
+        .collect();
+
+    for (start, indices) in &vm_groups {
+        let ri0 = *start;
+        let ri_end = ri0 + indices.len() - 1;
+        let group_h_sum: f32 = all_row_h[ri0..=ri_end].iter().sum();
+        let (cell_h, pad_tb, taken_h) = {
+            let b = &all_boxes[ri0][indices[0]];
+            (b.height + b.pad_tb * 2.0, b.pad_tb, b.height)
+        };
+        if cell_h > group_h_sum {
+            all_row_h[ri_end] += cell_h - group_h_sum;
+        }
+        let total_h: f32 = all_row_h[ri0..=ri_end].iter().sum();
+        let b = &mut all_boxes[ri0][indices[0]];
+        let slack = (total_h - pad_tb * 2.0 - taken_h).max(0.0);
+        let want_gap = match b.valign {
+            VAlign::Top => 0.0,
+            VAlign::Center => slack * 0.5,
+            VAlign::Bottom => slack,
+        };
+        // Compensate for what place_segment already applies for this row's own height.
+        let row_slack = (all_row_h[ri0] - pad_tb * 2.0 - taken_h).max(0.0);
+        let row_gap = match b.valign {
+            VAlign::Top => 0.0,
+            VAlign::Center => row_slack * 0.5,
+            VAlign::Bottom => row_slack,
+        };
+        b.vm_offset_y = want_gap - row_gap;
+    }
+
+    let mut in_head = true;
+    for (ri, row) in tbl.row_items.iter().enumerate() {
+        let row_h = all_row_h[ri];
+        let boxes = std::mem::take(&mut all_boxes[ri]);
 
         if in_head && row.header {
             head_rows.push((boxes.clone(), row_h));
@@ -1195,8 +1734,8 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             in_head = false;
         }
 
-        let page_h = ctx.top - ctx.bottom;
-        let avail = ctx.y - ctx.bottom;
+        let page_h = ctx.top - ctx.limit();
+        let avail = ctx.y - ctx.limit();
         let mut cursors = vec![0usize; boxes.len()];
 
         if row_h <= avail && row_h <= page_h {
@@ -1241,14 +1780,14 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 if remaining == 0 {
                     break;
                 }
-                let avail = ctx.y - ctx.bottom;
+                let avail = ctx.y - ctx.limit();
                 let pad = pad_tb * 2.0;
                 // Space too small for even the shortest line: skip slicing and lay out after the page break.
                 let need = boxes
                     .iter()
                     .enumerate()
                     .filter(|(i, b)| cursors[*i] < b.lines.len())
-                    .map(|(i, b)| b.lines[cursors[i]].0.lh)
+                    .map(|(i, b)| b.lines[cursors[i]].raw.lh)
                     .fold(f32::INFINITY, f32::min);
                 if avail - pad < need && (!ctx.lines.is_empty() || !ctx.rects.is_empty()) {
                     new_page(ctx, tbl, &head_rows, cols_total);
@@ -1260,7 +1799,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     let mut h = 0.0f32;
                     let mut n = 0usize;
                     while cursors[i] + n < b.lines.len() {
-                        let lh = b.lines[cursors[i] + n].0.lh;
+                        let lh = b.lines[cursors[i] + n].raw.lh;
                         if h + lh > (avail - pad).max(lh) && n > 0 {
                             break;
                         }
@@ -1282,7 +1821,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     match first {
                         Some(i) => {
                             takes[i] = 1;
-                            seg_inner = boxes[i].lines[cursors[i]].0.lh;
+                            seg_inner = boxes[i].lines[cursors[i]].raw.lh;
                         }
                         None => break,
                     }
@@ -1311,8 +1850,8 @@ fn table_offset(tbl: &Table) -> f32 {
         .row_items
         .first()
         .and_then(|r| r.cells.first())
-        .and_then(|c| c.pad_lr)
-        .unwrap_or(tbl.cell_pad_lr);
+        .and_then(|c| c.pad_l)
+        .unwrap_or(tbl.cell_pad_l);
     tbl.indent.unwrap_or(0.0) - pad
 }
 
@@ -1334,7 +1873,7 @@ fn place_segment(
         let take = takes[i];
         let taken_h: f32 = b.lines[cursors[i]..cursors[i] + take]
             .iter()
-            .map(|(l, _)| l.lh)
+            .map(|cl| cl.raw.lh)
             .sum();
         let slack = (seg_h - b.pad_tb * 2.0 - taken_h).max(0.0);
         let shift_y = if respect_valign {
@@ -1346,21 +1885,24 @@ fn place_segment(
         } else {
             0.0
         };
-        let mut y = top - b.pad_tb - shift_y;
-        for (line, _) in &b.lines[cursors[i]..cursors[i] + take] {
+        let mut y = top - b.pad_tb - shift_y - b.vm_offset_y;
+        for cl in &b.lines[cursors[i]..cursors[i] + take] {
+            let line = &cl.raw;
             let mut glyphs: Vec<Glyph> = Vec::new();
             if !line.glyphs.is_empty() {
-                let shift = ctx.align_shift(line.width, b.w - b.pad_lr * 2.0, line.align);
+                let shift = ctx.align_shift(line.width, cl.width, line.align);
                 for g in &line.glyphs {
                     glyphs.push(Glyph {
                         gid: g.gid,
                         ch: g.ch,
                         slot: g.slot,
-                        x: b.x + dx + b.pad_lr + shift + g.x,
+                        x: b.x + dx + b.edges[1] * 0.5 + b.pad_l + cl.left + shift + g.x,
                         adv: g.adv,
                         size: g.size,
                         dec: g.dec,
                         link: g.link,
+                        rise: g.rise,
+                        note: g.note,
                     });
                 }
             }
@@ -1396,7 +1938,25 @@ fn place_segment(
                 fill: Some(c),
             });
         }
-        if lw > 0.0 {
+        if b.explicit_edges {
+            for (x, y, w, h, lw) in [
+                (b.x + dx, top, b.w, 0.0, b.edges[0]),
+                (b.x + dx, top - seg_h, b.w, 0.0, b.edges[2]),
+                (b.x + dx, top - seg_h, 0.0, seg_h, b.edges[1]),
+                (b.x + dx + b.w, top - seg_h, 0.0, seg_h, b.edges[3]),
+            ] {
+                if lw > 0.0 {
+                    ctx.rects.push(Rect {
+                        x,
+                        y,
+                        w,
+                        h,
+                        lw,
+                        fill: None,
+                    });
+                }
+            }
+        } else if lw > 0.0 {
             ctx.rects.push(Rect {
                 x: b.x + dx,
                 y: top - seg_h,
@@ -1457,12 +2017,20 @@ fn layout_blocks(
                     ctx.y -= p.before;
                 }
                 let left = p.left_indent;
-                let avail = body_w - left;
+                let avail = (body_w - left - p.right_indent).max(1.0);
                 if p.runs
                     .iter()
                     .all(|r| r.text.is_empty() && r.image.is_none())
                 {
-                    ctx.push_line(Vec::new(), Vec::new(), 0.0, size, Align::Left, body_w, left);
+                    ctx.push_line(
+                        Vec::new(),
+                        Vec::new(),
+                        0.0,
+                        size,
+                        Align::Left,
+                        body_w - p.right_indent,
+                        left,
+                    );
                 } else {
                     let tab = TabCfg {
                         stops: &p.tabs,
@@ -1475,12 +2043,16 @@ fn layout_blocks(
                         fonts,
                         default_pt,
                         avail,
-                        avail - p.first_indent,
+                        p.align == Align::Justify,
+                        p.first_indent,
                         nums,
                         &tab,
                         &mut ctx.links,
                         &ctx.page_refs,
                     );
+                    if p.align == Align::Justify {
+                        finish_justified(&mut pending, avail);
+                    }
                     // Widow and orphan control: Word keeps two lines of a paragraph together
                     // across a page break, so a lone line at either edge moves to the next page.
                     while !pending.is_empty() {
@@ -1495,7 +2067,10 @@ fn layout_blocks(
                             }
                         }
                         if take == 0 {
-                            if ctx.lines.is_empty() {
+                            if ctx.lines.is_empty()
+                                && ctx.fn_page.is_empty()
+                                && ctx.fn_carry.is_empty()
+                            {
                                 take = 1;
                             } else {
                                 ctx.end_page();
@@ -1510,7 +2085,7 @@ fn layout_blocks(
                                 l.img_h,
                                 l.size,
                                 p.align,
-                                body_w,
+                                body_w - p.right_indent,
                                 left,
                             );
                         }
@@ -1531,9 +2106,9 @@ fn layout_blocks(
                 } else {
                     img.h
                 };
-                if h > 0.0 && h <= ctx.top - ctx.bottom {
+                if h > 0.0 && h <= ctx.top - ctx.limit() {
                     ctx.spacing = Spacing::Auto;
-                    if !ctx.lines.is_empty() && ctx.y - h < ctx.bottom {
+                    if !ctx.lines.is_empty() && ctx.y - h < ctx.limit() {
                         ctx.end_page();
                     }
                     let x = match img.align {
@@ -1571,6 +2146,113 @@ fn layout_blocks(
             }
         }
     }
+}
+
+/// Lay out every footnote at the body width once; the page pass only moves the lines it needs.
+fn wrap_footnotes(
+    ctx: &mut Ctx,
+    src: &HashMap<u32, Vec<Block>>,
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+) {
+    let mut para_id = 0usize;
+    for (&num, blocks) in src {
+        let mut out: Vec<FnLine> = Vec::new();
+        let mut pending_gap = 0.0f32;
+        for block in blocks {
+            let Block::Para(p) = block else { continue };
+            let this_para = para_id;
+            para_id += 1;
+            let size = p
+                .runs
+                .iter()
+                .filter_map(|r| r.format.size_hp)
+                .map(|v| v as f32 / 2.0)
+                .fold(default_pt, f32::max);
+            let lead = p
+                .runs
+                .iter()
+                .find_map(|r| r.text.chars().next().map(|c| fonts.pick(&r.format, c)))
+                .unwrap_or(0);
+            let font_lh = size * ctx.base_lh[lead];
+            ctx.spacing = match p.line_rule {
+                LineRule::Auto => Spacing::Auto,
+                LineRule::Multiple(m) => Spacing::Multiple(m),
+                LineRule::Exact(pt) => Spacing::Fixed(pt),
+                LineRule::AtLeast(pt) => Spacing::Fixed(font_lh.max(pt)),
+            };
+            let left = p.left_indent;
+            let avail = ctx.body_w - left;
+            let tab = TabCfg {
+                stops: &p.tabs,
+                step: ctx.default_tab,
+                left,
+            };
+            let mut raw = wrap_runs(
+                &p.runs,
+                p.auto_space,
+                fonts,
+                default_pt,
+                avail,
+                p.align == Align::Justify,
+                p.first_indent,
+                (0, 0),
+                &tab,
+                &mut ctx.links,
+                &ctx.page_refs,
+            );
+            if raw.is_empty()
+                && p.runs
+                    .iter()
+                    .all(|r| r.text.is_empty() && r.image.is_none())
+            {
+                raw.push(RawLine {
+                    glyphs: Vec::new(),
+                    images: Vec::new(),
+                    img_h: 0.0,
+                    size: default_pt,
+                    lh: default_pt * fonts.base_lh[0],
+                    align: p.align,
+                    width: 0.0,
+                });
+            }
+            let mut first = true;
+            if p.align == Align::Justify {
+                finish_justified(&mut raw, avail);
+            }
+            for mut l in raw {
+                l.align = p.align;
+                let b = ctx.line_box(&l, l.size, l.img_h);
+                // Space before the first footnote is dropped; later paragraphs keep their spacing.
+                let gap = if first {
+                    if out.is_empty() {
+                        0.0
+                    } else {
+                        pending_gap + p.before
+                    }
+                } else {
+                    0.0
+                };
+                out.push(FnLine {
+                    raw: l,
+                    lh: b.lh,
+                    ascent: b.ascent,
+                    extra: b.extra,
+                    align: p.align,
+                    left,
+                    avail,
+                    gap,
+                    para: this_para,
+                    widow: p.widow,
+                });
+                first = false;
+            }
+            pending_gap = p.after.max(0.0);
+        }
+        let total: f32 = out.iter().map(|l| l.lh + l.gap).sum();
+        ctx.fn_cache.insert(num, (out, total));
+    }
+    ctx.spacing = Spacing::Auto;
 }
 
 pub fn layout(
@@ -1621,7 +2303,18 @@ pub fn layout(
         links: Links::default(),
         anchors: Vec::new(),
         page_refs: page_refs.clone(),
+        fn_cache: HashMap::new(),
+        fn_page: Vec::new(),
+        fn_carry: Vec::new(),
+        fn_size: if doc.note_sep_size > 0.0 {
+            doc.note_sep_size
+        } else {
+            10.0
+        },
     };
+    if !doc.footnotes.is_empty() {
+        wrap_footnotes(&mut ctx, &doc.footnotes, &fonts, default_pt);
+    }
 
     layout_blocks(
         &mut ctx,
@@ -1665,6 +2358,10 @@ pub fn layout(
             links: Links::default(),
             anchors: Vec::new(),
             page_refs: page_refs.clone(),
+            fn_cache: HashMap::new(),
+            fn_page: Vec::new(),
+            fn_carry: Vec::new(),
+            fn_size: 0.0,
         };
         layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[]);
         let (p, _) = c.finish();

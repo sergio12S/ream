@@ -18,6 +18,7 @@ struct ParaBuild {
     line_rule: LineRule,
     first_indent: f32,
     left_indent: f32,
+    right_indent: f32,
     fmt: Format,
     runs: Vec<Run>,
     in_table: bool,
@@ -33,6 +34,7 @@ struct RunBuild {
     fmt: Format,
     link: Option<Box<str>>,
     page_ref: Option<Box<str>>,
+    note: Option<u32>,
 }
 
 struct TblBuild {
@@ -41,6 +43,7 @@ struct TblBuild {
     cell: Option<Cell>,
     in_grid: bool,
     in_tbl_borders: bool,
+    in_tc_borders: bool,
     outer: Option<f32>,
     inner: Option<f32>,
 }
@@ -49,7 +52,8 @@ impl TblBuild {
     fn new() -> Self {
         TblBuild {
             table: Table {
-                cell_pad_lr: 5.4,
+                cell_pad_l: 5.4,
+                cell_pad_r: 5.4,
                 cell_pad_tb: 0.0,
                 ..Table::default()
             },
@@ -57,6 +61,7 @@ impl TblBuild {
             cell: None,
             in_grid: false,
             in_tbl_borders: false,
+            in_tc_borders: false,
             outer: None,
             inner: None,
         }
@@ -136,6 +141,7 @@ struct State {
     headers: Vec<(String, String)>,
     footers: Vec<(String, String)>,
     in_cell_mar: bool,
+    in_tbl_cell_mar: bool,
     in_instr: bool,
     instr_buf: String,
     fld_kind: u8,
@@ -144,6 +150,12 @@ struct State {
     fld_emitted: bool,
     /// Images parsed but not emitted.
     dropped: usize,
+    /// Printed number of the footnote whose text is being parsed, set while reading `footnotes.xml`.
+    cur_note: Option<u32>,
+    /// Footnote id to printed number, assigned in order of first reference.
+    note_map: HashMap<u32, u32>,
+    /// Footnote ids in order of first reference.
+    note_order: Vec<u32>,
 }
 
 impl State {
@@ -172,6 +184,7 @@ impl State {
             headers: Vec::new(),
             footers: Vec::new(),
             in_cell_mar: false,
+            in_tbl_cell_mar: false,
             in_instr: false,
             instr_buf: String::new(),
             fld_kind: 0,
@@ -179,7 +192,21 @@ impl State {
             fld_out: false,
             fld_emitted: false,
             dropped: 0,
+            cur_note: None,
+            note_map: HashMap::new(),
+            note_order: Vec::new(),
         }
+    }
+
+    /// Printed number of a footnote id; ids are numbered by first reference in the body.
+    fn note_number(&mut self, id: u32) -> u32 {
+        if let Some(n) = self.note_map.get(&id) {
+            return *n;
+        }
+        let n = self.note_order.len() as u32 + 1;
+        self.note_map.insert(id, n);
+        self.note_order.push(id);
+        n
     }
 
     fn open(&mut self, name: &[u8], e: &BytesStart<'_>, styles: &StyleTable) {
@@ -195,11 +222,12 @@ impl State {
                     line_rule: pd.line_rule.unwrap_or(LineRule::Auto),
                     first_indent: pd.first_indent.unwrap_or(0.0),
                     left_indent: pd.left_indent.unwrap_or(0.0),
+                    right_indent: pd.right_indent.unwrap_or(0.0),
                     fmt: styles.base_format(),
                     runs: Vec::new(),
                     in_table: !self.tbls.is_empty(),
                     contextual: pd.contextual.unwrap_or(false),
-                    widow: true,
+                    widow: pd.widow.unwrap_or(true),
                     auto_space: true,
                     tabs: Vec::new(),
                     bookmarks: std::mem::take(&mut self.bookmarks),
@@ -227,11 +255,17 @@ impl State {
                         if let Some(x) = pf.left_indent {
                             pb.left_indent = x;
                         }
+                        if let Some(x) = pf.right_indent {
+                            pb.right_indent = x;
+                        }
                         if let Some(x) = pf.align {
                             pb.align = x;
                         }
                         if let Some(x) = pf.contextual {
                             pb.contextual = x;
+                        }
+                        if let Some(x) = pf.widow {
+                            pb.widow = x;
                         }
                     }
                 }
@@ -265,6 +299,10 @@ impl State {
                     pb.left_indent = chars(b"leftChars")
                         .map(|v| v / 100.0 * 10.5)
                         .or_else(|| twips(e, b"left"))
+                        .unwrap_or(0.0);
+                    pb.right_indent = chars(b"rightChars")
+                        .map(|v| v / 100.0 * 10.5)
+                        .or_else(|| twips(e, b"right"))
                         .unwrap_or(0.0);
                 }
             }
@@ -305,6 +343,7 @@ impl State {
                     fmt: base,
                     link: self.cur_link.clone(),
                     page_ref: None,
+                    note: None,
                 });
             }
             b"hyperlink" => {
@@ -336,13 +375,33 @@ impl State {
                     }
                 }
             }
-            b"b" | b"i" | b"u" | b"strike" | b"sz" | b"color" | b"rFonts" => {
+            b"b" | b"i" | b"u" | b"strike" | b"sz" | b"color" | b"rFonts" | b"vertAlign" => {
                 if self.rpr_para {
                     if let Some(pb) = self.para.as_mut() {
                         apply_rpr(&mut pb.fmt, name, e, &self.theme);
                     }
                 } else if let Some(rb) = self.run.as_mut() {
                     apply_rpr(&mut rb.fmt, name, e, &self.theme);
+                }
+            }
+            b"footnoteReference" => {
+                // The reference mark prints the footnote number; the id only links to its text.
+                if let Some(id) = attr(e, b"id").and_then(|v| v.parse::<u32>().ok()) {
+                    if id > 0 {
+                        let n = self.note_number(id);
+                        if let Some(rb) = self.run.as_mut() {
+                            rb.text.push_str(&n.to_string());
+                            rb.note = Some(n);
+                        }
+                    }
+                }
+            }
+            b"footnoteRef" => {
+                // Inside the footnote text this stands for the note's own number.
+                if let Some(n) = self.cur_note {
+                    if let Some(rb) = self.run.as_mut() {
+                        rb.text.push_str(&n.to_string());
+                    }
                 }
             }
             b"t" => self.in_t = true,
@@ -441,7 +500,16 @@ impl State {
                     t.in_tbl_borders = true;
                 }
             }
-            b"tblCellMar" => {}
+            b"tcBorders" => {
+                if let Some(t) = self.tbls.last_mut() {
+                    t.in_tc_borders = true;
+                    t.in_tbl_borders = false;
+                }
+            }
+            b"tblCellMar" => {
+                self.in_cell_mar = true;
+                self.in_tbl_cell_mar = true;
+            }
             b"tcW" => {
                 if let Some(t) = self.tbls.last_mut() {
                     if let Some(c) = t.cell.as_mut() {
@@ -473,6 +541,13 @@ impl State {
                     }
                 }
             }
+            b"vMerge" => {
+                if let Some(t) = self.tbls.last_mut() {
+                    if let Some(c) = t.cell.as_mut() {
+                        c.vmerge = Some(matches!(attr(e, b"val").as_deref(), Some("restart")));
+                    }
+                }
+            }
             b"tblHeader" => {
                 if attr_bool(e).unwrap_or(true) {
                     if let Some(t) = self.tbls.last_mut() {
@@ -491,15 +566,26 @@ impl State {
                     }
                 }
             }
-            b"tcMar" => self.in_cell_mar = true,
+            b"tcMar" => {
+                self.in_cell_mar = true;
+                self.in_tbl_cell_mar = false;
+            }
             b"left" | b"right" | b"top" | b"bottom" if self.in_cell_mar => {
-                if let Some(c) = self.tbls.last_mut().and_then(|t| t.cell.as_mut()) {
-                    if let Some(v) = twips(e, b"w") {
+                if let Some(v) = twips(e, b"w") {
+                    if self.in_tbl_cell_mar {
+                        if let Some(t) = self.tbls.last_mut() {
+                            match name {
+                                b"left" => t.table.cell_pad_l = v,
+                                b"right" => t.table.cell_pad_r = v,
+                                _ => t.table.cell_pad_tb = v,
+                            }
+                        }
+                    } else if let Some(c) = self.tbls.last_mut().and_then(|t| t.cell.as_mut()) {
                         match name {
-                            b"left" => c.pad_lr = Some(v),
-                            b"right" => c.pad_lr = c.pad_lr.map(|x| x.max(v)).or(Some(v)),
+                            b"left" => c.pad_l = Some(v),
+                            b"right" => c.pad_r = Some(v),
                             b"top" => c.pad_tb = Some(v),
-                            _ => c.pad_tb = c.pad_tb.map(|x| x.max(v)).or(Some(v)),
+                            _ => c.pad_tb = Some(c.pad_tb.unwrap_or(0.0).max(v)),
                         }
                     }
                 }
@@ -618,7 +704,7 @@ impl State {
             }
             b"top" | b"left" | b"bottom" | b"right" | b"insideH" | b"insideV" => {
                 if let Some(t) = self.tbls.last_mut() {
-                    if t.in_tbl_borders {
+                    if t.in_tbl_borders || t.in_tc_borders {
                         let w = match attr(e, b"val").as_deref() {
                             Some("none") | Some("nil") => 0.0,
                             _ => attr(e, b"sz")
@@ -626,9 +712,22 @@ impl State {
                                 .map(|v| v / 8.0)
                                 .unwrap_or(0.5),
                         };
-                        let inner = name == b"insideH" || name == b"insideV";
-                        let slot = if inner { &mut t.inner } else { &mut t.outer };
-                        *slot = Some(slot.unwrap_or(0.0).max(w));
+                        if t.in_tc_borders {
+                            let idx = match name {
+                                b"top" => Some(0),
+                                b"left" => Some(1),
+                                b"bottom" => Some(2),
+                                b"right" => Some(3),
+                                _ => None,
+                            };
+                            if let (Some(idx), Some(c)) = (idx, t.cell.as_mut()) {
+                                c.borders[idx] = Some(w);
+                            }
+                        } else {
+                            let inner = name == b"insideH" || name == b"insideV";
+                            let slot = if inner { &mut t.inner } else { &mut t.outer };
+                            *slot = Some(slot.unwrap_or(0.0).max(w));
+                        }
                     }
                 }
             }
@@ -662,8 +761,9 @@ impl State {
     }
 
     fn close(&mut self, name: &[u8]) {
-        if name == b"tcMar" {
+        if name == b"tcMar" || name == b"tblCellMar" {
             self.in_cell_mar = false;
+            self.in_tbl_cell_mar = false;
             return;
         }
         if name == b"instrText" {
@@ -702,6 +802,7 @@ impl State {
                         format: fmt,
                         link: None,
                         page_ref: None,
+                        note: None,
                         image: Some(Image {
                             id,
                             w: i.w,
@@ -734,6 +835,7 @@ impl State {
                             image: None,
                             link: rb.link,
                             page_ref: rb.page_ref,
+                            note: rb.note,
                         });
                     }
                 }
@@ -775,6 +877,7 @@ impl State {
                         line_rule: pb.line_rule,
                         first_indent: pb.first_indent,
                         left_indent: pb.left_indent,
+                        right_indent: pb.right_indent,
                         runs: pb.runs,
                         in_table: pb.in_table,
                         contextual: pb.contextual,
@@ -786,6 +889,7 @@ impl State {
                             t
                         },
                         bookmarks: pb.bookmarks,
+                        mark: pb.fmt,
                     };
                     match self.tbls.last_mut().and_then(|t| t.cell.as_mut()) {
                         Some(c) => c.paras.push(p),
@@ -808,6 +912,11 @@ impl State {
             b"tblBorders" => {
                 if let Some(t) = self.tbls.last_mut() {
                     t.in_tbl_borders = false;
+                }
+            }
+            b"tcBorders" => {
+                if let Some(t) = self.tbls.last_mut() {
+                    t.in_tc_borders = false;
                 }
             }
             b"tc" => {
@@ -948,5 +1057,73 @@ pub fn parse_document_with_links(
         even_odd: false,
         dropped_images: st.dropped,
         default_tab: 36.0,
+        footnotes: HashMap::new(),
+        note_order: st.note_order,
+        note_sep_size: 0.0,
     }
+}
+
+/// Footnote text of `word/footnotes.xml`, keyed by printed number. Separator notes carry a
+/// type and share none of the text, so they are skipped.
+pub fn parse_footnotes(
+    xml: &str,
+    styles: &StyleTable,
+    theme: &Theme,
+    media: &HashMap<String, usize>,
+    links: &HashMap<String, String>,
+    numbers: &HashMap<u32, u32>,
+) -> HashMap<u32, Vec<Block>> {
+    let mut st = State::new(theme, media, links);
+    let mut out = HashMap::new();
+    let mut cur: Option<u32> = None;
+    let mut r = reader(xml);
+    while let Ok(ev) = r.read_event() {
+        match ev {
+            Event::Start(e) => {
+                let name = e.local_name().as_ref().to_vec();
+                if name == b"footnote" {
+                    let id = attr(&e, b"id").and_then(|v| v.parse::<u32>().ok());
+                    let typed = attr(&e, b"type").is_some_and(|v| !v.is_empty() && v != "normal");
+                    cur = match id {
+                        Some(id) if !typed => numbers.get(&id).copied(),
+                        _ => None,
+                    };
+                    st.blocks.clear();
+                    st.cur_note = cur;
+                }
+                st.open(&name, &e, styles);
+            }
+            Event::Empty(e) => {
+                let name = e.local_name().as_ref().to_vec();
+                st.open(&name, &e, styles);
+                st.close(&name);
+            }
+            Event::Text(t) => {
+                if st.in_t || st.in_instr {
+                    let s = unescape(&String::from_utf8_lossy(t.as_ref()));
+                    st.push_text(&s);
+                }
+            }
+            Event::CData(t) => {
+                if st.in_t || st.in_instr {
+                    let s = String::from_utf8_lossy(t.as_ref()).into_owned();
+                    st.push_text(&s);
+                }
+            }
+            Event::End(e) => {
+                let name = local_end(e.name().as_ref());
+                if name == b"footnote" {
+                    if let Some(n) = cur.take() {
+                        out.insert(n, std::mem::take(&mut st.blocks));
+                    }
+                    st.cur_note = None;
+                    continue;
+                }
+                st.close(&name);
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    out
 }

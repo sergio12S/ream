@@ -371,14 +371,22 @@ pub fn write_pdf(
                 if r.lw <= 0.0 {
                     continue;
                 }
-                cs.push_str(&format!(
-                    "{:.2} w {:.2} {:.2} {:.2} {:.2} re S\n",
-                    r.lw,
-                    page.setup.margin_left + r.x,
-                    r.y,
-                    r.w,
-                    r.h
-                ));
+                let x = page.setup.margin_left + r.x;
+                if r.h == 0.0 || r.w == 0.0 {
+                    cs.push_str(&format!(
+                        "{:.2} w {:.2} {:.2} m {:.2} {:.2} l S\n",
+                        r.lw,
+                        x,
+                        r.y,
+                        x + r.w,
+                        r.y + r.h
+                    ));
+                } else {
+                    cs.push_str(&format!(
+                        "{:.2} w {:.2} {:.2} {:.2} {:.2} re S\n",
+                        r.lw, x, r.y, r.w, r.h
+                    ));
+                }
             }
             cs.push_str("Q\n");
         }
@@ -394,8 +402,14 @@ pub fn write_pdf(
                 let size = g[i].size;
                 let dec = g[i].dec;
                 let slot = g[i].slot;
+                let rise = g[i].rise;
                 let start = i;
-                while i < g.len() && g[i].size == size && g[i].dec == dec && g[i].slot == slot {
+                while i < g.len()
+                    && g[i].size == size
+                    && g[i].dec == dec
+                    && g[i].slot == slot
+                    && g[i].rise == rise
+                {
                     i += 1;
                 }
                 let seg = &g[start..i];
@@ -430,6 +444,7 @@ pub fn write_pdf(
                 let bold = dec & DEC_BOLD != 0;
                 let shear = if dec & DEC_ITALIC != 0 { 0.21 } else { 0.0 };
                 let x0 = page.setup.margin_left + seg[0].x;
+                let baseline = line.baseline + rise;
                 cs.push_str(&format!("/F{} {:.2} Tf\n", slot + 1, size));
                 cs.push_str(&format!("{} Tr\n", if bold { 2 } else { 0 }));
                 if bold {
@@ -437,16 +452,16 @@ pub fn write_pdf(
                 }
                 cs.push_str(&format!(
                     "1 0 {:.3} 1 {:.2} {:.2} Tm\n{}",
-                    shear, x0, line.baseline, tj
+                    shear, x0, baseline, tj
                 ));
                 let tail = &seg[seg.len() - 1];
                 let x1 = page.setup.margin_left + tail.x + tail.adv;
                 let lw = (size * 0.06).max(0.4);
                 if dec & DEC_UNDERLINE != 0 {
-                    decos.push((x0, x1, line.baseline - size * 0.13, lw));
+                    decos.push((x0, x1, baseline - size * 0.13, lw));
                 }
                 if dec & DEC_STRIKE != 0 {
-                    decos.push((x0, x1, line.baseline + size * 0.26, lw));
+                    decos.push((x0, x1, baseline + size * 0.26, lw));
                 }
             }
         }

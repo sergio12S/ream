@@ -254,6 +254,24 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
     let (media_map, mut media) = load_media(&mut c, images);
     let mut doc = doc::parse_document_with_links(&dxml, &styles, &theme, &media_map, &links);
     doc.default_tab = default_tab;
+    doc.note_sep_size = styles
+        .base_format()
+        .size_hp
+        .map(|v| v as f32 / 2.0)
+        .unwrap_or(10.0);
+    // Footnote text sits in its own part; numbers follow the order of first reference in the body.
+    if !doc.note_order.is_empty() {
+        if let Some(Ok(fx)) = c.read("word/footnotes.xml") {
+            let numbers: HashMap<u32, u32> = doc
+                .note_order
+                .iter()
+                .enumerate()
+                .map(|(i, id)| (*id, i as u32 + 1))
+                .collect();
+            doc.footnotes =
+                doc::parse_footnotes(&fx, &styles, &theme, &media_map, &links, &numbers);
+        }
+    }
 
     // Resolve each section header/footer reference once into a part, then map slots to part indices.
     // `titlePg` and `evenAndOddHeaders` decide whether first and even apply; layout picks the slot.
@@ -388,6 +406,14 @@ fn collect_fonts(doc: &Doc, defaults: &Format, out: &mut BTreeSet<String>) {
             }
         }
     }
+    for blocks in doc.footnotes.values() {
+        for b in blocks {
+            let Block::Para(p) = b else { continue };
+            for r in &p.runs {
+                take(&r.format);
+            }
+        }
+    }
 }
 
 fn collect_chars(doc: &Doc, out: &mut BTreeSet<char>) {
@@ -411,6 +437,13 @@ fn collect_chars(doc: &Doc, out: &mut BTreeSet<char>) {
     for h in doc.headers.iter().chain(doc.footers.iter()) {
         for p in h.paragraphs() {
             take(p);
+        }
+    }
+    for blocks in doc.footnotes.values() {
+        for b in blocks {
+            if let Block::Para(p) = b {
+                take(p);
+            }
         }
     }
 }
