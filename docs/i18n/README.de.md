@@ -1,4 +1,4 @@
-[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | **Deutsch** | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | **Deutsch** | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
 
 <div align="center">
 
@@ -150,21 +150,21 @@ Word kann einen Schriftschnitt nutzen, den das Dokument nicht angibt (auf dem En
 | Sprache | Datei |
 |---|---|
 | English | `README.md` |
-| 简体中文 | `README.zh-CN.md` |
-| 繁體中文 | `README.zh-TW.md` |
-| 日本語 | `README.ja.md` |
-| 한국어 | `README.ko.md` |
-| Español | `README.es.md` |
-| Français | `README.fr.md` |
-| Deutsch | `README.de.md` |
-| Русский | `README.ru.md` |
-| Português (BR) | `README.pt-BR.md` |
+| 简体中文 | `docs/i18n/README.zh-CN.md` |
+| 繁體中文 | `docs/i18n/README.zh-TW.md` |
+| 日本語 | `docs/i18n/README.ja.md` |
+| 한국어 | `docs/i18n/README.ko.md` |
+| Español | `docs/i18n/README.es.md` |
+| Français | `docs/i18n/README.fr.md` |
+| Deutsch | `docs/i18n/README.de.md` |
+| Русский | `docs/i18n/README.ru.md` |
+| Português (BR) | `docs/i18n/README.pt-BR.md` |
 
 Die README-Übersetzungen werden parallel zum englischen Text gepflegt. `CONTRIBUTING.md`, `CHANGELOG.md` und `SECURITY.md` gibt es nur auf Englisch und 简体中文; für weitere Sprachen bitte ein Issue öffnen.
 
 ## Mitwirken
 
-Siehe [CONTRIBUTING.md](CONTRIBUTING.md). Sicherheitsmeldungen folgen [SECURITY.md](SECURITY.md). Änderungen stehen in [CHANGELOG.md](CHANGELOG.md).
+Siehe [CONTRIBUTING.md](../../CONTRIBUTING.md). Sicherheitsmeldungen folgen [SECURITY.md](../../SECURITY.md). Änderungen stehen in [CHANGELOG.md](../../CHANGELOG.md).
 
 ## Lizenz
 

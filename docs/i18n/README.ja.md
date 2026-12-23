@@ -1,4 +1,4 @@
-[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
 
 <div align="center">
 
@@ -150,21 +150,21 @@ Word は文書が宣言していない書体を使うことがある（開発機
 | 言語 | ファイル |
 |---|---|
 | English | `README.md` |
-| 简体中文 | `README.zh-CN.md` |
-| 繁體中文 | `README.zh-TW.md` |
-| 日本語 | `README.ja.md` |
-| 한국어 | `README.ko.md` |
-| Español | `README.es.md` |
-| Français | `README.fr.md` |
-| Deutsch | `README.de.md` |
-| Русский | `README.ru.md` |
-| Português (BR) | `README.pt-BR.md` |
+| 简体中文 | `docs/i18n/README.zh-CN.md` |
+| 繁體中文 | `docs/i18n/README.zh-TW.md` |
+| 日本語 | `docs/i18n/README.ja.md` |
+| 한국어 | `docs/i18n/README.ko.md` |
+| Español | `docs/i18n/README.es.md` |
+| Français | `docs/i18n/README.fr.md` |
+| Deutsch | `docs/i18n/README.de.md` |
+| Русский | `docs/i18n/README.ru.md` |
+| Português (BR) | `docs/i18n/README.pt-BR.md` |
 
 各言語の README は英語版と同期して維持する。`CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md` は英語と简体中文のみ用意している。他の言語が必要な場合は issue を立ててほしい。
 
 ## コントリビュート
 
-[CONTRIBUTING.md](CONTRIBUTING.md) を参照。セキュリティ報告は [SECURITY.md](SECURITY.md) に従う。変更履歴は [CHANGELOG.md](CHANGELOG.md)。
+[CONTRIBUTING.md](../../CONTRIBUTING.md) を参照。セキュリティ報告は [SECURITY.md](../../SECURITY.md) に従う。変更履歴は [CHANGELOG.md](../../CHANGELOG.md)。
 
 ## ライセンス
 

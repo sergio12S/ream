@@ -1,4 +1,4 @@
-[English](README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+[English](../../README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
 
 <div align="center">
 
@@ -150,21 +150,21 @@ Word 可能使用文件未宣告的字面（開發機上 `zh-10p` 宣告宋體�
 | 語言 | 檔案 |
 |---|---|
 | English | `README.md` |
-| 简体中文 | `README.zh-CN.md` |
-| 繁體中文 | `README.zh-TW.md` |
-| 日本語 | `README.ja.md` |
-| 한국어 | `README.ko.md` |
-| Español | `README.es.md` |
-| Français | `README.fr.md` |
-| Deutsch | `README.de.md` |
-| Русский | `README.ru.md` |
-| Português (BR) | `README.pt-BR.md` |
+| 简体中文 | `docs/i18n/README.zh-CN.md` |
+| 繁體中文 | `docs/i18n/README.zh-TW.md` |
+| 日本語 | `docs/i18n/README.ja.md` |
+| 한국어 | `docs/i18n/README.ko.md` |
+| Español | `docs/i18n/README.es.md` |
+| Français | `docs/i18n/README.fr.md` |
+| Deutsch | `docs/i18n/README.de.md` |
+| Русский | `docs/i18n/README.ru.md` |
+| Português (BR) | `docs/i18n/README.pt-BR.md` |
 
 各語言 README 與英文版同步維護。`CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md` 僅有英文與简体中文，需要其他語言請提 issue。
 
 ## 參與
 
-見 [CONTRIBUTING.md](CONTRIBUTING.md)。安全問題依 [SECURITY.md](SECURITY.md) 提交。變更紀錄見 [CHANGELOG.md](CHANGELOG.md)。
+見 [CONTRIBUTING.md](../../CONTRIBUTING.md)。安全問題依 [SECURITY.md](../../SECURITY.md) 提交。變更紀錄見 [CHANGELOG.md](../../CHANGELOG.md)。
 
 ## 授權
 

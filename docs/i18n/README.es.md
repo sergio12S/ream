@@ -1,4 +1,4 @@
-[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | **Español** | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | **Español** | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
 
 <div align="center">
 
@@ -150,21 +150,21 @@ Word puede usar un estilo que el documento no declara (en la máquina de desarro
 | Idioma | Archivo |
 |---|---|
 | English | `README.md` |
-| 简体中文 | `README.zh-CN.md` |
-| 繁體中文 | `README.zh-TW.md` |
-| 日本語 | `README.ja.md` |
-| 한국어 | `README.ko.md` |
-| Español | `README.es.md` |
-| Français | `README.fr.md` |
-| Deutsch | `README.de.md` |
-| Русский | `README.ru.md` |
-| Português (BR) | `README.pt-BR.md` |
+| 简体中文 | `docs/i18n/README.zh-CN.md` |
+| 繁體中文 | `docs/i18n/README.zh-TW.md` |
+| 日本語 | `docs/i18n/README.ja.md` |
+| 한국어 | `docs/i18n/README.ko.md` |
+| Español | `docs/i18n/README.es.md` |
+| Français | `docs/i18n/README.fr.md` |
+| Deutsch | `docs/i18n/README.de.md` |
+| Русский | `docs/i18n/README.ru.md` |
+| Português (BR) | `docs/i18n/README.pt-BR.md` |
 
 Las traducciones del README se mantienen junto al texto inglés. `CONTRIBUTING.md`, `CHANGELOG.md` y `SECURITY.md` existen solo en inglés y 简体中文; abre un issue si necesitas otro idioma.
 
 ## Contribuir
 
-Consulta [CONTRIBUTING.md](CONTRIBUTING.md). Los informes de seguridad siguen [SECURITY.md](SECURITY.md). Los cambios se listan en [CHANGELOG.md](CHANGELOG.md).
+Consulta [CONTRIBUTING.md](../../CONTRIBUTING.md). Los informes de seguridad siguen [SECURITY.md](../../SECURITY.md). Los cambios se listan en [CHANGELOG.md](../../CHANGELOG.md).
 
 ## Licencia
 

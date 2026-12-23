@@ -23,7 +23,7 @@
 
 ### 文档
 
-- README 提供十种语言：English、简体中文、繁體中文、日本語、한국어、Español、Français、Deutsch、Русский、Português (BR)。各版本顶部有语言切换，章节顺序与表格结构一致。
+- README 提供十种语言：`README.md` 在根目录，九个译本在 `docs/i18n/`。各版本顶部有语言切换，章节顺序与表格结构一致。
 - `CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md` 提供英文与简体中文两个版本。
 - 星标历史图：README 嵌入 `api.star-history.com` 的实时曲线，`scripts/star-history.py` 另生成 `docs/assets/star-history.svg` 作为离线副本，由工作流每周刷新。
 

@@ -23,7 +23,7 @@ First usable release, single binary of 709,120 B.
 
 ### Documentation
 
-- README in ten languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Русский, Português (BR). Each file carries the language switcher, the same section order and the same tables.
+- README in ten languages: `README.md` at the root, nine translations in `docs/i18n/`. Each file carries the language switcher, the same section order and the same tables.
 - `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` in English and 简体中文.
 - Star history chart: the README embeds the live chart from `api.star-history.com`, and `scripts/star-history.py` keeps `docs/assets/star-history.svg` as an offline copy, refreshed weekly by a workflow.
 

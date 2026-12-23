@@ -1,4 +1,4 @@
-[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어** | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
+[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어** | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
 
 <div align="center">
 
@@ -150,21 +150,21 @@ Word는 문서가 선언하지 않은 서체를 쓸 수 있다(개발 장비에�
 | 언어 | 파일 |
 |---|---|
 | English | `README.md` |
-| 简体中文 | `README.zh-CN.md` |
-| 繁體中文 | `README.zh-TW.md` |
-| 日本語 | `README.ja.md` |
-| 한국어 | `README.ko.md` |
-| Español | `README.es.md` |
-| Français | `README.fr.md` |
-| Deutsch | `README.de.md` |
-| Русский | `README.ru.md` |
-| Português (BR) | `README.pt-BR.md` |
+| 简体中文 | `docs/i18n/README.zh-CN.md` |
+| 繁體中文 | `docs/i18n/README.zh-TW.md` |
+| 日本語 | `docs/i18n/README.ja.md` |
+| 한국어 | `docs/i18n/README.ko.md` |
+| Español | `docs/i18n/README.es.md` |
+| Français | `docs/i18n/README.fr.md` |
+| Deutsch | `docs/i18n/README.de.md` |
+| Русский | `docs/i18n/README.ru.md` |
+| Português (BR) | `docs/i18n/README.pt-BR.md` |
 
 각 언어 README는 영어판과 함께 유지한다. `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md`는 영어와 简体中文만 있으며 다른 언어가 필요하면 이슈를 남겨 달라.
 
 ## 기여
 
-[CONTRIBUTING.md](CONTRIBUTING.md)를 참고한다. 보안 신고는 [SECURITY.md](SECURITY.md)를 따른다. 변경 내역은 [CHANGELOG.md](CHANGELOG.md).
+[CONTRIBUTING.md](../../CONTRIBUTING.md)를 참고한다. 보안 신고는 [SECURITY.md](../../SECURITY.md)를 따른다. 변경 내역은 [CHANGELOG.md](../../CHANGELOG.md).
 
 ## 라이선스
 
