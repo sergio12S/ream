@@ -22,6 +22,7 @@ struct ParaBuild {
     runs: Vec<Run>,
     in_table: bool,
     contextual: bool,
+    widow: bool,
     tabs: Vec<TabStop>,
 }
 
@@ -171,6 +172,7 @@ impl State {
                     runs: Vec::new(),
                     in_table: !self.tbls.is_empty(),
                     contextual: pd.contextual.unwrap_or(false),
+                    widow: true,
                     tabs: Vec::new(),
                 });
             }
@@ -241,6 +243,11 @@ impl State {
                 if let Some(pb) = self.para.as_mut() {
                     pb.contextual =
                         !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"));
+                }
+            }
+            b"widowControl" if self.in_ppr => {
+                if let Some(pb) = self.para.as_mut() {
+                    pb.widow = !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"));
                 }
             }
             b"jc" => {
@@ -692,6 +699,7 @@ impl State {
                         runs: pb.runs,
                         in_table: pb.in_table,
                         contextual: pb.contextual,
+                        widow: pb.widow,
                         tabs: {
                             let mut t = pb.tabs;
                             t.sort_by(|a, b| a.pos.total_cmp(&b.pos));

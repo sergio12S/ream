@@ -156,6 +156,8 @@ pub struct Paragraph {
     pub in_table: bool,
     /// Drop space-before when the previous paragraph shares the style; see `w:contextualSpacing`.
     pub contextual: bool,
+    /// `w:widowControl`, on by default: keep two lines of a paragraph on each side of a page break.
+    pub widow: bool,
     pub tabs: Vec<TabStop>,
 }
 

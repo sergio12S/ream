@@ -13,7 +13,7 @@ Sans Office. Sans LibreOffice. Sans Chromium. Sans Skia. Sans Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilation)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilation)
-[![Binary](https://img.shields.io/badge/binary-709%20KB-success.svg)](#mesures)
+[![Binary](https://img.shields.io/badge/binary-710%20KB-success.svg)](#mesures)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traductions)
 
 [Sommaire](#sommaire) · [Compilation](#compilation) · [Utilisation](#utilisation) · [Polices](#polices) · [Mesures](#mesures) · [Écarts connus](#écarts-connus) · [Contribution](#contribution)
@@ -99,7 +99,7 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 | 1 page, tabulations, 344 glyphes | — | 28,1 ms |
 | Mémoire résidente maximale | ≤ 30 Mo | 23,5 Mo |
 | Sortie, 14 pages en chinois, une fonte | ≤ 5× l'entrée + 120 Ko | 65 505 o pour 38 160 o |
-| Nombre de pages face à l'export Word, même police | ≥ 90 % de concordance | 12/12 échantillons, 100 % de recouvrement des pages, 98,0 % des caractères sur la même page |
+| Nombre de pages face à l'export Word, même police | ≥ 90 % de concordance | 12/12 échantillons, 100 % de recouvrement des pages, 99,8 % des caractères sur la même page |
 | Corpus, 128 documents publics | — | 115 convertis, 13 rejetés comme malformés, 47,5 ms en moyenne |
 
 Les durées couvrent le chargement des polices, l'analyse, la composition, le sous-ensemble et l'écriture, sans création de processus. Le démarrage à froid mesure 50–70 ms sur la machine de développement, dominé par l'analyse antivirus du binaire, et est rapporté à part.
@@ -117,6 +117,8 @@ La hauteur de ligne ne dépend que des métriques de police et de `w:spacing`.
 
 `docGrid` reste hors du calcul : `linePitch` de 240, 360 et 420 twips donnent la même hauteur de ligne que Word. Le facteur 1,298 ne vaut que pour les fontes contenant des caractères han.
 
+Chaque ligne prend la hauteur de la police la plus grande qu'elle contient : une ligne purement latine est donc plus basse qu'une ligne CJK du même paragraphe. Le contrôle des veuves et orphelines conserve deux lignes du paragraphe de part et d'autre d'un saut de page.
+
 Les lignes de tableau se découpent en bas de page selon l'espace restant ; les lignes avec `trHeight` `exact` ou `cantSplit` passent entières, sauf si la ligne dépasse une page.
 
 ## Écarts connus
@@ -124,7 +126,6 @@ Les lignes de tableau se découpent en bas de page selon l'espace restant ; les 
 | Domaine | État |
 |---|---|
 | `bug65649` (16 sections, 21 tableaux, 177 pages) | 178 pages, une de trop |
-| Saut de la deuxième page de `zh-10p` | une ligne plus tôt que Word |
 | `cantSplit` | les lignes restent entières ; le corpus en contient 5 |
 | Largeur des colonnes de tableau | 1–10 pt d'écart avec les largeurs résolues par Word |
 | Ligne de base des en-têtes | 0,2–2,6 pt sous celle de Word |

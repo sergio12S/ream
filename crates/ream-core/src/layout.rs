@@ -633,6 +633,26 @@ fn wrap_runs(
     out
 }
 
+/// Line spacing of a paragraph, as declared by `w:spacing`.
+#[derive(Clone, Copy, PartialEq)]
+enum Spacing {
+    Auto,
+    Multiple(f32),
+    Fixed(f32),
+}
+
+/// Vertical metrics of a line, resolved from its fonts and the paragraph spacing.
+struct LineBox {
+    /// Distance from this line box top to the next.
+    lh: f32,
+    /// Baseline offset below the box top.
+    ascent: f32,
+    /// Half leading above the baseline.
+    extra: f32,
+    /// Room the bottom margin must still hold for this line to start on the page.
+    edge: f32,
+}
+
 struct Ctx {
     pages: Vec<Page>,
     lines: Vec<Line>,
@@ -645,8 +665,8 @@ struct Ctx {
     body_w: f32,
     /// Single line height per font slot, already scaled by 1.298.
     base_lh: Vec<f32>,
-    /// Absolute line height of the current paragraph from `w:spacing` and the grid; `None` uses font metrics.
-    cur_lh: Option<f32>,
+    /// Line spacing of the current paragraph, resolved per line against that line's font metrics.
+    spacing: Spacing,
     images: Vec<PlacedImage>,
     stats: Stats,
     /// Default tab interval from `settings.xml`.
@@ -661,9 +681,11 @@ struct Ctx {
 
 impl Ctx {
     fn line_h(&self, size: f32, slot: usize) -> f32 {
-        match self.cur_lh {
-            Some(h) => h,
-            None => size * self.base_lh.get(slot).copied().unwrap_or(1.0),
+        let font_lh = size * self.base_lh.get(slot).copied().unwrap_or(1.0);
+        match self.spacing {
+            Spacing::Auto => font_lh,
+            Spacing::Multiple(m) => font_lh * m,
+            Spacing::Fixed(h) => h,
         }
     }
 
@@ -700,6 +722,77 @@ impl Ctx {
         }
     }
 
+    /// Line box of one wrapped line: height, ascent, the half-leading above the baseline,
+    /// and the height of the text alone.
+    fn line_box(&self, line: &RawLine, size: f32, img_h: f32) -> LineBox {
+        // One line box per line, sized by the tallest font it holds: a Latin-only line is
+        // shorter than a CJK line even inside the same paragraph.
+        let mut font_lh = 0.0f32;
+        let mut ascent = 0.0f32;
+        for g in &line.glyphs {
+            let s = g.slot as usize;
+            font_lh = font_lh.max(g.size * self.base_lh.get(s).copied().unwrap_or(1.0));
+            ascent = ascent.max(g.size * self.ascent.get(s).copied().unwrap_or(0.75));
+        }
+        let fallback_slot = line.glyphs.first().map(|g| g.slot as usize).unwrap_or(0);
+        if font_lh <= 0.0 {
+            font_lh = size * self.base_lh.get(fallback_slot).copied().unwrap_or(1.0);
+            ascent = size * self.ascent.get(fallback_slot).copied().unwrap_or(0.75);
+        }
+        let lh = match self.spacing {
+            Spacing::Auto => font_lh,
+            Spacing::Multiple(m) => font_lh * m,
+            Spacing::Fixed(h) => h,
+        };
+        // Image lines grow to the image height: neither grid snapping nor fixed spacing may squeeze them to one text line.
+        let lh = if img_h > 0.0 {
+            lh.max(ascent.max(img_h) + size * 0.2)
+        } else {
+            lh
+        };
+        // Height beyond single spacing splits above and below the line box, moving the baseline down by half.
+        // Image lines align to the line box top and take no split gap.
+        let extra = if img_h > 0.0 {
+            0.0
+        } else {
+            (lh - font_lh).max(0.0) * 0.5
+        };
+        // Word breaks a page on the text the line actually occupies, not on its spacing:
+        // the leading added by multiple spacing hangs into the bottom margin.
+        let edge = if img_h > 0.0 {
+            lh
+        } else {
+            match self.spacing {
+                Spacing::Fixed(h) => h,
+                _ => font_lh,
+            }
+        };
+        LineBox {
+            lh,
+            ascent: ascent.max(img_h),
+            extra,
+            edge,
+        }
+    }
+
+    /// Lines of `lines` that still fit on the current page, counted without placing them.
+    /// A line always starts a page when none is open, so an empty page holds at least one.
+    fn count_fit(&self, lines: &[RawLine]) -> usize {
+        let mut y = self.y;
+        let mut open = !self.lines.is_empty();
+        let mut n = 0;
+        for l in lines {
+            let b = self.line_box(l, l.size, l.img_h);
+            if open && y - b.edge < self.bottom {
+                break;
+            }
+            y -= b.lh;
+            open = true;
+            n += 1;
+        }
+        n
+    }
+
     /// Inline images take the baseline as `y`, aligning their bottom edge with the text.
     #[allow(clippy::too_many_arguments)]
     fn push_line(
@@ -708,27 +801,21 @@ impl Ctx {
         images: Vec<(f32, f32, f32, usize)>,
         img_h: f32,
         size: f32,
-        lh: f32,
         align: Align,
         avail: f32,
         left: f32,
     ) {
-        let slot = glyphs.first().map(|g| g.slot as usize).unwrap_or(0);
-        let ascent = *self.ascent.get(slot).unwrap_or(&0.75);
-        // Image lines grow to the image height: neither grid snapping nor fixed spacing may squeeze them to one text line.
-        let lh = match self.cur_lh.unwrap_or(lh) {
-            base if img_h > 0.0 => base.max((size * ascent).max(img_h) + size * 0.2),
-            base => base,
+        let probe = RawLine {
+            glyphs: glyphs.clone(),
+            images: Vec::new(),
+            img_h,
+            size,
+            lh: 0.0,
+            align: Align::Left,
+            width: 0.0,
         };
-        // Height beyond single spacing splits above and below the line box, moving the baseline down by half.
-        let font_lh = size * self.base_lh.get(slot).copied().unwrap_or(1.0);
-        // Image lines align to the line box top and take no split gap.
-        let extra = if img_h > 0.0 {
-            0.0
-        } else {
-            (lh - font_lh).max(0.0) * 0.5
-        };
-        if !self.lines.is_empty() && self.y - lh < self.bottom {
+        let b = self.line_box(&probe, size, img_h);
+        if !self.lines.is_empty() && self.y - b.edge < self.bottom {
             self.end_page();
         }
         let right = glyphs
@@ -744,7 +831,7 @@ impl Ctx {
                 g.x += shift;
             }
         }
-        let baseline = self.y - (size * ascent).max(img_h) - extra;
+        let baseline = self.y - b.ascent - b.extra;
         self.lines.push(Line {
             baseline,
             size,
@@ -761,7 +848,7 @@ impl Ctx {
             self.stats.images += 1;
         }
         self.stats.lines += 1;
-        self.y -= lh;
+        self.y -= b.lh;
     }
 
     fn finish(mut self) -> (Vec<Page>, Stats) {
@@ -1181,11 +1268,11 @@ fn layout_blocks(
                     .unwrap_or(0);
                 let font_lh = size * ctx.base_lh[lead];
                 // Line height depends only on font metrics and `w:spacing`; docGrid linePitch stays out.
-                ctx.cur_lh = match p.line_rule {
-                    LineRule::Auto => Some(font_lh),
-                    LineRule::Multiple(m) => Some(font_lh * m),
-                    LineRule::Exact(pt) => Some(pt),
-                    LineRule::AtLeast(pt) => Some(font_lh.max(pt)),
+                ctx.spacing = match p.line_rule {
+                    LineRule::Auto => Spacing::Auto,
+                    LineRule::Multiple(m) => Spacing::Multiple(m),
+                    LineRule::Exact(pt) => Spacing::Fixed(pt),
+                    LineRule::AtLeast(pt) => Spacing::Fixed(font_lh.max(pt)),
                 };
                 // `w:contextualSpacing` suppresses space-before only between same-style paragraphs; space-after still applies.
                 let same_style = p.contextual
@@ -1201,24 +1288,14 @@ fn layout_blocks(
                     .iter()
                     .all(|r| r.text.is_empty() && r.image.is_none())
                 {
-                    let lh = ctx.cur_lh.unwrap_or(font_lh);
-                    ctx.push_line(
-                        Vec::new(),
-                        Vec::new(),
-                        0.0,
-                        size,
-                        lh,
-                        Align::Left,
-                        body_w,
-                        left,
-                    );
+                    ctx.push_line(Vec::new(), Vec::new(), 0.0, size, Align::Left, body_w, left);
                 } else {
                     let tab = TabCfg {
                         stops: &p.tabs,
                         step: ctx.default_tab,
                         left,
                     };
-                    let mut lines = wrap_runs(
+                    let mut pending = wrap_runs(
                         &p.runs,
                         fonts,
                         default_pt,
@@ -1227,25 +1304,46 @@ fn layout_blocks(
                         nums,
                         &tab,
                     );
-                    for mut l in lines.drain(..) {
-                        ctx.stats.glyphs += l.glyphs.len();
-                        ctx.push_line(
-                            l.glyphs,
-                            std::mem::take(&mut l.images),
-                            l.img_h,
-                            l.size,
-                            l.lh,
-                            p.align,
-                            body_w,
-                            left,
-                        );
+                    // Widow and orphan control: Word keeps two lines of a paragraph together
+                    // across a page break, so a lone line at either edge moves to the next page.
+                    while !pending.is_empty() {
+                        let total = pending.len();
+                        let mut take = ctx.count_fit(&pending);
+                        if take < total && p.widow && !p.in_table && total >= 2 {
+                            if total - take == 1 {
+                                take -= 1;
+                            }
+                            if take == 1 {
+                                take = 0;
+                            }
+                        }
+                        if take == 0 {
+                            if ctx.lines.is_empty() {
+                                take = 1;
+                            } else {
+                                ctx.end_page();
+                                continue;
+                            }
+                        }
+                        for mut l in pending.drain(..take) {
+                            ctx.stats.glyphs += l.glyphs.len();
+                            ctx.push_line(
+                                l.glyphs,
+                                std::mem::take(&mut l.images),
+                                l.img_h,
+                                l.size,
+                                p.align,
+                                body_w,
+                                left,
+                            );
+                        }
                     }
                 }
                 if p.after > 0.0 {
                     ctx.y -= p.after;
                 }
                 ctx.prev_style = if p.in_table { None } else { p.style_id.clone() };
-                ctx.cur_lh = None;
+                ctx.spacing = Spacing::Auto;
             }
             Block::Table(t) => layout_table(ctx, t, fonts, default_pt),
             Block::Image(img) => {
@@ -1257,7 +1355,7 @@ fn layout_blocks(
                     img.h
                 };
                 if h > 0.0 && h <= ctx.top - ctx.bottom {
-                    ctx.cur_lh = None;
+                    ctx.spacing = Spacing::Auto;
                     if !ctx.lines.is_empty() && ctx.y - h < ctx.bottom {
                         ctx.end_page();
                     }
@@ -1319,7 +1417,7 @@ pub fn layout(
         ascent: ascent.clone(),
         body_w: first.body_width(),
         base_lh: base_lh.clone(),
-        cur_lh: None,
+        spacing: Spacing::Auto,
         images: Vec::new(),
         stats: Stats {
             pages: 0,
@@ -1372,7 +1470,7 @@ pub fn layout(
             ascent: ascent.clone(),
             body_w: pw,
             base_lh: base_lh.clone(),
-            cur_lh: None,
+            spacing: Spacing::Auto,
             stats: Stats::default(),
             default_tab: doc.default_tab,
             setup: *setup,

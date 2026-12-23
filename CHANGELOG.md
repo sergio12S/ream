@@ -6,7 +6,7 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [0.1.0] - 2026-12-23
 
-First usable release, single binary of 709,120 B.
+First usable release, single binary of 710,144 B.
 
 ### Added
 
@@ -29,12 +29,13 @@ First usable release, single binary of 709,120 B.
 
 ### Changed
 
+- Line height is resolved per line from the tallest font the line holds, instead of once per paragraph from its first character, so a Latin-only line is shorter than a CJK line in the same paragraph.
+- Widow and orphan control follows `w:widowControl`: a paragraph never leaves a single line at the bottom or the top of a page.
 - `cant_split_row_moves_whole` compares fragment heights with the row measured on its own page instead of with page numbers, so platform fonts no longer decide the result.
 - CI step names are English, and a push that only touches `**.md` or `docs/assets/**` no longer starts a build.
 
 ### Known limits
 
 - `bug65649` (16 sections, 21 tables, 177 pages) converts to 178 pages, one over Word.
-- `zh-10p` breaks its second page one line earlier than Word.
 - Floating images and text wrapping, automatic Latin-CJK spacing, EMF/WMF/GIF images, watermarks and shapes inside headers and footers, and images inside tables are not handled.
 - VBA, encrypted documents and rendering revision marks as-is are out of scope.
