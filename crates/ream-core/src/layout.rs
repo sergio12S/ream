@@ -210,7 +210,13 @@ impl<'a> Fonts<'a> {
 
     /// Pick a font per character: Han from the East Asian slot, Latin from the western slot, falling back level by level when coverage is missing.
     fn pick(&self, f: &Format, ch: char) -> usize {
-        let (primary, secondary) = if is_cjk(ch) {
+        self.pick_ctx(f, ch, false)
+    }
+
+    /// Same, with Word's treatment of a space inside a Chinese paragraph: it takes the East Asian
+    /// font, which advances half an em, where the western face would give a narrower space.
+    fn pick_ctx(&self, f: &Format, ch: char, ea_space: bool) -> usize {
+        let (primary, secondary) = if is_cjk(ch) || (ea_space && ch == ' ') {
             (f.font_ea.as_deref(), f.font_ascii.as_deref())
         } else {
             (f.font_ascii.as_deref(), f.font_ea.as_deref())
@@ -263,12 +269,33 @@ impl TabCfg<'_> {
     }
 }
 
+/// Resolve a `PAGEREF` placeholder to the one-based page number of its bookmark. A bookmark
+/// missing from the document leaves the placeholder empty, since the field has no value.
+fn field_text<'a>(
+    run: &'a crate::model::Run,
+    refs: &HashMap<Box<str>, u32>,
+) -> std::borrow::Cow<'a, str> {
+    use std::borrow::Cow;
+    let Some(name) = run.page_ref.as_deref() else {
+        return Cow::Borrowed(run.text.as_str());
+    };
+    if !run.text.contains('\u{2}') {
+        return Cow::Borrowed(run.text.as_str());
+    }
+    let page = refs
+        .get(name)
+        .map(|p| (p + 1).to_string())
+        .unwrap_or_default();
+    Cow::Owned(run.text.replace('\u{2}', &page))
+}
+
 /// Measure from a character index to the next tab stop or line break.
 fn width_ahead(
     runs: &[crate::model::Run],
     from: (usize, usize),
     fonts: &Fonts<'_>,
     default_pt: f32,
+    refs: &HashMap<Box<str>, u32>,
 ) -> f32 {
     let mut w = 0.0f32;
     for (ri, run) in runs.iter().enumerate().skip(from.0) {
@@ -282,7 +309,7 @@ fn width_ahead(
             .size_hp
             .map(|v| v as f32 / 2.0)
             .unwrap_or(default_pt);
-        for ch in run.text.chars().skip(skip) {
+        for ch in field_text(run, refs).chars().skip(skip) {
             if ch == '\t' || ch == '\n' {
                 return w;
             }
@@ -306,6 +333,7 @@ fn decimal_ahead(
     from: (usize, usize),
     fonts: &Fonts<'_>,
     default_pt: f32,
+    refs: &HashMap<Box<str>, u32>,
 ) -> f32 {
     let mut w = 0.0f32;
     for (ri, run) in runs.iter().enumerate().skip(from.0) {
@@ -318,7 +346,7 @@ fn decimal_ahead(
             .size_hp
             .map(|v| v as f32 / 2.0)
             .unwrap_or(default_pt);
-        for ch in run.text.chars().skip(skip) {
+        for ch in field_text(run, refs).chars().skip(skip) {
             if ch == '\t' || ch == '\n' {
                 return w;
             }
@@ -353,7 +381,10 @@ fn wrap_runs(
     nums: (usize, usize),
     tab: &TabCfg<'_>,
     links: &mut Links,
+    refs: &HashMap<Box<str>, u32>,
 ) -> Vec<RawLine> {
+    // A paragraph holding Han text spaces its ASCII spaces with the East Asian face, as Word does.
+    let ea_space = runs.iter().any(|r| r.text.chars().any(is_cjk));
     let mut cur_max = first_w;
     let mut out = Vec::new();
     let mut glyphs: Vec<Glyph> = Vec::new();
@@ -435,22 +466,20 @@ fn wrap_runs(
         let dec = dec_of(&run.format);
         let link = run.link.as_deref().map(|u| links.id(u)).unwrap_or(u16::MAX);
         // \u{2} is the field placeholder, replaced per page; during body layout (0, 0) disables page numbers.
-        let text: std::borrow::Cow<'_, str> =
-            if run.text.contains('\u{2}') || run.text.contains('\u{3}') {
-                let page = if nums.0 > 0 {
-                    nums.0.to_string()
-                } else {
-                    String::new()
-                };
-                let total = if nums.1 > 0 {
-                    nums.1.to_string()
-                } else {
-                    String::new()
-                };
-                std::borrow::Cow::Owned(run.text.replace('\u{2}', &page).replace('\u{3}', &total))
+        let mut text = field_text(run, refs);
+        if text.contains('\u{2}') || text.contains('\u{3}') {
+            let page = if nums.0 > 0 {
+                nums.0.to_string()
             } else {
-                std::borrow::Cow::Borrowed(run.text.as_str())
+                String::new()
             };
+            let total = if nums.1 > 0 {
+                nums.1.to_string()
+            } else {
+                String::new()
+            };
+            text = std::borrow::Cow::Owned(text.replace('\u{2}', &page).replace('\u{3}', &total));
+        }
         for (ci, ch) in text.chars().enumerate() {
             if ch == '\n' {
                 pending_newline = true;
@@ -475,9 +504,9 @@ fn wrap_runs(
                     - tab.left
                     - match stop.align {
                         TabAlign::Left => 0.0,
-                        TabAlign::Center => width_ahead(runs, ahead, fonts, default_pt) / 2.0,
-                        TabAlign::Right => width_ahead(runs, ahead, fonts, default_pt),
-                        TabAlign::Decimal => decimal_ahead(runs, ahead, fonts, default_pt),
+                        TabAlign::Center => width_ahead(runs, ahead, fonts, default_pt, refs) / 2.0,
+                        TabAlign::Right => width_ahead(runs, ahead, fonts, default_pt, refs),
+                        TabAlign::Decimal => decimal_ahead(runs, ahead, fonts, default_pt, refs),
                     };
                 // Past this stop already: fall back to the next default stop, left aligned.
                 if target <= x + 0.05 {
@@ -531,7 +560,7 @@ fn wrap_runs(
                 }
                 continue;
             }
-            let slot = fonts.pick(&run.format, ch);
+            let slot = fonts.pick_ctx(&run.format, ch, ea_space);
             let face = match fonts.faces.get(slot).and_then(|f| f.as_ref()) {
                 Some(f) => f,
                 None => continue,
@@ -540,7 +569,12 @@ fn wrap_runs(
                 Some(g) => g.0,
                 None => continue,
             };
-            let adv = fonts.advance(slot, gid, size);
+            // Word gives a space in Chinese text half an em, wider than the western face's own space.
+            let adv = if ea_space && ch == ' ' {
+                size * 0.5
+            } else {
+                fonts.advance(slot, gid, size)
+            };
             let lh = size * fonts.base_lh[slot];
 
             let over = x + adv > cur_max && !glyphs.is_empty();
@@ -711,6 +745,8 @@ struct Ctx {
     prev_style: Option<String>,
     links: Links,
     anchors: Vec<(Box<str>, u32)>,
+    /// Page index of every bookmark, so a `PAGEREF` field can print the page it points at.
+    page_refs: HashMap<Box<str>, u32>,
 }
 
 impl Ctx {
@@ -1028,6 +1064,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     (0, 0),
                     &tab,
                     &mut ctx.links,
+                    &ctx.page_refs,
                 );
                 if raw.is_empty()
                     && p.runs
@@ -1381,6 +1418,7 @@ fn layout_blocks(
                         nums,
                         &tab,
                         &mut ctx.links,
+                        &ctx.page_refs,
                     );
                     // Widow and orphan control: Word keeps two lines of a paragraph together
                     // across a page break, so a lone line at either edge moves to the next page.
@@ -1479,6 +1517,7 @@ pub fn layout(
     set: &FontSet,
     names: &HashMap<String, usize>,
     default_pt: f32,
+    page_refs: &HashMap<Box<str>, u32>,
 ) -> (Layout, Stats) {
     let fonts = Fonts::new(set, names);
     let ascent: Vec<f32> = fonts.metrics.iter().map(|m| m.ascent).collect();
@@ -1518,6 +1557,7 @@ pub fn layout(
         prev_style: None,
         links: Links::default(),
         anchors: Vec::new(),
+        page_refs: page_refs.clone(),
     };
 
     layout_blocks(
@@ -1560,6 +1600,7 @@ pub fn layout(
             prev_style: None,
             links: Links::default(),
             anchors: Vec::new(),
+            page_refs: page_refs.clone(),
         };
         layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[]);
         let (p, _) = c.finish();

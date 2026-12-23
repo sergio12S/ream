@@ -69,6 +69,8 @@ pub struct Run {
     pub image: Option<Image>,
     /// External target of a `w:hyperlink` run, emitted as a PDF link annotation.
     pub link: Option<Box<str>>,
+    /// Bookmark of a `PAGEREF` field, whose placeholder resolves to the page holding it.
+    pub page_ref: Option<Box<str>>,
 }
 
 /// Line spacing rule behind `w:spacing/@w:lineRule`.

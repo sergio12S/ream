@@ -135,7 +135,7 @@ Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit
 | Wasserzeichen, Formen in Kopfzeilen | übersprungen |
 | Automatischer Latin-CJK-Abstand | nicht umgesetzt |
 | Bidirektionaler Text, komplexe Formung | Zeichen behalten die Reihenfolge des Dokuments; Arabisch und indische Schriften werden nicht verbunden oder umsortiert |
-| Text der Verzeichnisseite | `zh-toc` stimmt jetzt Seite für Seite mit Word überein und alle acht Linkziele ebenso; Punktlinien und die Höhenlage der Überschriften lassen die Textübereinstimmung bei 98,3 % |
+| Text der Verzeichnisseite | `zh-toc` stimmt Seite für Seite mit Word überein, ebenso seine acht Seitenzahlen und Linkziele; die Punktlinien weichen je Zeile um ein Zeichen ab |
 
 Word kann einen Schriftschnitt nutzen, den das Dokument nicht angibt (auf dem Entwicklungsrechner deklariert `zh-10p` SimSun, während Word mit Microsoft YaHei setzt); ein anderer Schnitt ändert zwangsläufig die Seitenzahl, daher fixieren Vergleiche eine Schrift.
 

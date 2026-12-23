@@ -31,6 +31,7 @@ struct RunBuild {
     text: String,
     fmt: Format,
     link: Option<Box<str>>,
+    page_ref: Option<Box<str>>,
 }
 
 struct TblBuild {
@@ -71,11 +72,21 @@ fn fld_kind_of(instr: &str) -> u8 {
     let u = instr.trim().to_uppercase();
     if u.contains("NUMPAGES") || u.contains("SECTIONPAGES") {
         2
+    } else if u.contains("PAGEREF") {
+        3
     } else if u.contains("PAGE") {
         1
     } else {
         0
     }
+}
+
+/// Bookmark a `PAGEREF` instruction points at, which is the first word after the field name.
+fn fld_ref_of(instr: &str) -> Option<Box<str>> {
+    instr
+        .split_whitespace()
+        .nth(1)
+        .map(|name| name.trim_matches('"').trim_end_matches('\\').into())
 }
 
 fn local_end(q: &[u8]) -> Vec<u8> {
@@ -127,6 +138,7 @@ struct State {
     in_instr: bool,
     instr_buf: String,
     fld_kind: u8,
+    fld_target: Option<Box<str>>,
     fld_out: bool,
     fld_emitted: bool,
     /// Images parsed but not emitted.
@@ -162,6 +174,7 @@ impl State {
             in_instr: false,
             instr_buf: String::new(),
             fld_kind: 0,
+            fld_target: None,
             fld_out: false,
             fld_emitted: false,
             dropped: 0,
@@ -283,6 +296,7 @@ impl State {
                     text: String::new(),
                     fmt: base,
                     link: self.cur_link.clone(),
+                    page_ref: None,
                 });
             }
             b"hyperlink" => {
@@ -512,6 +526,7 @@ impl State {
                     self.fld_out = false;
                     self.fld_emitted = false;
                     self.fld_kind = 0;
+                    self.fld_target = None;
                 }
                 Some("separate") => {
                     self.fld_out = true;
@@ -520,6 +535,7 @@ impl State {
                 Some("end") => {
                     self.fld_out = false;
                     self.fld_kind = 0;
+                    self.fld_target = None;
                 }
                 _ => {}
             },
@@ -527,6 +543,7 @@ impl State {
                 // A simple field holds one instruction and already counts as inside the output region.
                 if let Some(v) = attr(e, b"instr") {
                     self.fld_kind = fld_kind_of(&v);
+                    self.fld_target = fld_ref_of(&v);
                     self.fld_out = self.fld_kind > 0;
                     self.fld_emitted = false;
                 }
@@ -623,6 +640,9 @@ impl State {
                 if let Some(rb) = self.run.as_mut() {
                     rb.text
                         .push(if self.fld_kind == 2 { '\u{3}' } else { '\u{2}' });
+                    if self.fld_kind == 3 {
+                        rb.page_ref = self.fld_target.clone();
+                    }
                 }
                 self.fld_emitted = true;
             }
@@ -641,6 +661,7 @@ impl State {
         if name == b"instrText" {
             if self.in_instr {
                 self.fld_kind = fld_kind_of(&self.instr_buf);
+                self.fld_target = fld_ref_of(&self.instr_buf);
                 self.fld_out = self.fld_kind > 0;
                 self.fld_emitted = false;
                 self.in_instr = false;
@@ -672,6 +693,7 @@ impl State {
                         text: String::new(),
                         format: fmt,
                         link: None,
+                        page_ref: None,
                         image: Some(Image {
                             id,
                             w: i.w,
@@ -703,6 +725,7 @@ impl State {
                             format: rb.fmt,
                             image: None,
                             link: rb.link,
+                            page_ref: rb.page_ref,
                         });
                     }
                 }

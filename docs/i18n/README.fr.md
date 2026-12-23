@@ -135,7 +135,7 @@ Les lignes de tableau se découpent en bas de page selon l'espace restant ; les 
 | Filigranes et formes dans les en-têtes | ignorés |
 | Espacement automatique latin–CJK | non implémenté |
 | Texte bidirectionnel, façonnage complexe | les caractères gardent l'ordre du document ; l'arabe et les écritures indiennes ne sont ni liés ni réordonnés |
-| Texte de la page de sommaire | `zh-toc` correspond désormais page pour page avec Word et ses huit destinations de lien aussi ; les points de suite et le décalage vertical des titres laissent la concordance de texte à 98,3 % |
+| Texte de la page de sommaire | `zh-toc` correspond page pour page avec Word ; ses huit numéros de page et destinations de lien aussi, mais les points de suite diffèrent d'un glyphe par ligne |
 
 Word peut utiliser une fonte que le document ne déclare pas (sur la machine de développement, `zh-10p` déclare SimSun alors que Word compose avec Microsoft YaHei) ; une fonte différente change nécessairement le nombre de pages, aussi les comparaisons fixent une seule police.
 

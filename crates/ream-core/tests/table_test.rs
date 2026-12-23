@@ -22,7 +22,13 @@ fn lay(
 ) -> Option<(ream_core::layout::Layout, ream_core::layout::Stats)> {
     let path = common::font_path()?;
     let set = ream_core::font::FontSet::new(&path)?;
-    Some(layout(doc, &set, &std::collections::HashMap::new(), 10.5))
+    Some(layout(
+        doc,
+        &set,
+        &std::collections::HashMap::new(),
+        10.5,
+        &std::collections::HashMap::new(),
+    ))
 }
 
 #[test]

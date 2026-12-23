@@ -45,5 +45,7 @@ First usable release, single binary of 731,648 B.
 - `bug65649` (16 sections, 21 tables, 177 pages) converts to 176 pages, one under Word, because its 9 pt table rows stay 0.5 pt shorter than Word's per row.
 - Floating images and text wrapping, automatic Latin-CJK spacing, EMF/WMF/GIF images, watermarks and shapes inside headers and footers, and images inside tables are not handled.
 - VBA, encrypted documents and rendering revision marks as-is are out of scope.
-- The table of contents page of `zh-toc` still matches only 98.3 % of its text: dot leaders and heading offsets differ, although the page sequence and all eight link targets agree.
+- `PAGEREF` fields print the page of their bookmark, so a table of contents carries real page numbers after a second layout pass; a missing bookmark leaves the field empty.
+- A space inside a paragraph holding Chinese text advances half an em, as in Word, where the western face gives a narrower space.
+- Dot leaders in a table of contents still differ by one glyph per line, so leader-heavy pages match Word one character short on every entry.
 - Bidirectional layout and complex shaping are absent: characters keep the order the document gives them, so Arabic and Indic text is neither joined nor reordered.

@@ -415,7 +415,17 @@ pub fn convert(
     st.font_load_ms = tf.elapsed().as_secs_f64() * 1000.0;
 
     let t1 = std::time::Instant::now();
-    let (layout, lstat) = layout::layout(&parsed.doc, &set, &map, default_pt);
+    // Bodies can carry `PAGEREF` fields, whose page number follows from the finished layout:
+    // lay out once to learn where bookmarks land, then repeat with the numbers in place.
+    let empty = std::collections::HashMap::new();
+    let (first, first_stats) = layout::layout(&parsed.doc, &set, &map, default_pt, &empty);
+    let pages_of: std::collections::HashMap<Box<str>, u32> =
+        first.anchors.iter().map(|(n, p)| (n.clone(), *p)).collect();
+    let (layout, lstat) = if pages_of.is_empty() {
+        (first, first_stats)
+    } else {
+        layout::layout(&parsed.doc, &set, &map, default_pt, &pages_of)
+    };
     st.layout_ms = t1.elapsed().as_secs_f64() * 1000.0;
     st.pages = lstat.pages;
     st.lines = lstat.lines;

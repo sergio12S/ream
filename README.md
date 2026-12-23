@@ -135,7 +135,7 @@ Table rows split at the page bottom by remaining space; rows with `exact` `trHei
 | Watermarks, shapes in headers | skipped |
 | Automatic Latin–CJK spacing | not implemented |
 | Bidirectional text, complex shaping | characters keep the order the document gives; Arabic and Indic text is neither joined nor reordered |
-| TOC page text | `zh-toc` now matches Word page for page and all eight link destinations agree; dot leaders and heading offsets keep the text match at 98.3 % |
+| TOC page text | `zh-toc` matches Word page for page; its eight page numbers and link targets agree, while dot leaders differ by one glyph per line |
 
 Word may use a face the document does not declare (on the development machine `zh-10p` declares SimSun while Word renders Microsoft YaHei); a different face necessarily changes the page count, so comparisons pin one font.
 

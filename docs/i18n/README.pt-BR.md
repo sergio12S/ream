@@ -135,7 +135,7 @@ Linhas de tabela se dividem no pé da página conforme o espaço restante; linha
 | Marcas d'água e formas em cabeçalhos | ignoradas |
 | Espaçamento automático latino–CJK | não implementado |
 | Texto bidirecional, modelagem complexa | os caracteres mantêm a ordem do documento; árabe e escritas índicas não são ligados nem reordenados |
-| Texto da página de sumário | `zh-toc` agora coincide página a página com o Word e os oito destinos de link também; os pontilhados e o deslocamento vertical dos títulos mantêm a coincidência de texto em 98,3 % |
+| Texto da página de sumário | `zh-toc` coincide página a página com o Word, assim como os oito números de página e destinos de link; os pontilhados diferem em um glifo por linha |
 
 O Word pode usar uma face que o documento não declara (na máquina de desenvolvimento, `zh-10p` declara SimSun enquanto o Word desenha com Microsoft YaHei); uma face diferente altera necessariamente a contagem de páginas, então as comparações fixam uma só fonte.
 

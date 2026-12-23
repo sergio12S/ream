@@ -135,7 +135,7 @@ Las filas de tabla se dividen en el pie de página según el espacio restante; l
 | Marcas de agua y formas en encabezados | omitidas |
 | Espaciado automático latino–CJK | no implementado |
 | Texto bidireccional, conformado complejo | los caracteres conservan el orden del documento; el árabe y las escrituras índicas no se unen ni se reordenan |
-| Texto de la página de índice | `zh-toc` ya coincide página por página con Word y sus ocho destinos de enlace también; los puntos guía y el desplazamiento de los títulos dejan la coincidencia de texto en 98,3 % |
+| Texto de la página de índice | `zh-toc` coincide página por página con Word; sus ocho números de página y destinos de enlace también, aunque los puntos guía difieren en un glifo por línea |
 
 Word puede usar un estilo que el documento no declara (en la máquina de desarrollo `zh-10p` declara SimSun mientras Word dibuja con Microsoft YaHei); un estilo distinto cambia necesariamente el recuento de páginas, así que las comparaciones fijan una sola fuente.
 
