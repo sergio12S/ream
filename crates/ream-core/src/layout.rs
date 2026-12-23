@@ -374,6 +374,7 @@ fn decimal_ahead(
 #[allow(clippy::too_many_arguments)]
 fn wrap_runs(
     runs: &[crate::model::Run],
+    auto_space: bool,
     fonts: &Fonts<'_>,
     default_pt: f32,
     max_w: f32,
@@ -577,7 +578,27 @@ fn wrap_runs(
             };
             let lh = size * fonts.base_lh[slot];
 
-            let over = x + adv > cur_max && !glyphs.is_empty();
+            // Word separates Han text from Latin letters and digits by a quarter em on either side.
+            let gap = match glyphs.last().map(|g| g.ch) {
+                Some(prev)
+                    if auto_space
+                        && (is_cjk(prev) != is_cjk(ch))
+                        && (is_cjk(ch) || is_cjk(prev)) =>
+                {
+                    let adj = if is_cjk(ch) {
+                        prev.is_ascii_alphanumeric()
+                    } else {
+                        ch.is_ascii_alphanumeric()
+                    };
+                    if adj {
+                        size * 0.25
+                    } else {
+                        0.0
+                    }
+                }
+                _ => 0.0,
+            };
+            let over = x + gap + adv > cur_max && !glyphs.is_empty();
             if over {
                 // Fall back to the nearest break opportunity and move the trailing word down;
                 // without one (long unbroken word, punctuation run) break per character.
@@ -663,7 +684,7 @@ fn wrap_runs(
                 gid,
                 ch,
                 slot: slot as u8,
-                x,
+                x: x + gap,
                 adv,
                 size,
                 dec,
@@ -673,9 +694,9 @@ fn wrap_runs(
             if ch == ' ' {
                 brk = Some((glyphs.len() - 1, x));
             } else if is_cjk(ch) || ch == '-' || ch == '/' {
-                brk = Some((glyphs.len(), x + adv));
+                brk = Some((glyphs.len(), x + gap + adv));
             }
-            x += adv;
+            x += gap + adv;
             if size > size_max {
                 size_max = size;
             }
@@ -1066,6 +1087,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 };
                 let mut raw = wrap_runs(
                     &p.runs,
+                    p.auto_space,
                     fonts,
                     default_pt,
                     inner_w,
@@ -1431,6 +1453,7 @@ fn layout_blocks(
                     };
                     let mut pending = wrap_runs(
                         &p.runs,
+                        p.auto_space,
                         fonts,
                         default_pt,
                         avail,

@@ -84,6 +84,7 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 
 - Caracteres CJK e latinos de um mesmo run podem usar faces diferentes: cada caractere é classificado e ocupa seu próprio espaço, caindo para a fonte secundária e depois para a padrão quando falta um glifo.
 - Caracteres que nenhuma fonte escolhida desenha passam a famílias do sistema por escrita (hangul, tailandês, devanagari, hebraico, árabe, símbolos), carregadas sob demanda. Escritas da direita para a esquerda e cursivas mantêm a ordem dos caracteres do documento: nada é reordenado nem modelado.
+- Texto han e letras ou dígitos latinos ficam separados por um quarto de em de cada lado, conforme `autoSpaceDE` e `autoSpaceDN`; cada parágrafo pode desativar isso.
 - A altura de linha é `(ascender - descender + lineGap) / upem` da fonte do primeiro caractere, multiplicada pela constante de folga do Word.
 - Contornos CFF (Noto CJK no Linux, PingFang no macOS) não têm tabela `glyf`. O subsetter converte curvas cúbicas em quadráticas com tolerância de 1/500 em e emite TrueType, então um glifo de 72 pt continua suave ao ser ampliado.
 - Um arquivo de fonte referenciado por vários nomes é carregado uma vez; cada face vira uma fonte CID Type0 com seu próprio subconjunto.

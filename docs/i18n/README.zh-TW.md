@@ -13,7 +13,7 @@
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#建置)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#建置)
-[![Binary](https://img.shields.io/badge/binary-738%20KB-success.svg)](#實測)
+[![Binary](https://img.shields.io/badge/binary-722%20KB-success.svg)](#實測)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#多語版本)
 
 [目錄](#目錄) · [建置](#建置) · [用法](#用法) · [字型](#字型) · [實測](#實測) · [已知落差](#已知落差) · [參與](#參與)
@@ -55,7 +55,7 @@ Ream 以單一靜態執行檔把 `.docx` 算繪為 PDF。它自帶 ZIP 讀取、
 cargo build --release
 ```
 
-產物位於 `target/release/ream`（Windows 為 `ream.exe`）。release 設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic=abort`，目前大小為 738,304 B。
+產物位於 `target/release/ream`（Windows 為 `ream.exe`）。release 設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic=abort`，目前大小為 739,328 B。
 
 Rust stable、edition 2021。`scripts/cargo.ps1` 會補回 rustup 位置並轉發參數，供未繼承工具鏈環境的 shell 使用。Windows 上專案路徑含非 ASCII 字元時，須把 `target-dir` 指向純 ASCII 路徑，否則 lld 連結失敗；該設定寫在本機 `.cargo/config.toml`，不納入版本控制。
 
@@ -84,6 +84,7 @@ ream --version
 
 - 同一 run 內的中文與拉丁字元可分別取用不同字面：逐字元分類後各自佔槽，缺字形時退回次級字型，再退回預設字型。
 - 所選字型畫不出的字元，依書寫系統回落到系統字型（韓文、泰文、天城文、希伯來文、阿拉伯文、符號），按需載入。由右至左與連寫文字維持文件中的字元順序，不做重排與字形結合。
+- 中文與西文自動間距依 `autoSpaceDE` 與 `autoSpaceDN` 處理：漢字與拉丁字母、數字相鄰處各留 0.25 em，段落可個別關閉。
 - 行高為首字元字型的 `(ascender - descender + lineGap) / upem`，乘上 Word 的餘量常數。
 - CFF 輪廓（Linux 的 Noto CJK、macOS 的蘋方）沒有 `glyf` 表。子集化以 1/500 em 容差把三次曲線轉為二次並輸出 TrueType，72 pt 字形放大後仍為平滑曲線。
 - 同一字型檔被多個字型名引用時只載入一次；每個字面產生一份 Type0 CID 字型及其子集。
@@ -92,7 +93,7 @@ ream --version
 
 | 項目 | 目標 | 目前 |
 |---|---|---|
-| 發行檔 | ≤ 2 MB | 738,304 B |
+| 發行檔 | ≤ 2 MB | 739,328 B |
 | 14 頁、12,572 字形、1 種字型 | ≤ 60 ms | 40.0 ms |
 | 1 頁、291 字形、5 種字型 | — | 34.5 ms |
 | 1 頁、兩張圖片、59 字形 | — | 28.6 ms |

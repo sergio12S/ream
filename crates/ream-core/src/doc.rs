@@ -23,6 +23,7 @@ struct ParaBuild {
     in_table: bool,
     contextual: bool,
     widow: bool,
+    auto_space: bool,
     tabs: Vec<TabStop>,
     bookmarks: Vec<Box<str>>,
 }
@@ -199,6 +200,7 @@ impl State {
                     in_table: !self.tbls.is_empty(),
                     contextual: pd.contextual.unwrap_or(false),
                     widow: true,
+                    auto_space: true,
                     tabs: Vec::new(),
                     bookmarks: std::mem::take(&mut self.bookmarks),
                 });
@@ -269,6 +271,12 @@ impl State {
             b"contextualSpacing" if self.in_ppr => {
                 if let Some(pb) = self.para.as_mut() {
                     pb.contextual =
+                        !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"));
+                }
+            }
+            b"autoSpaceDE" | b"autoSpaceDN" if self.in_ppr => {
+                if let Some(pb) = self.para.as_mut() {
+                    pb.auto_space =
                         !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"));
                 }
             }
@@ -771,6 +779,7 @@ impl State {
                         in_table: pb.in_table,
                         contextual: pb.contextual,
                         widow: pb.widow,
+                        auto_space: pb.auto_space,
                         tabs: {
                             let mut t = pb.tabs;
                             t.sort_by(|a, b| a.pos.total_cmp(&b.pos));

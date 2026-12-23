@@ -162,6 +162,8 @@ pub struct Paragraph {
     pub contextual: bool,
     /// `w:widowControl`, on by default: keep two lines of a paragraph on each side of a page break.
     pub widow: bool,
+    /// `w:autoSpaceDE` and `w:autoSpaceDN`, on by default: a quarter em between Han and Latin text.
+    pub auto_space: bool,
     pub tabs: Vec<TabStop>,
     /// Bookmark names starting in this paragraph, targets of `w:hyperlink/@w:anchor`.
     pub bookmarks: Vec<Box<str>>,
