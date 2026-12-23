@@ -13,7 +13,7 @@
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#构建)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#构建)
-[![Binary](https://img.shields.io/badge/binary-722%20KB-success.svg)](#实测)
+[![Binary](https://img.shields.io/badge/binary-723%20KB-success.svg)](#实测)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#多语言版本)
 
 [目录](#目录) · [构建](#构建) · [用法](#用法) · [字体](#字体) · [实测](#实测) · [已知差距](#已知差距) · [参与](#参与)
@@ -55,7 +55,7 @@ Ream 用单个静态二进制把 `.docx` 渲染为 PDF。它自带 ZIP 读取、
 cargo build --release
 ```
 
-产物位于 `target/release/ream`（Windows 为 `ream.exe`）。release 配置启用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 与 `panic=abort`，当前体积为 739,328 B。
+产物位于 `target/release/ream`（Windows 为 `ream.exe`）。release 配置启用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 与 `panic=abort`，当前体积为 739,840 B。
 
 Rust stable、edition 2021。`scripts/cargo.ps1` 会补回 rustup 位置并转发参数，供未继承工具链环境的 shell 使用。Windows 上项目路径含非 ASCII 字符时，须把 `target-dir` 指向纯 ASCII 路径，否则 lld 链接失败；该设置写在本机 `.cargo/config.toml`，不入库。
 
@@ -85,6 +85,7 @@ ream --version
 - 同一 run 内的中文与拉丁字符可分别取用不同字面：逐字符分类后各自占槽，缺字形时回落到次级字体，再回落到默认字体。
 - 所选字体画不出的字符，按书写系统回落到系统字体（韩文、泰文、天城文、希伯来文、阿拉伯文、符号），按需加载。从右到左与连写文字保持文档中的字符顺序，不做重排与字形结合。
 - 中文与西文自动间距按 `autoSpaceDE` 与 `autoSpaceDN` 处理：汉字与拉丁字母、数字相邻处各留 0.25 em，段落可单独关闭。
+- 主题未指定东亚字体时，`script="Hans"` 只对中文生效；`w:lang` 为其他语言时取渲染器默认字面，与 Word 一致。
 - 行高为首字符字体的 `(ascender - descender + lineGap) / upem`，乘以 Word 的余量常数。
 - CFF 轮廓（Linux 的 Noto CJK、macOS 的苹方）没有 `glyf` 表。子集化按 1/500 em 容差把三次曲线转为二次并输出 TrueType，72 pt 字形放大后仍是平滑曲线。
 - 同一字体文件被多个字体名引用时只加载一次；每个字面生成一份 Type0 CID 字体及其子集。
@@ -93,7 +94,7 @@ ream --version
 
 | 项目 | 目标 | 当前 |
 |---|---|---|
-| 发布二进制 | ≤ 2 MB | 739,328 B |
+| 发布二进制 | ≤ 2 MB | 739,840 B |
 | 14 页、12,572 字形、1 种字体 | ≤ 60 ms | 40.0 ms |
 | 1 页、291 字形、5 种字体 | — | 34.5 ms |
 | 1 页、两张图片、59 字形 | — | 28.6 ms |

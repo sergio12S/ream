@@ -13,7 +13,7 @@ Office도, LibreOffice도, Chromium도, Skia도, Typst도 필요 없다.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#빌드)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#빌드)
-[![Binary](https://img.shields.io/badge/binary-722%20KB-success.svg)](#측정값)
+[![Binary](https://img.shields.io/badge/binary-723%20KB-success.svg)](#측정값)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#번역)
 
 [목차](#목차) · [빌드](#빌드) · [사용법](#사용법) · [폰트](#폰트) · [측정값](#측정값) · [알려진 차이](#알려진-차이) · [기여](#기여)
@@ -55,7 +55,7 @@ Ream은 단일 정적 바이너리로 `.docx`를 PDF로 렌더링한다. ZIP 읽
 cargo build --release
 ```
 
-산출물은 `target/release/ream`(Windows는 `ream.exe`). 릴리스 프로파일은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic=abort`를 사용하며 크기는 739,328 B.
+산출물은 `target/release/ream`(Windows는 `ream.exe`). 릴리스 프로파일은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic=abort`를 사용하며 크기는 739,840 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1`은 rustup 위치를 복원하고 인자를 전달한다. 툴체인 환경을 상속하지 않는 셸용이다. Windows에서 프로젝트 경로에 비 ASCII 문자가 있으면 `target-dir`을 ASCII 경로로 지정해야 한다. 그렇지 않으면 lld 링크가 실패한다. 이 설정은 로컬 `.cargo/config.toml`에 두며 추적하지 않는다.
 
@@ -85,6 +85,7 @@ ream --version
 - 같은 run 안의 CJK와 라틴 문자가 서로 다른 서체를 쓸 수 있다. 문자마다 분류해 각자의 슬롯에 배치하고, 글리프가 없으면 보조 폰트, 그다음 기본 폰트로 물러난다.
 - 선택한 글꼴이 그릴 수 없는 문자는 문자 체계별 시스템 글꼴(한글, 태국어, 데바나가리, 히브리어, 아랍어, 기호)로 실행 시 대체한다. 오른쪽에서 왼쪽으로 쓰는 문자와 필기체는 문서의 문자 순서를 유지하며 재배열이나 형태 결합을 하지 않는다.
 - 한자와 라틴 문자·숫자 경계에는 `autoSpaceDE`와 `autoSpaceDN`에 따라 양쪽 0.25 em 간격이 들어가고, 문단별로 끌 수 있다.
+- 테마가 동아시아 글꼴을 지정하지 않으면 `script="Hans"`는 중국어에만 적용되고, `w:lang`이 다른 언어이면 기본 글꼴을 쓴다(Word와 동일).
 - 줄 높이는 첫 문자 폰트의 `(ascender - descender + lineGap) / upem`에 Word의 여유 상수를 곱한 값.
 - CFF 윤곽(Linux의 Noto CJK, macOS의 PingFang)에는 `glyf` 표가 없다. 서브셋 생성은 1/500 em 허용 오차로 3차 곡선을 2차로 바꿔 TrueType으로 출력하므로 72 pt 글리프도 확대 시 매끄럽다.
 - 여러 이름이 참조하는 폰트 파일은 한 번만 읽고, 서체마다 Type0 CID 폰트 하나와 그 서브셋을 만든다.
@@ -93,7 +94,7 @@ ream --version
 
 | 항목 | 목표 | 현재 |
 |---|---|---|
-| 릴리스 바이너리 | ≤ 2 MB | 739,328 B |
+| 릴리스 바이너리 | ≤ 2 MB | 739,840 B |
 | 14 페이지, 12,572 글리프, 폰트 1종 | ≤ 60 ms | 40.0 ms |
 | 1 페이지, 291 글리프, 폰트 5종 | — | 34.5 ms |
 | 1 페이지, 이미지 2장, 59 글리프 | — | 28.6 ms |

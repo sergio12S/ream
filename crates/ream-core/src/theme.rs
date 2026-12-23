@@ -14,6 +14,9 @@ pub struct FontGroup {
 pub struct Theme {
     pub major: FontGroup,
     pub minor: FontGroup,
+    /// Whether the `script="Hans"` mapping applies. Word keys it to the run language, so a
+    /// document whose East Asian language is not Chinese takes its default face instead.
+    pub hans: bool,
 }
 
 impl Theme {
@@ -34,7 +37,11 @@ impl Theme {
     /// East Asian font behind `w:eastAsiaTheme`.
     pub fn east_asian_for(&self, key: &str) -> Option<String> {
         let g = self.group(key);
-        let pick = if g.ea.is_empty() { &g.hans } else { &g.ea };
+        let pick = if g.ea.is_empty() && self.hans {
+            &g.hans
+        } else {
+            &g.ea
+        };
         (!pick.is_empty()).then(|| pick.clone())
     }
 }

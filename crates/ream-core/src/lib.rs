@@ -8,6 +8,24 @@ pub mod pdf;
 pub mod styles;
 pub mod subset;
 pub mod theme;
+
+/// A document whose East Asian language is not Chinese ignores the theme's `Hans` mapping.
+fn east_asian_is_chinese(styles: &str) -> bool {
+    let tag = "w:eastAsia=\"";
+    match styles.find(tag) {
+        Some(i) => {
+            let rest = &styles[i + tag.len()..];
+            match rest.find('"') {
+                Some(j) => {
+                    let lang = &rest[..j];
+                    lang.is_empty() || lang.starts_with("zh")
+                }
+                None => true,
+            }
+        }
+        None => true,
+    }
+}
 pub mod xml;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -158,12 +176,15 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
         Some(Err(e)) => return Err(e.to_string()),
         None => return Err("no word/document.xml".to_string()),
     };
-    let theme = match c.read("word/theme/theme1.xml") {
+    let mut theme = match c.read("word/theme/theme1.xml") {
         Some(Ok(s)) => theme::parse_theme(&s),
         _ => theme::Theme::default(),
     };
     let styles = match c.read("word/styles.xml") {
-        Some(Ok(s)) => styles::parse_styles(&s, &theme),
+        Some(Ok(s)) => {
+            theme.hans = east_asian_is_chinese(&s);
+            styles::parse_styles(&s, &theme)
+        }
         _ => styles::StyleTable::default(),
     };
     // Default tab interval: take `defaultTabStop` from `settings.xml`, else 720 twips.

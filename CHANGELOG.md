@@ -6,7 +6,7 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [0.1.0] - 2026-12-23
 
-First usable release, single binary of 739,328 B.
+First usable release, single binary of 739,840 B.
 
 ### Added
 
@@ -25,6 +25,7 @@ First usable release, single binary of 739,328 B.
 - A space inside a paragraph holding Chinese text advances half an em, as in Word, where the western face alone would give a narrower space.
 - Han text and Latin letters or digits sit a quarter em apart on both sides, following `autoSpaceDE` and `autoSpaceDN`; the switch is read per paragraph and defaults to on.
 - Line grid: `docGrid type="lines"` rounds a line up to the next whole `linePitch`. For a multiple spacing Word keeps the smaller of the pitch times the factor and the scaled text height rounded up, which an 11 pt Songti line in an 18 pt grid reproduces at 18, 27 and 36 pt. A grid line centres the em box in the pitch, so a first baseline sits 12.95 pt below the top margin instead of 10.3 pt.
+- Theme East Asian fonts follow the document language: `script="Hans"` applies only when `w:lang/@w:eastAsia` is Chinese, so an `en-US` document spaces its Han lines by the default face, matching Word's 21.72 pt advance at 11 pt instead of 18.73.
 - Font fallback: characters no chosen face can draw are taken from script-specific system families (Hangul, Thai, Devanagari, Hebrew, Arabic, symbols), read only when the document needs them; a face that covers nothing is discarded.
 - In-house font subsetting and PDF 1.7 output, fonts loaded on demand and embedded per subset. TrueType and CFF outlines both supported; cubic CFF curves become quadratics, so output is always TrueType and Linux and macOS system fonts are never embedded whole.
 - Command line: `convert`, `parse`, `--font`, `--size`, `--single`, the `REAM_FONT` environment variable, `--help`, `--version`.
