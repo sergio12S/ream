@@ -30,6 +30,8 @@ pub struct StyleTable {
     pub default_para: Option<String>,
     /// Style with `type="character" default="1"`.
     pub default_char: Option<String>,
+    /// Style with `type="table" default="1"`.
+    pub default_table: Option<String>,
 }
 
 impl StyleTable {
@@ -128,6 +130,31 @@ impl StyleTable {
             None => self.para_defaults.clone(),
         }
     }
+
+    /// Paragraph properties declared by `id`'s `basedOn` chain alone, excluding `docDefaults`.
+    pub fn style_only_para(&self, id: &str) -> ParaFormat {
+        let mut chain = Vec::new();
+        let mut cur = Some(id.to_string());
+        let mut depth = 0;
+        while let Some(c) = cur {
+            if depth > 12 {
+                break;
+            }
+            match self.defs.get(&c) {
+                Some(d) => {
+                    chain.push(d.para.clone());
+                    cur = d.based_on.clone();
+                }
+                None => break,
+            }
+            depth += 1;
+        }
+        let mut out = ParaFormat::default();
+        for f in chain.into_iter().rev() {
+            out.overlay(&f);
+        }
+        out
+    }
 }
 
 struct Ctx {
@@ -224,7 +251,11 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
                 match kind {
                     Some(StyleKind::Paragraph) => table.default_para = Some(id.clone()),
                     Some(StyleKind::Character) => table.default_char = Some(id.clone()),
-                    _ => {}
+                    _ => {
+                        if attr(e, b"type").as_deref() == Some("table") {
+                            table.default_table = Some(id.clone());
+                        }
+                    }
                 }
             }
             ctx.cur = Some((

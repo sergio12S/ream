@@ -13,7 +13,7 @@ Kein Office. Kein LibreOffice. Kein Chromium. Kein Skia. Kein Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-747%20KB-success.svg)](#messungen)
+[![Binary](https://img.shields.io/badge/binary-749%20KB-success.svg)](#messungen)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#übersetzungen)
 
 [Inhalt](#inhalt) · [Build](#build) · [Nutzung](#nutzung) · [Schriften](#schriften) · [Messungen](#messungen) · [Bekannte Abweichungen](#bekannte-abweichungen) · [Mitwirken](#mitwirken)
@@ -55,7 +55,7 @@ Hyperlinks aus `w:hyperlink` werden zu Link-Anmerkungen über demselben Rechteck
 cargo build --release
 ```
 
-Das Binary liegt unter `target/release/ream` (unter Windows `ream.exe`). Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic=abort`; die Größe beträgt 764.928 B.
+Das Binary liegt unter `target/release/ream` (unter Windows `ream.exe`). Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic=abort`; die Größe beträgt 766.976 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` stellt den rustup-Pfad wieder her und reicht seine Argumente weiter, für Shells ohne geerbte Toolchain-Umgebung. Enthält der Projektpfad unter Windows Nicht-ASCII-Zeichen, muss `target-dir` auf einen ASCII-Pfad zeigen, sonst scheitert lld beim Linken; diese Einstellung gehört in eine lokale `.cargo/config.toml` und wird nicht versioniert.
 
@@ -96,7 +96,7 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 
 | Element | Ziel | Aktuell |
 |---|---|---|
-| Release-Binary | ≤ 2 MB | 764.928 B |
+| Release-Binary | ≤ 2 MB | 766.976 B |
 | 14 Seiten, 12.572 Glyphen, 3 Schriften | ≤ 60 ms | 49,0 ms |
 | 1 Seite, 291 Glyphen, 5 Schriften | — | 34,5 ms |
 | 1 Seite, zwei Bilder, 59 Glyphen | — | 28,6 ms |
@@ -105,9 +105,11 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 | 1 Seite, Tabstopps, 344 Glyphen | — | 28,1 ms |
 | Spitzen-Resident-Speicher | ≤ 30 MB | 23,5 MB |
 | Ausgabe, 14 Seiten Chinesisch, ein Schriftschnitt | ≤ 5× Eingabe + 120 KB | 65.505 B aus 38.160 B |
-| Seitenzahl gegen Word-Export, gleiche Schrift | ≥ 90 % Übereinstimmung | 18/18 Stichproben, 99 % Seitenüberlappung, 98,1 % der Zeichen auf derselben Seite |
+| Seitenzahl gegen Word-Export (gleiche Schrift per `--font`) | ≥ 90 % Übereinstimmung | 18/18 stimmen in der Seitenzahl; mittlere Überlappung der Zeichenmultimengen pro Seite (ohne Leerzeichen) 100,00 % |
 | Korpus, 128 öffentliche Dokumente | — | 115 konvertiert, 13 als fehlerhaft abgelehnt, 55,5 ms im Mittel |
 | Korpus-Seitenzahl (15 Dokumente mit Word-Referenz-PDF) | — | 15/15 stimmen mit Word überein |
+
+Gemessen mit `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc` (ohne `--single`), verglichen werden Zeichenmultimengen ohne Leerzeichen pro Seite (Sørensen–Dice). Ohne `--font` (eingebauter Schrift-Fallback) stimmen 17/18 Seitenzahlen (`zh-10p` hat 11 statt 14 Seiten).
 
 Die Zeiten umfassen Schriftladen, Parsen, Layout, Subsetting und Schreiben, ohne Prozesserzeugung. Der Kaltstart liegt auf dem Entwicklungsrechner bei 50–70 ms, dominiert von der Sicherheitssoftware beim Scannen des Binaries, und wird getrennt berichtet.
 
@@ -126,9 +128,11 @@ Die Zeilenhöhe hängt nur von Schriftmetriken und `w:spacing` ab.
 
 Jede Zeile übernimmt die Höhe der größten Schrift, die sie enthält; eine rein lateinische Zeile ist daher niedriger als eine CJK-Zeile im selben Absatz. Hurenkind- und Schusterjungenkontrolle hält zwei Zeilen des Absatzes beiderseits eines Seitenumbruchs zusammen.
 
+Benachbarte Absätze auf derselben Seite trennen sich durch max(nachher des ersten, vorher des zweiten) statt der Summe; der Abstand vor einem Absatz entfällt beim natürlichen Seitenumbruch.
+
 Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit `exact`-`trHeight` oder `cantSplit` wandern ganz, außer die Zeile ist höher als eine Seite.
 
-Innerhalb von Tabellenzellen folgt der Zeilenabstand denselben `w:spacing`-Regeln. `tcBorders` setzt Rahmenbreiten je Kante einschließlich `nil`; der Text umbricht innerhalb der Innenflächen der linken und rechten Rahmen. Vertikale Verbünde über mehrere Zeilen (`w:vMerge`) teilen die Zeilenhöhen der Gruppe und lassen innere horizontale Linien zwischen den verbundenen Zeilen weg.
+Innerhalb von Tabellenzellen folgt der Zeilenabstand denselben `w:spacing`-Regeln. `tcBorders` setzt Rahmenbreiten je Kante einschließlich `nil`; der Text umbricht innerhalb der Innenflächen der linken und rechten Rahmen. Vertikale Verbünde über mehrere Zeilen (`w:vMerge`) teilen die Zeilenhöhen der Gruppe und lassen innere horizontale Linien zwischen den verbundenen Zeilen weg. Die Absatzformatierung des Tabellenstils (`pPr` aus `tblStyle` oder Standardtabellenstil) setzt ihren Zeilenabstand gegenüber `docDefaults` durch, sofern der Absatz oder sein Absatzstil `w:line` nicht selbst festlegt. Punktlinien (`w:leader="dot"`) folgen einem am Seitenursprung verankerten Raster mit dem auf Twips gerundeten Breitenmaß des Punkts; jeder Rasterplatz endet vor dem ausgerichteten Text.
 
 ## Bekannte Abweichungen
 
@@ -137,12 +141,11 @@ Innerhalb von Tabellenzellen folgt der Zeilenabstand denselben `w:spacing`-Regel
 | `bug65649` (16 Abschnitte, 21 Tabellen) | Seitenzahl stimmt mit Word überein (177); die Überschrift von Abschnitt 6 steht auf Seite 87 statt auf Words Seite 88 |
 | Fußnoten in Tabellen | Verweise in Tabellenzellen sind noch nicht dem Seitenfußnotenbereich zugeordnet; 5 von 6 Fußnoten in `bug65649` stehen auf Words Seiten |
 | `cantSplit` | Zeilen bleiben ganz; der Korpus enthält 5 solche Zeilen |
-| Zeilenhöhen | Innenlinie eingerechnet, 15,92 pt Zeilenschritt gegen 15,94 pt bei Word |
+| Vertikale Position von Tabellen | Bei `zh-table` stimmt der Zeilenschritt mit `--font` mit Word überein (18,49 gegen 18,48 pt); die Basislinie der ersten Zeile liegt etwa 10,9 pt tiefer |
 | Spaltenbreiten von Tabellen | 1–10 pt neben Words aufgelösten Breiten |
 | Kopfzeilen-Grundlinie | 0,2–2,6 pt unter der von Word |
 | Wasserzeichen, Formen in Kopfzeilen | übersprungen |
 | Bidirektionaler Text, komplexe Formung | Zeichen behalten die Reihenfolge des Dokuments; Arabisch und indische Schriften werden nicht verbunden oder umsortiert |
-| Text der Verzeichnisseite | `zh-toc` stimmt Seite für Seite mit Word überein, ebenso seine acht Seitenzahlen und Linkziele; die Punktlinien weichen je Zeile um ein Zeichen ab |
 
 ## Repository-Aufbau
 

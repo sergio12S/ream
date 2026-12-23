@@ -16,6 +16,7 @@ struct ParaBuild {
     before: f32,
     after: f32,
     line_rule: LineRule,
+    line_explicit: bool,
     first_indent: f32,
     left_indent: f32,
     right_indent: f32,
@@ -46,6 +47,7 @@ struct TblBuild {
     in_tc_borders: bool,
     outer: Option<f32>,
     inner: Option<f32>,
+    tbl_style: Option<String>,
 }
 
 impl TblBuild {
@@ -64,6 +66,7 @@ impl TblBuild {
             in_tc_borders: false,
             outer: None,
             inner: None,
+            tbl_style: None,
         }
     }
 }
@@ -220,6 +223,7 @@ impl State {
                     before: pd.before.unwrap_or(0.0),
                     after: pd.after.unwrap_or(0.0),
                     line_rule: pd.line_rule.unwrap_or(LineRule::Auto),
+                    line_explicit: false,
                     first_indent: pd.first_indent.unwrap_or(0.0),
                     left_indent: pd.left_indent.unwrap_or(0.0),
                     right_indent: pd.right_indent.unwrap_or(0.0),
@@ -237,6 +241,7 @@ impl State {
             b"pStyle" => {
                 if let Some(v) = attr(e, b"val") {
                     let pf = styles.resolve_para(&v);
+                    let style_line = styles.style_only_para(&v).line_rule;
                     if let Some(pb) = self.para.as_mut() {
                         pb.fmt = styles.resolve(&v);
                         pb.style_id = Some(v);
@@ -246,8 +251,9 @@ impl State {
                         if let Some(x) = pf.after {
                             pb.after = x;
                         }
-                        if let Some(x) = pf.line_rule {
+                        if let Some(x) = style_line {
                             pb.line_rule = x;
+                            pb.line_explicit = true;
                         }
                         if let Some(x) = pf.first_indent {
                             pb.first_indent = x;
@@ -280,6 +286,7 @@ impl State {
                     }
                     if let Some(v) = attr(e, b"line").and_then(|v| v.parse::<f32>().ok()) {
                         let pt = v / 20.0;
+                        pb.line_explicit = true;
                         pb.line_rule = match attr(e, b"lineRule").as_deref() {
                             Some("exact") => LineRule::Exact(pt),
                             Some("atLeast") => LineRule::AtLeast(pt),
@@ -509,6 +516,11 @@ impl State {
             b"tblCellMar" => {
                 self.in_cell_mar = true;
                 self.in_tbl_cell_mar = true;
+            }
+            b"tblStyle" => {
+                if let Some(t) = self.tbls.last_mut() {
+                    t.tbl_style = attr(e, b"val");
+                }
             }
             b"tcW" => {
                 if let Some(t) = self.tbls.last_mut() {
@@ -760,7 +772,7 @@ impl State {
         }
     }
 
-    fn close(&mut self, name: &[u8]) {
+    fn close(&mut self, name: &[u8], styles: &StyleTable) {
         if name == b"tcMar" || name == b"tblCellMar" {
             self.in_cell_mar = false;
             self.in_tbl_cell_mar = false;
@@ -869,12 +881,28 @@ impl State {
                             .runs
                             .iter()
                             .all(|r| r.text.is_empty() && r.image.is_none());
+                    // A table style's `pPr` line spacing overrides `docDefaults` inside its cells,
+                    // unless the paragraph itself or its paragraph style set `w:line`.
+                    let mut line_rule = pb.line_rule;
+                    if pb.in_table && !pb.line_explicit {
+                        if let Some(tb) = self.tbls.iter().rev().find(|t| t.cell.is_some()) {
+                            let tsid = tb
+                                .tbl_style
+                                .clone()
+                                .or_else(|| styles.default_table.clone());
+                            if let Some(tsid) = tsid {
+                                if let Some(lr) = styles.style_only_para(&tsid).line_rule {
+                                    line_rule = lr;
+                                }
+                            }
+                        }
+                    }
                     let p = Paragraph {
                         style_id: pb.style_id,
                         align: pb.align,
                         before: pb.before,
                         after: pb.after,
-                        line_rule: pb.line_rule,
+                        line_rule,
                         first_indent: pb.first_indent,
                         left_indent: pb.left_indent,
                         right_indent: pb.right_indent,
@@ -1006,7 +1034,7 @@ pub fn parse_document_with_links(
                 let name = e.local_name().as_ref().to_vec();
                 if body_open {
                     st.open(&name, &e, styles);
-                    st.close(&name);
+                    st.close(&name, styles);
                 }
             }
             Event::Text(t) => {
@@ -1027,7 +1055,7 @@ pub fn parse_document_with_links(
                     break;
                 }
                 if body_open {
-                    st.close(&name);
+                    st.close(&name, styles);
                 }
             }
             Event::Eof => break,
@@ -1096,7 +1124,7 @@ pub fn parse_footnotes(
             Event::Empty(e) => {
                 let name = e.local_name().as_ref().to_vec();
                 st.open(&name, &e, styles);
-                st.close(&name);
+                st.close(&name, styles);
             }
             Event::Text(t) => {
                 if st.in_t || st.in_instr {
@@ -1119,7 +1147,7 @@ pub fn parse_footnotes(
                     st.cur_note = None;
                     continue;
                 }
-                st.close(&name);
+                st.close(&name, styles);
             }
             Event::Eof => break,
             _ => {}

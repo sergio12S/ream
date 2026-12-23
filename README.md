@@ -13,7 +13,7 @@ No Office. No LibreOffice. No Chromium. No Skia. No Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-747%20KB-success.svg)](#measurements)
+[![Binary](https://img.shields.io/badge/binary-749%20KB-success.svg)](#measurements)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#translations)
 
 [Contents](#contents) · [Build](#build) · [Usage](#usage) · [Fonts](#fonts) · [Measurements](#measurements) · [Known gaps](#known-gaps) · [Contributing](#contributing)
@@ -55,7 +55,7 @@ Hyperlinks from `w:hyperlink` runs become link annotations over the same rectang
 cargo build --release
 ```
 
-The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 764,928 B.
+The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 766,976 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restores the rustup location and forwards its arguments, for shells that do not inherit the toolchain environment. A Windows machine whose project path contains non-ASCII characters must redirect `target-dir` to an ASCII path or lld fails to link; that setting belongs in a local `.cargo/config.toml` and is not tracked.
 
@@ -96,7 +96,7 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 
 | Item | Target | Current |
 |---|---|---|
-| Release binary | ≤ 2 MB | 764,928 B |
+| Release binary | ≤ 2 MB | 766,976 B |
 | 14 pages, 12,572 glyphs, 3 fonts | ≤ 60 ms | 49.0 ms |
 | 1 page, 291 glyphs, 5 fonts | — | 34.5 ms |
 | 1 page, two images, 59 glyphs | — | 28.6 ms |
@@ -105,9 +105,11 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 | 1 page, tab stops, 344 glyphs | — | 28.1 ms |
 | Peak resident memory | ≤ 30 MB | 23.5 MB |
 | Output, 14 pages Chinese, one face | ≤ 5× input + 120 KB | 65,505 B from 38,160 B |
-| Page count against Word export, same font | ≥ 90 % agreement | 18/18 samples, 99 % page overlap, 98.1 % of characters on the same page |
+| Page count against Word export (same font via `--font`) | ≥ 90 % agreement | 18/18 match page count; mean per-page non-whitespace character overlap 100.00 % |
 | Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 55.5 ms mean |
 | Corpus page counts (15 documents with Word reference PDFs) | — | 15/15 match Word |
+
+Page parity is measured with `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc` (without `--single`), which compares non-whitespace character multisets page by page (Sørensen–Dice). With built-in font fallback and no `--font`, 17/18 page counts match (`zh-10p` is 11 pages instead of 14).
 
 Timings cover font loading, parsing, layout, subsetting and writing, without process creation. Cold start measures 50–70 ms on the development machine, dominated by security-software scanning of the binary, and is reported separately.
 
@@ -126,9 +128,11 @@ Line height depends only on font metrics and `w:spacing`.
 
 Each line takes the height of the tallest font it holds, so a Latin-only line is shorter than a CJK line inside the same paragraph. Widow and orphan control keeps two lines of a paragraph on each side of a page break.
 
+Adjacent paragraphs on the same page separate by max(previous after, next before) rather than their sum; space before is dropped when a paragraph flows naturally onto a new page.
+
 Table rows split at the page bottom by remaining space; rows with `exact` `trHeight` or `cantSplit` move whole, unless the row is taller than the page.
 
-Inside table cells, paragraph line spacing follows the same `w:spacing` rules. `tcBorders` sets per-edge widths including `nil`; cell text wraps inside the inner faces of the left and right borders. Multi-row vertical merges (`w:vMerge`) share group row heights and omit internal horizontal rules between merged rows.
+Inside table cells, paragraph line spacing follows the same `w:spacing` rules. `tcBorders` sets per-edge widths including `nil`; cell text wraps inside the inner faces of the left and right borders. Multi-row vertical merges (`w:vMerge`) share group row heights and omit internal horizontal rules between merged rows. The table style's `pPr` (`tblStyle` or the default table style) overrides `docDefaults` line spacing unless the paragraph or its paragraph style sets `w:line`. Dot leaders (`w:leader="dot"`) sit on a grid anchored at the page origin with pitch equal to the dot glyph advance rounded to twips, each slot ending before the aligned text.
 
 ## Known gaps
 
@@ -137,12 +141,11 @@ Inside table cells, paragraph line spacing follows the same `w:spacing` rules. `
 | `bug65649` (16 sections, 21 tables) | page count matches Word (177); section 6 heading falls on page 87 instead of Word's 88 |
 | Footnotes inside tables | references inside table cells are not attached to the page footnote area; 5 of 6 footnotes in `bug65649` match Word's pages |
 | `cantSplit` | rows stay whole; corpus contains 5 such rows |
-| Table row heights | inside rule counted, pitch 15.92 pt against Word's 15.94 |
+| Table vertical position | `zh-table` row pitch matches Word with `--font` (18.49 vs 18.48 pt), but the first row baseline sits about 10.9 pt below Word's |
 | Table column widths | 1–10 pt off Word's resolved widths |
 | Header baseline | 0.2–2.6 pt below Word's |
 | Watermarks, shapes in headers | skipped |
 | Bidirectional text, complex shaping | characters keep the order the document gives; Arabic and Indic text is neither joined nor reordered |
-| TOC page text | `zh-toc` matches Word page for page; its eight page numbers and link targets agree, while dot leaders differ by one glyph per line |
 
 ## Repository layout
 

@@ -13,7 +13,7 @@ Sin Office. Sin LibreOffice. Sin Chromium. Sin Skia. Sin Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilación)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilación)
-[![Binary](https://img.shields.io/badge/binary-747%20KB-success.svg)](#mediciones)
+[![Binary](https://img.shields.io/badge/binary-749%20KB-success.svg)](#mediciones)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traducciones)
 
 [Índice](#índice) · [Compilación](#compilación) · [Uso](#uso) · [Fuentes](#fuentes) · [Mediciones](#mediciones) · [Diferencias conocidas](#diferencias-conocidas) · [Contribuir](#contribuir)
@@ -55,7 +55,7 @@ Los hipervínculos de `w:hyperlink` salen como anotaciones de enlace sobre el mi
 cargo build --release
 ```
 
-El binario queda en `target/release/ream` (`ream.exe` en Windows). El perfil release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic=abort`; el tamaño resultante es 764.928 B.
+El binario queda en `target/release/ream` (`ream.exe` en Windows). El perfil release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic=abort`; el tamaño resultante es 766.976 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restaura la ubicación de rustup y reenvía sus argumentos, para shells que no heredan el entorno del toolchain. En Windows, si la ruta del proyecto contiene caracteres no ASCII, hay que redirigir `target-dir` a una ruta ASCII o lld falla al enlazar; ese ajuste vive en un `.cargo/config.toml` local y no se versiona.
 
@@ -96,7 +96,7 @@ Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego 
 
 | Elemento | Objetivo | Actual |
 |---|---|---|
-| Binario de publicación | ≤ 2 MB | 764.928 B |
+| Binario de publicación | ≤ 2 MB | 766.976 B |
 | 14 páginas, 12.572 glifos, 3 fuentes | ≤ 60 ms | 49,0 ms |
 | 1 página, 291 glifos, 5 fuentes | — | 34,5 ms |
 | 1 página, dos imágenes, 59 glifos | — | 28,6 ms |
@@ -105,9 +105,11 @@ Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego 
 | 1 página, tabulaciones, 344 glifos | — | 28,1 ms |
 | Memoria residente máxima | ≤ 30 MB | 23,5 MB |
 | Salida, 14 páginas en chino, un estilo | ≤ 5× la entrada + 120 KB | 65.505 B desde 38.160 B |
-| Recuento de páginas frente a la exportación de Word, misma fuente | ≥ 90 % de coincidencia | 18/18 muestras, 99 % de solapamiento de páginas, 98,1 % de caracteres en la misma página |
+| Recuento de páginas frente a Word (misma fuente con `--font`) | ≥ 90 % de coincidencia | 18/18 coinciden en páginas; solapamiento medio por página de multiconjuntos de caracteres no blancos del 100,00 % |
 | Corpus, 128 documentos públicos | — | 115 convertidos, 13 rechazados por malformados, 55,5 ms de media |
 | Número de páginas del corpus (15 documentos con PDF de referencia de Word) | — | 15/15 coinciden con Word |
+
+Medido con `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc` (sin `--single`), comparando multiconjuntos de caracteres no blancos página a página (Sørensen–Dice). Sin `--font`, con la resolución de fuentes integrada, coinciden 17/18 recuentos (`zh-10p` tiene 11 páginas en lugar de 14).
 
 Los tiempos cubren carga de fuentes, análisis, composición, subsetting y escritura, sin creación de proceso. El arranque en frío mide 50–70 ms en la máquina de desarrollo, dominado por el escaneo de seguridad del binario, y se informa aparte.
 
@@ -126,9 +128,11 @@ La altura de línea depende solo de las métricas de la fuente y de `w:spacing`.
 
 Cada línea toma la altura de la fuente más grande que contiene, así que una línea solo latina es más baja que una línea CJK del mismo párrafo. El control de viudas y huérfanas mantiene dos líneas del párrafo a cada lado de un salto de página.
 
+Los párrafos contiguos en la misma página se separan por max(después del anterior, antes del siguiente) en vez de su suma; el espacio anterior se descarta cuando el párrafo pasa de forma natural a una página nueva.
+
 Las filas de tabla se dividen en el pie de página según el espacio restante; las filas con `trHeight` `exact` o con `cantSplit` se mueven enteras, salvo que la fila sea más alta que la página.
 
-Dentro de las celdas, el interlineado sigue las mismas reglas de `w:spacing`. `tcBorders` fija anchos por borde, incluido `nil`, y el texto se ajusta dentro de las caras internas de los bordes izquierdo y derecho. Las fusiones verticales de varias filas (`w:vMerge`) comparten las alturas de fila del grupo y omiten las líneas horizontales internas entre las filas fusionadas.
+Dentro de las celdas, el interlineado sigue las mismas reglas de `w:spacing`. `tcBorders` fija anchos por borde, incluido `nil`, y el texto se ajusta dentro de las caras internas de los bordes izquierdo y derecho. Las fusiones verticales de varias filas (`w:vMerge`) comparten las alturas de fila del grupo y omiten las líneas horizontales internas entre las filas fusionadas. El `pPr` del estilo de tabla (`tblStyle` o estilo de tabla predeterminado) sobrepone su interlineado al de `docDefaults`, salvo que el párrafo o su estilo de párrafo definan `w:line`. Los puntos guía (`w:leader="dot"`) se sitúan en una cuadrícula anclada al origen de página con paso igual al avance del punto redondeado a twips; cada casilla termina antes del texto alineado.
 
 ## Diferencias conocidas
 
@@ -137,12 +141,11 @@ Dentro de las celdas, el interlineado sigue las mismas reglas de `w:spacing`. `t
 | `bug65649` (16 secciones, 21 tablas) | el número de páginas coincide con Word (177); el título de la sección 6 queda en la página 87 en lugar de la 88 de Word |
 | Notas al pie dentro de tablas | las referencias de nota al pie en celdas no se unen aún al área de notas de la página; 5 de 6 en `bug65649` coinciden en página con Word |
 | `cantSplit` | las filas quedan enteras; el corpus contiene 5 filas de este tipo |
-| Alturas de fila | regla interior contada, paso 15.92 pt frente a 15.94 pt de Word |
+| Posición vertical de tablas | En `zh-table` con `--font` el paso de fila coincide con Word (18,49 frente a 18,48 pt), pero la línea base de la primera fila queda unos 10,9 pt más abajo |
 | Ancho de columnas de tabla | 1–10 pt de diferencia con los anchos resueltos por Word |
 | Línea base del encabezado | 0,2–2,6 pt por debajo de la de Word |
 | Marcas de agua y formas en encabezados | omitidas |
 | Texto bidireccional, conformado complejo | los caracteres conservan el orden del documento; el árabe y las escrituras índicas no se unen ni se reordenan |
-| Texto de la página de índice | `zh-toc` coincide página por página con Word; sus ocho números de página y destinos de enlace también, aunque los puntos guía difieren en un glifo por línea |
 
 ## Estructura del repositorio
 

@@ -1,6 +1,6 @@
-# 统一构建入口：补齐 rustup 位置后把参数原样透传给 cargo。
-# Windows 下项目位于中文路径时 lld 链接会失败，需要把 target-dir 指到纯 ASCII 路径；
-# 这项按机器配置，写在 .cargo/config.toml，不入库。
+# Pass arguments through to cargo, supplying RUSTUP_HOME when it is unset.
+# On Windows, lld linking fails under non-ASCII project paths; keep target-dir on an ASCII
+# path via a machine-local .cargo/config.toml that is not committed.
 if (-not $env:RUSTUP_HOME -and (Test-Path 'C:\rust')) { $env:RUSTUP_HOME = 'C:\rust' }
 $cargo = Get-Command cargo -ErrorAction SilentlyContinue
 if (-not $cargo) {

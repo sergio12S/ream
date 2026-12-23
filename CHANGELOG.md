@@ -6,7 +6,7 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [Unreleased]
 
-The release binary is 764,928 B (still below the 2 MB target).
+The release binary is 766,976 B (still below the 2 MB target).
 
 ### Added
 
@@ -23,10 +23,14 @@ The release binary is 764,928 B (still below the 2 MB target).
 ### Fixed
 
 - Narrow table columns now wrap Cyrillic words at the same character as Word once border widths are deducted from the wrap width.
+- Adjacent paragraphs on the same page separate by `max(after, before)` instead of summing both; deferred space after resets at page breaks.
+- Paragraphs inside table cells inherit line spacing from the table style's `pPr` (`tblStyle` or default table style) over `docDefaults` unless the paragraph or its paragraph style sets `w:line`.
+- Dot leaders snap to a page-origin grid whose pitch is the dot glyph advance rounded to twips, matching Word's dot count and positions on `zh-toc` and `zh-tabs`.
 
 ### Documentation
 
-- README measurements, pagination model and known gaps updated in all ten languages to reflect corpus page-count parity (15/15) and 177/177 pages on `bug65649`.
+- `scripts/paginate-compare.py` no longer implies `--single` with `--font` and reports per-page non-whitespace character-multiset overlap (Sørensen–Dice).
+- README measurements, pagination model and known gaps updated in all ten languages: 15/15 corpus page-count parity, 177/177 pages on `bug65649`, and 18/18 manual samples matching Word's page counts with 100.00 % mean per-page character overlap under `--font`.
 
 ## [0.1.0] - 2026-12-23
 

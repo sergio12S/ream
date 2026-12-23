@@ -584,25 +584,50 @@ fn wrap_runs(
                             .and_then(|f| f.glyph_index(lc))
                         {
                             let adv = fonts.advance(lslot, lg.0, size);
-                            // A quarter glyph separates leader from text; leaders share the rest, the last one touching the target.
-                            let start = x + adv * 0.25;
-                            let gap = target - start;
-                            if gap >= adv * 0.5 {
-                                let n = (gap / adv).floor().max(1.0);
-                                let step = gap / n;
-                                for k in 0..n as usize {
-                                    glyphs.push(Glyph {
-                                        gid: lg.0,
-                                        ch: lc,
-                                        slot: lslot as u8,
-                                        x: start + step * k as f32,
-                                        adv: step,
-                                        size,
-                                        dec,
-                                        link,
-                                        rise: 0.0,
-                                        note: NO_NOTE,
-                                    });
+                            if stop.leader == Leader::Dot {
+                                // Word places dot leaders on a grid anchored at the page origin with
+                                // pitch equal to the dot glyph advance rounded to twips; each slot ends before the text.
+                                let step = ((adv * 20.0).round() / 20.0).max(0.5);
+                                let page_x = x + tab.left;
+                                let page_target = target + tab.left;
+                                let k0 = (page_x / step).ceil();
+                                let k1 = ((page_target - step + 0.001) / step).floor();
+                                if k1 >= k0 {
+                                    for k in k0 as usize..=k1 as usize {
+                                        glyphs.push(Glyph {
+                                            gid: lg.0,
+                                            ch: lc,
+                                            slot: lslot as u8,
+                                            x: step * k as f32 - tab.left,
+                                            adv: step,
+                                            size,
+                                            dec,
+                                            link,
+                                            rise: 0.0,
+                                            note: NO_NOTE,
+                                        });
+                                    }
+                                }
+                            } else {
+                                let start = x + adv * 0.25;
+                                let gap = target - start;
+                                if gap >= adv * 0.5 {
+                                    let n = (gap / adv).floor().max(1.0);
+                                    let step = gap / n;
+                                    for k in 0..n as usize {
+                                        glyphs.push(Glyph {
+                                            gid: lg.0,
+                                            ch: lc,
+                                            slot: lslot as u8,
+                                            x: start + step * k as f32,
+                                            adv: step,
+                                            size,
+                                            dec,
+                                            link,
+                                            rise: 0.0,
+                                            note: NO_NOTE,
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -920,6 +945,8 @@ struct Ctx {
     sec: usize,
     /// Style id of the previous body paragraph, for the `w:contextualSpacing` check.
     prev_style: Option<String>,
+    /// Space-after of the previous paragraph, settled against the next paragraph's space-before.
+    pending_after: f32,
     links: Links,
     anchors: Vec<(Box<str>, u32)>,
     /// Page index of every bookmark, so a `PAGEREF` field can print the page it points at.
@@ -973,6 +1000,7 @@ impl Ctx {
         self.sec = idx;
         if fresh {
             self.y = self.top;
+            self.pending_after = 0.0;
         }
     }
 
@@ -987,6 +1015,7 @@ impl Ctx {
         });
         self.stats.pages += 1;
         self.y = self.top;
+        self.pending_after = 0.0;
     }
 
     /// Height of the separator slot above the footnote text.
@@ -2013,9 +2042,11 @@ fn layout_blocks(
                     && !p.in_table
                     && p.style_id.is_some()
                     && ctx.prev_style.as_deref() == p.style_id.as_deref();
-                if p.before > 0.0 && !same_style {
-                    ctx.y -= p.before;
-                }
+                // On one page adjacent paragraph spacing is max(after, before); a fresh page top
+                // starts with `pending_after` already cleared, so only space-before applies there.
+                let before = if same_style { 0.0 } else { p.before.max(0.0) };
+                ctx.y -= ctx.pending_after.max(before);
+                ctx.pending_after = 0.0;
                 let left = p.left_indent;
                 let avail = (body_w - left - p.right_indent).max(1.0);
                 if p.runs
@@ -2091,14 +2122,19 @@ fn layout_blocks(
                         }
                     }
                 }
-                if p.after > 0.0 {
-                    ctx.y -= p.after;
-                }
+                ctx.pending_after = p.after.max(0.0);
                 ctx.prev_style = if p.in_table { None } else { p.style_id.clone() };
                 ctx.spacing = Spacing::Auto;
             }
-            Block::Table(t) => layout_table(ctx, t, fonts, default_pt),
+            Block::Table(t) => {
+                ctx.y -= ctx.pending_after;
+                ctx.pending_after = 0.0;
+                layout_table(ctx, t, fonts, default_pt);
+                ctx.pending_after = 0.0;
+            }
             Block::Image(img) => {
+                ctx.y -= ctx.pending_after;
+                ctx.pending_after = 0.0;
                 let body_w = ctx.body_w;
                 let w = img.w.min(body_w);
                 let h = if img.w > 0.0 {
@@ -2130,12 +2166,14 @@ fn layout_blocks(
                 }
             }
             Block::PageBreak => {
+                ctx.pending_after = 0.0;
                 if !ctx.lines.is_empty() || !ctx.rects.is_empty() {
                     ctx.end_page();
                 }
             }
             // Section break: non-continuous starts a new page, then lays out with the new geometry.
             Block::SectionBreak(k) => {
+                ctx.pending_after = 0.0;
                 let Some(sec) = secs.get(*k) else { continue };
                 let has_content = !ctx.lines.is_empty() || !ctx.rects.is_empty();
                 if !sec.continuous && has_content {
@@ -2228,7 +2266,7 @@ fn wrap_footnotes(
                     if out.is_empty() {
                         0.0
                     } else {
-                        pending_gap + p.before
+                        pending_gap.max(p.before)
                     }
                 } else {
                     0.0
@@ -2300,6 +2338,7 @@ pub fn layout(
         setup: first,
         sec: 0,
         prev_style: None,
+        pending_after: 0.0,
         links: Links::default(),
         anchors: Vec::new(),
         page_refs: page_refs.clone(),
@@ -2355,6 +2394,7 @@ pub fn layout(
             setup: *setup,
             sec: 0,
             prev_style: None,
+            pending_after: 0.0,
             links: Links::default(),
             anchors: Vec::new(),
             page_refs: page_refs.clone(),

@@ -13,7 +13,7 @@ Office も LibreOffice も Chromium も Skia も Typst も不要。
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#ビルド)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#ビルド)
-[![Binary](https://img.shields.io/badge/binary-747%20KB-success.svg)](#計測値)
+[![Binary](https://img.shields.io/badge/binary-749%20KB-success.svg)](#計測値)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#翻訳)
 
 [目次](#目次) · [ビルド](#ビルド) · [使い方](#使い方) · [フォント](#フォント) · [計測値](#計測値) · [既知の差](#既知の差) · [コントリビュート](#コントリビュート)
@@ -55,7 +55,7 @@ Ream は単一の静的バイナリで `.docx` を PDF にレンダリングす�
 cargo build --release
 ```
 
-成果物は `target/release/ream`（Windows では `ream.exe`）。release プロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic=abort` を指定し、サイズは 764,928 B。
+成果物は `target/release/ream`（Windows では `ream.exe`）。release プロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic=abort` を指定し、サイズは 766,976 B。
 
 Rust stable、edition 2021。`scripts/cargo.ps1` は rustup の位置を補って引数を転送する。ツールチェーン環境を継承しないシェル向け。Windows でプロジェクトのパスに非 ASCII 文字が含まれる場合は `target-dir` を ASCII のみのパスへ向ける必要がある（さもないと lld のリンクに失敗する）。この設定はローカルの `.cargo/config.toml` に置き、追跡しない。
 
@@ -96,7 +96,7 @@ ream --version
 
 | 項目 | 目標 | 現在 |
 |---|---|---|
-| リリースバイナリ | ≤ 2 MB | 764,928 B |
+| リリースバイナリ | ≤ 2 MB | 766,976 B |
 | 14 ページ、12,572 グリフ、3 フォント | ≤ 60 ms | 49.0 ms |
 | 1 ページ、291 グリフ、5 フォント | — | 34.5 ms |
 | 1 ページ、画像2枚、59 グリフ | — | 28.6 ms |
@@ -105,9 +105,11 @@ ream --version
 | 1 ページ、タブストップ、344 グリフ | — | 28.1 ms |
 | ピーク常駐メモリ | ≤ 30 MB | 23.5 MB |
 | 出力、中国語 14 ページ、1 書体 | ≤ 入力の 5 倍 + 120 KB | 38,160 B から 65,505 B |
-| Word 書き出しとのページ数一致（同一フォント） | 一致率 ≥ 90 % | 18/18 サンプル、ページ重なり 99 %、同一ページの文字 98.1 % |
+| Word 書き出しとのページ数一致（`--font` で同一フォント指定） | 一致率 ≥ 90 % | 18/18 でページ数一致。非空白文字のページ別多重集合の平均重なり 100.00 % |
 | コーパス、公開文書 128 件 | — | 115 件変換、13 件は不正として拒否、平均 55.5 ms |
 | コーパス頁数（Word 参照 PDF 付き 15 件） | — | 15/15 が Word と一致 |
+
+計測は `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc`（`--single` なし）による。非空白文字の多重集合をページごとに比較する（Sørensen–Dice）。`--font` を付けず内蔵フォント解決を使うと、ページ数が一致するのは 17/18 である（`zh-10p` が 14 頁ではなく 11 頁）。
 
 所要時間はフォント読み込み、解析、配置、サブセット化、書き出しを含み、プロセス生成は含まない。コールドスタートは開発機で 50–70 ms、主にセキュリティソフトによるバイナリスキャンで、別途計測する。
 
@@ -126,9 +128,11 @@ ream --version
 
 行の高さは行内で最も大きいフォントで決まり、同じ段落でもラテン文字だけの行は CJK の行より低くなる。孤行制御により、段落が改ページをまたぐときは前後のページにそれぞれ 2 行以上を残す。
 
+同一ページ内で隣接する段落の間隔は合計ではなく max(前段の after, 後段の before) になる。段落が自然に次頁へ流れた場合は、その段前余白を捨てる。
+
 表の行はページ下端の残り空間で分割される。`trHeight` が `exact` の行、または `cantSplit` の行は行単位で次ページへ移る。ただし行が1ページより高い場合は分割する。
 
-表セル内の段落の行送りも同じ `w:spacing` ルールに従う。`tcBorders` は `nil` を含む辺ごとの幅を設定し、文字は左右罫線の内側面の内側で折り返す。複数行の縦結合（`w:vMerge`）はグループ全体で行高を共有し、結合された行の間の内側横罫線は描かない。
+表セル内の段落の行送りも同じ `w:spacing` ルールに従う。`tcBorders` は `nil` を含む辺ごとの幅を設定し、文字は左右罫線の内側面の内側で折り返す。複数行の縦結合（`w:vMerge`）はグループ全体で行高を共有し、結合された行の間の内側横罫線は描かない。 表スタイルの `pPr`（`tblStyle` または既定の表スタイル）の行送りは `docDefaults` を上書きし、段落自身またはその段落スタイルが `w:line` を指定した場合はそちらが優先される。点リーダー（`w:leader="dot"`）はページ原点を基準にしたグリッド上に置かれ、ピッチは点の字送りを twip に丸めた値となる。各スロットは配置後のテキストより手前で終わる。
 
 ## 既知の差
 
@@ -137,12 +141,11 @@ ream --version
 | `bug65649`（16 セクション、21 表） | 総頁数は Word と一致（177 頁）。第 6 節見出しは第 87 頁に入り、Word は第 88 頁 |
 | 表内の脚注 | セル内の脚注参照はページの脚注領域に未接続。`bug65649` の脚注 6 件中 5 件は Word と同じ頁 |
 | `cantSplit` | 行は分割されない。コーパスに該当行が5つ |
-| 表の行高 | 内側の罫線を数え、行送り 15.92 pt、Word は 15.94 pt |
+| 表の縦方向位置 | `zh-table` は `--font` 指定時に行送りが Word と一致する（18.49 pt 対 18.48 pt）が、1 行目のベースラインが約 10.9 pt 低い |
 | 表の列幅 | Word の解決幅と 1–10 pt の差 |
 | ヘッダーのベースライン | Word より 0.2–2.6 pt 低い |
 | ヘッダー内の透かし、図形 | 省略 |
 | 双方向テキスト、複雑な字形 | 文字は文書の順序のまま。アラビア語とインド系文字は連結も並べ替えもない |
-| 目次ページの文字 | `zh-toc` は Word とページ単位で一致し、8 件のページ番号とリンク先も揃う。リーダー線は 1 行あたり 1 字形だけ差が残る |
 
 ## リポジトリ構成
 

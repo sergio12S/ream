@@ -1,5 +1,6 @@
-"""全量语料转换回归：逐份转换、校验输出可打开且页数非零，打印体积与耗时统计。"""
+"""Convert every corpus document and verify each output PDF opens with at least one page."""
 
+import argparse
 import glob
 import os
 import re
@@ -66,4 +67,7 @@ for x in convert_fail[:5]:
 for x in pdf_fail[:5]:
     print("BADPDF", x)
 
-sys.exit(0 if not pdf_fail and len(convert_fail) == 13 else 1)
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--allow-fail", type=int, default=13, help="expected parse failures among malformed upstream samples")
+args = parser.parse_args()
+sys.exit(0 if not pdf_fail and len(convert_fail) == args.allow_fail else 1)

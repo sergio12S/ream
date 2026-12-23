@@ -1,7 +1,7 @@
-"""按清单拉取 Apache POI 的 docx 测试集到 samples/corpus。
+"""Download the Apache POI docx test corpus listed in samples/corpus.txt.
 
-语料不入库：合计约 4.7 MB，是上游测试数据，随 POI 修订漂移，其中部分样本由
-fuzzer 从畸形 ZIP 生成，不适合当作本仓库的产物分发。清单见 samples/corpus.txt。
+Corpus files are not committed: they are upstream test data (~4.7 MB) that changes with
+POI, and some are fuzzer-generated malformed ZIPs unsuitable for redistribution.
 """
 
 import concurrent.futures
