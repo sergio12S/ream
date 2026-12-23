@@ -13,7 +13,7 @@ Office も LibreOffice も Chromium も Skia も Typst も不要。
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#ビルド)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#ビルド)
-[![Binary](https://img.shields.io/badge/binary-729%20KB-success.svg)](#計測値)
+[![Binary](https://img.shields.io/badge/binary-731%20KB-success.svg)](#計測値)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#翻訳)
 
 [目次](#目次) · [ビルド](#ビルド) · [使い方](#使い方) · [フォント](#フォント) · [計測値](#計測値) · [既知の差](#既知の差) · [コントリビュート](#コントリビュート)
@@ -55,7 +55,7 @@ Ream は単一の静的バイナリで `.docx` を PDF にレンダリングす�
 cargo build --release
 ```
 
-成果物は `target/release/ream`（Windows では `ream.exe`）。release プロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic=abort` を指定し、サイズは 729,088 B。
+成果物は `target/release/ream`（Windows では `ream.exe`）。release プロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic=abort` を指定し、サイズは 731,648 B。
 
 Rust stable、edition 2021。`scripts/cargo.ps1` は rustup の位置を補って引数を転送する。ツールチェーン環境を継承しないシェル向け。Windows でプロジェクトのパスに非 ASCII 文字が含まれる場合は `target-dir` を ASCII のみのパスへ向ける必要がある（さもないと lld のリンクに失敗する）。この設定はローカルの `.cargo/config.toml` に置き、追跡しない。
 
@@ -92,8 +92,8 @@ ream --version
 
 | 項目 | 目標 | 現在 |
 |---|---|---|
-| リリースバイナリ | ≤ 2 MB | 729,088 B |
-| 14 ページ、12,572 グリフ、1 フォント | ≤ 60 ms | 50.2 ms |
+| リリースバイナリ | ≤ 2 MB | 731,648 B |
+| 14 ページ、12,572 グリフ、1 フォント | ≤ 60 ms | 50.5 ms |
 | 1 ページ、291 グリフ、5 フォント | — | 34.5 ms |
 | 1 ページ、画像2枚、59 グリフ | — | 28.6 ms |
 | ヘッダーとフッター付き 2 ページ、1,110 グリフ | — | 18.4 ms |
@@ -101,7 +101,7 @@ ream --version
 | 1 ページ、タブストップ、344 グリフ | — | 28.1 ms |
 | ピーク常駐メモリ | ≤ 30 MB | 23.5 MB |
 | 出力、中国語 14 ページ、1 書体 | ≤ 入力の 5 倍 + 120 KB | 38,160 B から 65,505 B |
-| Word 書き出しとのページ数一致（同一フォント） | 一致率 ≥ 90 % | 16/17 サンプル、ページ重なり 100 %、同一ページの文字 100.0 % |
+| Word 書き出しとのページ数一致（同一フォント） | 一致率 ≥ 90 % | 16/18 サンプル、ページ重なり 100 %、同一ページの文字 100.0 % |
 | コーパス、公開文書 128 件 | — | 115 件変換、13 件は不正として拒否、平均 51.3 ms |
 
 所要時間はフォント読み込み、解析、配置、サブセット化、書き出しを含み、プロセス生成は含まない。コールドスタートは開発機で 50–70 ms、主にセキュリティソフトによるバイナリスキャンで、別途計測する。
@@ -117,7 +117,7 @@ ream --version
 | 最小値（`atLeast`） | ポイント値と単一行間の大きい方 |
 | 固定値（`exact`） | そのポイント値 |
 
-`docGrid` は行の高さに関与しない。`linePitch` が 240、360、420 twips のいずれでも Word の行の高さは同じ。1.298 の係数は漢字を含む書体にのみ当てはまる。
+`docGrid` の `type="lines"` は自動行送りを `linePitch` の整数倍に切り上げ、切り上げは単倍行送りにのみ掛かり、倍数指定は本来の行高を保つ。Word 実測: 18 pt グリッドの 11 pt SimSun は 18 pt、15.6 pt グリッドの 10.5 pt Microsoft YaHei は 31.2 pt。`exact` と `atLeast` はグリッドより優先する。
 
 行の高さは行内で最も大きいフォントで決まり、同じ段落でもラテン文字だけの行は CJK の行より低くなる。孤行制御により、段落が改ページをまたぐときは前後のページにそれぞれ 2 行以上を残す。
 
@@ -135,7 +135,7 @@ ream --version
 | ヘッダー内の透かし、図形 | 省略 |
 | ラテン文字と中国語の自動間隔 | 未実装 |
 | 双方向テキスト、複雑な字形 | 文字は文書の順序のまま。アラビア語とインド系文字は連結も並べ替えもない |
-| `docGrid type="lines"` | 行送りはグリッドに丸めない。グリッド間隔を超える段落は本来の行高を保つ |
+| 倍数指定の `docGrid` | 行はグリッドに丸めるが、既定テンプレートの `line=278` では Word より緩く組まれる（`zh-toc` は 6 ページ対 7 ページ） |
 
 Word は文書が宣言していない書体を使うことがある（開発機では `zh-10p` が SimSun を宣言し、Word は Microsoft YaHei で描画する）。書体が違えばページ数も必ず変わるため、比較では1つのフォントに固定する。
 

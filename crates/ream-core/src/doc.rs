@@ -24,6 +24,7 @@ struct ParaBuild {
     contextual: bool,
     widow: bool,
     tabs: Vec<TabStop>,
+    bookmarks: Vec<Box<str>>,
 }
 
 struct RunBuild {
@@ -97,8 +98,11 @@ struct State {
     media: HashMap<String, usize>,
     /// Hyperlink relationship id mapped to its external URI.
     links: HashMap<String, String>,
-    /// URI of the `w:hyperlink` being read, copied onto every run inside it.
+    /// Target of the `w:hyperlink` being read, copied onto every run inside it; an
+    /// external URI, or `#name` for an in-document anchor.
     cur_link: Option<Box<str>>,
+    /// Bookmark names read since the last paragraph; the next paragraph owns them.
+    bookmarks: Vec<Box<str>>,
     para: Option<ParaBuild>,
     run: Option<RunBuild>,
     img: Option<ImgBuild>,
@@ -136,6 +140,7 @@ impl State {
             media: media.clone(),
             links: links.clone(),
             cur_link: None,
+            bookmarks: Vec::new(),
             para: None,
             run: None,
             img: None,
@@ -182,6 +187,7 @@ impl State {
                     contextual: pd.contextual.unwrap_or(false),
                     widow: true,
                     tabs: Vec::new(),
+                    bookmarks: std::mem::take(&mut self.bookmarks),
                 });
             }
             b"pPr" => self.in_ppr = true,
@@ -280,9 +286,21 @@ impl State {
                 });
             }
             b"hyperlink" => {
-                self.cur_link = attr(e, b"id")
-                    .and_then(|id| self.links.get(&id).cloned())
-                    .map(Into::into);
+                // `w:anchor` names a bookmark in this document, `r:id` an external target.
+                self.cur_link = match attr(e, b"anchor") {
+                    Some(a) if !a.is_empty() => Some(format!("#{a}").into()),
+                    _ => attr(e, b"id")
+                        .and_then(|id| self.links.get(&id).cloned())
+                        .map(Into::into),
+                };
+            }
+            b"bookmarkStart" => {
+                // Word writes `_GoBack` on the caret position; it is not a link target.
+                if let Some(n) = attr(e, b"name") {
+                    if !n.starts_with("_GoBack") {
+                        self.bookmarks.push(n.into());
+                    }
+                }
             }
             b"rPr" => self.rpr_para = self.in_ppr || self.run.is_none(),
             b"rStyle" => {
@@ -551,6 +569,13 @@ impl State {
                 self.page.header_dist = tw(b"header", self.page.header_dist);
                 self.page.footer_dist = tw(b"footer", self.page.footer_dist);
             }
+            b"docGrid" if self.in_sect => {
+                // Only `type="lines"` pins text baselines to whole line pitches; other types leave flow alone.
+                self.page.grid = match attr(e, b"type").as_deref() {
+                    Some("lines") => twips(e, b"linePitch").filter(|p| *p > 0.0),
+                    _ => None,
+                };
+            }
             b"tr" => {
                 if let Some(t) = self.tbls.last_mut() {
                     t.table.rows += 1;
@@ -728,6 +753,7 @@ impl State {
                             t.sort_by(|a, b| a.pos.total_cmp(&b.pos));
                             t
                         },
+                        bookmarks: pb.bookmarks,
                     };
                     match self.tbls.last_mut().and_then(|t| t.cell.as_mut()) {
                         Some(c) => c.paras.push(p),

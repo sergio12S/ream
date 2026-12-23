@@ -96,7 +96,13 @@ struct Annot {
 }
 
 /// Group consecutive glyphs sharing a link id into one rectangle per visual run.
-fn page_annots(page: &crate::layout::Page, links: &[Box<str>]) -> Vec<Annot> {
+/// Anchors whose bookmark is missing from the document are dropped, since a dead
+/// destination would make the reader jump nowhere.
+fn page_annots(
+    page: &crate::layout::Page,
+    links: &[Box<str>],
+    anchors: &[(Box<str>, u32)],
+) -> Vec<Annot> {
     let mut out = Vec::new();
     for line in &page.lines {
         let mut i = 0;
@@ -107,8 +113,13 @@ fn page_annots(page: &crate::layout::Page, links: &[Box<str>]) -> Vec<Annot> {
             while i < g.len() && g[i].link == uri {
                 i += 1;
             }
-            if uri == u16::MAX || uri as usize >= links.len() {
+            let Some(target) = links.get(uri as usize).filter(|_| uri != u16::MAX) else {
                 continue;
+            };
+            if let Some(name) = target.strip_prefix('#') {
+                if !anchors.iter().any(|(n, _)| &**n == name) {
+                    continue;
+                }
             }
             let seg = &g[start..i];
             out.push(Annot {
@@ -150,7 +161,7 @@ pub fn write_pdf(
     let annots: Vec<Vec<Annot>> = layout
         .pages
         .iter()
-        .map(|p| page_annots(p, &layout.links.uris))
+        .map(|p| page_annots(p, &layout.links.uris, &layout.anchors))
         .collect();
     let n_annots: usize = annots.iter().map(|a| a.len()).sum();
     let first_page = 3usize;
@@ -464,15 +475,30 @@ pub fn write_pdf(
     let mut annot_idx = first_annot;
     for list in &annots {
         for a in list {
+            let target = &layout.links.uris[a.uri as usize];
+            let head = format!(
+                "<< /Type /Annot /Subtype /Link /Rect [{:.2} {:.2} {:.2} {:.2}] /Border [0 0 0] ",
+                a.x0, a.y0, a.x1, a.y1
+            );
+            // An anchor opens the page that holds its bookmark at the top of the text area.
+            let action = match target.strip_prefix('#') {
+                Some(name) => {
+                    let (_, page) = layout
+                        .anchors
+                        .iter()
+                        .find(|(n, _)| &**n == name)
+                        .expect("anchor resolved while collecting annotations");
+                    let setup = layout.pages[*page as usize].setup;
+                    format!(
+                        "/Dest [{} 0 R /XYZ 0 {:.2} null]",
+                        first_page + *page as usize,
+                        setup.height - setup.margin_top
+                    )
+                }
+                None => format!("/A << /S /URI /URI ({}) >>", pdf_string(target)),
+            };
             w.begin(annot_idx);
-            w.raw(&format!(
-                "<< /Type /Annot /Subtype /Link /Rect [{:.2} {:.2} {:.2} {:.2}] /Border [0 0 0] /A << /S /URI /URI ({}) >> >>\n",
-                a.x0,
-                a.y0,
-                a.x1,
-                a.y1,
-                pdf_string(&layout.links.uris[a.uri as usize])
-            ));
+            w.raw(&format!("{head}{action} >>\n"));
             w.end();
             annot_idx += 1;
         }

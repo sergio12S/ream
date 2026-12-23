@@ -113,6 +113,8 @@ pub struct Layout {
     pub pages: Vec<Page>,
     pub page: PageSetup,
     pub links: Links,
+    /// Bookmark name and the index of the page holding its paragraph.
+    pub anchors: Vec<(Box<str>, u32)>,
 }
 
 #[derive(Default)]
@@ -708,15 +710,28 @@ struct Ctx {
     /// Style id of the previous body paragraph, for the `w:contextualSpacing` check.
     prev_style: Option<String>,
     links: Links,
+    anchors: Vec<(Box<str>, u32)>,
 }
 
 impl Ctx {
     fn line_h(&self, size: f32, slot: usize) -> f32 {
         let font_lh = size * self.base_lh.get(slot).copied().unwrap_or(1.0);
         match self.spacing {
-            Spacing::Auto => font_lh,
+            Spacing::Auto => self.snap(font_lh),
+            // A multiple spacing keeps its natural height: documents that inherit `line=278`
+            // from the default template match Word only without snapping.
             Spacing::Multiple(m) => font_lh * m,
+            // Exact and at-least heights override the grid, as in Word.
             Spacing::Fixed(h) => h,
+        }
+    }
+
+    /// `docGrid` rounds every auto line up to the next whole pitch; measured on Word exports,
+    /// 10.5 pt YaHei in a 15.6 pt grid advances 31.2 pt (two pitches), 11 pt SimSun in 18 pt one 18.
+    fn snap(&self, lh: f32) -> f32 {
+        match self.setup.grid {
+            Some(p) if p > 0.0 => ((lh / p - 1e-4).ceil() * p).max(p),
+            _ => lh,
         }
     }
 
@@ -771,7 +786,7 @@ impl Ctx {
             ascent = size * self.ascent.get(fallback_slot).copied().unwrap_or(0.75);
         }
         let lh = match self.spacing {
-            Spacing::Auto => font_lh,
+            Spacing::Auto => self.snap(font_lh),
             Spacing::Multiple(m) => font_lh * m,
             Spacing::Fixed(h) => h,
         };
@@ -1308,6 +1323,10 @@ fn layout_blocks(
     for block in blocks {
         match block {
             Block::Para(p) => {
+                // The page here is where the paragraph starts, which is what a link to it should open.
+                for name in &p.bookmarks {
+                    ctx.anchors.push((name.clone(), ctx.pages.len() as u32));
+                }
                 let body_w = ctx.body_w;
                 let size = p
                     .runs
@@ -1495,6 +1514,7 @@ pub fn layout(
         sec: 0,
         prev_style: None,
         links: Links::default(),
+        anchors: Vec::new(),
     };
 
     layout_blocks(
@@ -1507,6 +1527,7 @@ pub fn layout(
     );
 
     let links = std::mem::take(&mut ctx.links);
+    let anchors = std::mem::take(&mut ctx.anchors);
     let (mut pages, mut stats) = ctx.finish();
 
     // Lay out the header and footer once at the section body width, then copy to every page of the section.
@@ -1535,6 +1556,7 @@ pub fn layout(
             sec: 0,
             prev_style: None,
             links: Links::default(),
+            anchors: Vec::new(),
         };
         layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[]);
         let (p, _) = c.finish();
@@ -1614,6 +1636,7 @@ pub fn layout(
             pages,
             page: first,
             links,
+            anchors,
         },
         stats,
     )

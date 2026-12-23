@@ -13,7 +13,7 @@ No Office. No LibreOffice. No Chromium. No Skia. No Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-729%20KB-success.svg)](#measurements)
+[![Binary](https://img.shields.io/badge/binary-731%20KB-success.svg)](#measurements)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#translations)
 
 [Contents](#contents) · [Build](#build) · [Usage](#usage) · [Fonts](#fonts) · [Measurements](#measurements) · [Known gaps](#known-gaps) · [Contributing](#contributing)
@@ -47,7 +47,7 @@ Ream renders `.docx` to PDF from one static binary. It carries its own ZIP reade
 
 Out of scope by design: VBA, encrypted packages, rendering revision marks as-is, `OMML` math output, floating shapes and text wrapping, EMF/WMF/GIF images.
 
-Hyperlinks from `w:hyperlink` runs become link annotations over the same rectangle as the text.
+Hyperlinks from `w:hyperlink` runs become link annotations over the same rectangle as the text. Anchored links (`w:anchor`) open the page holding the bookmark.
 
 ## Build
 
@@ -55,7 +55,7 @@ Hyperlinks from `w:hyperlink` runs become link annotations over the same rectang
 cargo build --release
 ```
 
-The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 729,088 B.
+The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 731,648 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restores the rustup location and forwards its arguments, for shells that do not inherit the toolchain environment. A Windows machine whose project path contains non-ASCII characters must redirect `target-dir` to an ASCII path or lld fails to link; that setting belongs in a local `.cargo/config.toml` and is not tracked.
 
@@ -92,8 +92,8 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 
 | Item | Target | Current |
 |---|---|---|
-| Release binary | ≤ 2 MB | 729,088 B |
-| 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 50.2 ms |
+| Release binary | ≤ 2 MB | 731,648 B |
+| 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 50.5 ms |
 | 1 page, 291 glyphs, 5 fonts | — | 34.5 ms |
 | 1 page, two images, 59 glyphs | — | 28.6 ms |
 | 2 pages with header and footer, 1,110 glyphs | — | 18.4 ms |
@@ -101,7 +101,7 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 | 1 page, tab stops, 344 glyphs | — | 28.1 ms |
 | Peak resident memory | ≤ 30 MB | 23.5 MB |
 | Output, 14 pages Chinese, one face | ≤ 5× input + 120 KB | 65,505 B from 38,160 B |
-| Page count against Word export, same font | ≥ 90 % agreement | 16/17 samples, 100 % page overlap, 100.0 % of characters on the same page |
+| Page count against Word export, same font | ≥ 90 % agreement | 16/18 samples, 100 % page overlap, 100.0 % of characters on the same page |
 | Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 51.3 ms mean |
 
 Timings cover font loading, parsing, layout, subsetting and writing, without process creation. Cold start measures 50–70 ms on the development machine, dominated by security-software scanning of the binary, and is reported separately.
@@ -117,7 +117,7 @@ Line height depends only on font metrics and `w:spacing`.
 | At least (`atLeast`) | larger of the point value and single spacing |
 | Exact (`exact`) | the point value |
 
-`docGrid` stays out of line height: `linePitch` of 240, 360 and 420 twips all produce the same Word line height. The 1.298 factor holds only for faces that contain Han characters.
+`docGrid` with `type="lines"` rounds single-spaced lines up to the next whole `linePitch`; a multiple spacing keeps its natural height. Measured against Word: 11 pt SimSun in an 18 pt grid advances 18 pt, 10.5 pt Microsoft YaHei in a 15.6 pt grid advances 31.2 pt. `exact` and `atLeast` override the grid.
 
 Each line takes the height of the tallest font it holds, so a Latin-only line is shorter than a CJK line inside the same paragraph. Widow and orphan control keeps two lines of a paragraph on each side of a page break.
 
@@ -135,7 +135,7 @@ Table rows split at the page bottom by remaining space; rows with `exact` `trHei
 | Watermarks, shapes in headers | skipped |
 | Automatic Latin–CJK spacing | not implemented |
 | Bidirectional text, complex shaping | characters keep the order the document gives; Arabic and Indic text is neither joined nor reordered |
-| `docGrid type="lines"` | line spacing is not snapped to the grid, so a paragraph taller than the pitch keeps its natural height |
+| `docGrid` with multiple spacing | lines snap to the grid, yet `line=278` on the default template still lays out looser than Word (`zh-toc` 6 pages against 7) |
 
 Word may use a face the document does not declare (on the development machine `zh-10p` declares SimSun while Word renders Microsoft YaHei); a different face necessarily changes the page count, so comparisons pin one font.
 

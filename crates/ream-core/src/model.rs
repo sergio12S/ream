@@ -161,6 +161,8 @@ pub struct Paragraph {
     /// `w:widowControl`, on by default: keep two lines of a paragraph on each side of a page break.
     pub widow: bool,
     pub tabs: Vec<TabStop>,
+    /// Bookmark names starting in this paragraph, targets of `w:hyperlink/@w:anchor`.
+    pub bookmarks: Vec<Box<str>>,
 }
 
 impl Paragraph {
@@ -266,6 +268,8 @@ pub struct PageSetup {
     pub header_dist: f32,
     pub footer_dist: f32,
     pub landscape: bool,
+    /// `docGrid` line pitch in pt when the section snaps lines to a grid.
+    pub grid: Option<f32>,
 }
 
 impl Default for PageSetup {
@@ -278,6 +282,7 @@ impl Default for PageSetup {
             margin_right: 90.0,
             margin_bottom: 72.0,
             margin_left: 90.0,
+            grid: None,
             header_dist: 42.55,
             footer_dist: 49.61,
             landscape: false,

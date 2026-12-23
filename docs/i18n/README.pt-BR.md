@@ -13,7 +13,7 @@ Sem Office. Sem LibreOffice. Sem Chromium. Sem Skia. Sem Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilação)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilação)
-[![Binary](https://img.shields.io/badge/binary-729%20KB-success.svg)](#medições)
+[![Binary](https://img.shields.io/badge/binary-731%20KB-success.svg)](#medições)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traduções)
 
 [Sumário](#sumário) · [Compilação](#compilação) · [Uso](#uso) · [Fontes](#fontes) · [Medições](#medições) · [Diferenças conhecidas](#diferenças-conhecidas) · [Contribuição](#contribuição)
@@ -47,7 +47,7 @@ O Ream renderiza `.docx` em PDF a partir de um único binário estático. Ele ca
 
 Fora de escopo por decisão: VBA, pacotes criptografados, marcas de revisão como estão, fórmulas `OMML` como gráfico, formas flutuantes e quebra de texto ao redor, imagens EMF/WMF/GIF.
 
-Hiperlinks de `w:hyperlink` saem como anotações de link sobre o mesmo retângulo que o texto.
+Hiperlinks de `w:hyperlink` saem como anotações de link sobre o mesmo retângulo que o texto. Links com âncora (`w:anchor`) abrem a página onde está o marcador.
 
 ## Compilação
 
@@ -55,7 +55,7 @@ Hiperlinks de `w:hyperlink` saem como anotações de link sobre o mesmo retângu
 cargo build --release
 ```
 
-O binário fica em `target/release/ream` (`ream.exe` no Windows). O perfil de release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` e `panic=abort`; o tamanho resultante é 729.088 B.
+O binário fica em `target/release/ream` (`ream.exe` no Windows). O perfil de release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` e `panic=abort`; o tamanho resultante é 731.648 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restaura o local do rustup e repassa seus argumentos, para shells que não herdam o ambiente do toolchain. No Windows, se o caminho do projeto tiver caracteres não ASCII, é preciso apontar `target-dir` para um caminho ASCII, senão o lld falha ao ligar; esse ajuste fica em um `.cargo/config.toml` local e não é versionado.
 
@@ -92,8 +92,8 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 
 | Item | Meta | Atual |
 |---|---|---|
-| Binário de release | ≤ 2 MB | 729.088 B |
-| 14 páginas, 12.572 glifos, 1 fonte | ≤ 60 ms | 50,2 ms |
+| Binário de release | ≤ 2 MB | 731.648 B |
+| 14 páginas, 12.572 glifos, 1 fonte | ≤ 60 ms | 50,5 ms |
 | 1 página, 291 glifos, 5 fontes | — | 34,5 ms |
 | 1 página, duas imagens, 59 glifos | — | 28,6 ms |
 | 2 páginas com cabeçalho e rodapé, 1.110 glifos | — | 18,4 ms |
@@ -101,7 +101,7 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 | 1 página, tabulações, 344 glifos | — | 28,1 ms |
 | Memória residente de pico | ≤ 30 MB | 23,5 MB |
 | Saída, 14 páginas em chinês, uma face | ≤ 5× a entrada + 120 KB | 65.505 B de 38.160 B |
-| Contagem de páginas contra exportação do Word, mesma fonte | ≥ 90 % de concordância | 16/17 amostras, 100 % de sobreposição de páginas, 100,0 % dos caracteres na mesma página |
+| Contagem de páginas contra exportação do Word, mesma fonte | ≥ 90 % de concordância | 16/18 amostras, 100 % de sobreposição de páginas, 100,0 % dos caracteres na mesma página |
 | Corpus, 128 documentos públicos | — | 115 convertidos, 13 rejeitados por malformação, 51,3 ms em média |
 
 Os tempos cobrem carregamento de fontes, análise, composição, subsetting e escrita, sem criação de processo. A partida a frio mede 50–70 ms na máquina de desenvolvimento, dominada pela varredura antivírus do binário, e é reportada à parte.
@@ -117,7 +117,7 @@ A altura de linha depende apenas das métricas da fonte e de `w:spacing`.
 | Mínimo (`atLeast`) | o maior entre o valor em pontos e o espaçamento simples |
 | Exato (`exact`) | o valor em pontos |
 
-`docGrid` fica fora: `linePitch` de 240, 360 e 420 twips produzem a mesma altura de linha do Word. O fator 1,298 vale apenas para faces com caracteres han.
+`docGrid` com `type="lines"` arredonda todo espaçamento automático para o próximo múltiplo inteiro de `linePitch`, somente no espaçamento simples: um espaçamento múltiplo mantém a altura natural. Medido contra o Word: 11 pt de SimSun numa grade de 18 pt avança 18 pt, 10,5 pt de Microsoft YaHei em 15,6 pt avança 31,2 pt. `exact` e `atLeast` anulam a grade.
 
 Cada linha usa a altura da maior fonte que contém, então uma linha só com latim é mais baixa que uma linha CJK do mesmo parágrafo. O controle de viúvas e órfãs mantém duas linhas do parágrafo de cada lado da quebra de página.
 
@@ -135,7 +135,7 @@ Linhas de tabela se dividem no pé da página conforme o espaço restante; linha
 | Marcas d'água e formas em cabeçalhos | ignoradas |
 | Espaçamento automático latino–CJK | não implementado |
 | Texto bidirecional, modelagem complexa | os caracteres mantêm a ordem do documento; árabe e escritas índicas não são ligados nem reordenados |
-| `docGrid type="lines"` | o espaçamento entre linhas não se ajusta à grade; um parágrafo mais alto que o passo mantém sua altura natural |
+| `docGrid` com espaçamento múltiplo | as linhas se ajustam à grade, mas `line=278` do modelo padrão ainda pagina mais solto que o Word (`zh-toc` 6 páginas contra 7) |
 
 O Word pode usar uma face que o documento não declara (na máquina de desenvolvimento, `zh-10p` declara SimSun enquanto o Word desenha com Microsoft YaHei); uma face diferente altera necessariamente a contagem de páginas, então as comparações fixam uma só fonte.
 
