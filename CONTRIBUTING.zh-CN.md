@@ -54,6 +54,16 @@ python scripts/paginate-compare.py samples/manual --font <与 Word 相同的字�
 
 英文是基准文本。根目录下 `README.md` 另有九个译本；改动某一节时，所有 `README.*.md` 同步修改，章节顺序与表格结构保持一致。`CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md` 各有英文与简体中文两版，两版同时修改。
 
+## 星标历史图
+
+`docs/assets/star-history.svg` 由脚本生成，不手工编辑：
+
+```
+GH_TOKEN=<token> python scripts/star-history.py
+```
+
+`.github/workflows/star-history.yml` 每周用 `GITHUB_TOKEN` 执行同一命令并提交结果。仓库改名或迁移后需重新生成，图中坐标按完整仓库名取数。
+
 ## 提交
 
 - 一个提交只做一件事。

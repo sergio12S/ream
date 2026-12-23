@@ -54,6 +54,16 @@ python scripts/paginate-compare.py samples/manual --font <the font Word used>
 
 English is the canonical text. `README.md` has nine translations in the repository root; a change to a section means the same edit in every `README.*.md` file, keeping the section order and the tables identical. `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` exist in English and 简体中文, and both versions change together.
 
+## Star history chart
+
+`docs/assets/star-history.svg` is generated, never edited by hand:
+
+```
+GH_TOKEN=<token> python scripts/star-history.py
+```
+
+`.github/workflows/star-history.yml` runs the same command weekly with `GITHUB_TOKEN` and commits the result. Regenerate it after the repository is renamed or moved, since the layout takes the full name.
+
 ## Commits
 
 - One commit does one thing.

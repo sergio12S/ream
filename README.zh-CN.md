@@ -37,6 +37,7 @@ Ream 用单个静态二进制把 `.docx` 渲染为 PDF。它自带 ZIP 读取、
 - [多语言版本](#多语言版本)
 - [参与](#参与)
 - [许可](#许可)
+- [星标历史](#星标历史)
 
 ## 适用范围
 
@@ -168,3 +169,9 @@ README 各语言版本与英文同步维护。`CONTRIBUTING.md`、`CHANGELOG.md`
 ## 许可
 
 MIT OR Apache-2.0，二者任选。全文见 `LICENSE-MIT` 与 `LICENSE-APACHE`。
+
+## 星标历史
+
+[![星标历史](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+
+`scripts/star-history.py` 从 GitHub API 读取每颗星标的时间并画出这张图，`.github/workflows/star-history.yml` 每周刷新一次并提交结果。图片存放在仓库内，仓库仍为私有时也能正常显示，也不依赖第三方的缓存。仓库公开后，链接跳转到 star-history.com 上的实时曲线。

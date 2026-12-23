@@ -37,6 +37,7 @@ O Ream renderiza `.docx` em PDF a partir de um único binário estático. Ele ca
 - [Traduções](#traduções)
 - [Contribuição](#contribuição)
 - [Licença](#licença)
+- [Histórico de estrelas](#histórico-de-estrelas)
 
 ## Escopo
 
@@ -168,3 +169,9 @@ Veja [CONTRIBUTING.md](CONTRIBUTING.md). Relatos de segurança seguem [SECURITY.
 ## Licença
 
 MIT OR Apache-2.0, à escolha. Textos completos em `LICENSE-MIT` e `LICENSE-APACHE`.
+
+## Histórico de estrelas
+
+[![Histórico de estrelas](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+
+`scripts/star-history.py` lê os horários das estrelas na API do GitHub e desenha este gráfico; `.github/workflows/star-history.yml` atualiza toda semana e confirma o resultado. A imagem fica no repositório, então aparece mesmo com o repositório privado e não depende de cache de terceiros. O link abre o gráfico ao vivo em star-history.com quando o repositório for público.

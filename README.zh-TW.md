@@ -37,6 +37,7 @@ Ream 以單一靜態執行檔把 `.docx` 算繪為 PDF。它自帶 ZIP 讀取、
 - [多語版本](#多語版本)
 - [參與](#參與)
 - [授權](#授權)
+- [星標歷史](#星標歷史)
 
 ## 適用範圍
 
@@ -168,3 +169,9 @@ Word 可能使用文件未宣告的字面（開發機上 `zh-10p` 宣告宋體�
 ## 授權
 
 MIT OR Apache-2.0，兩者任選。全文見 `LICENSE-MIT` 與 `LICENSE-APACHE`。
+
+## 星標歷史
+
+[![星標歷史](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+
+`scripts/star-history.py` 從 GitHub API 讀取每顆星標的時間並畫出這張圖，`.github/workflows/star-history.yml` 每週刷新一次並提交結果。圖片存放在儲存庫內，儲存庫仍為私有時也能正常顯示，也不依賴第三方的快取。儲存庫公開後，連結跳轉到 star-history.com 上的即時曲線。

@@ -37,6 +37,7 @@ Ream renders `.docx` to PDF from one static binary. It carries its own ZIP reade
 - [Translations](#translations)
 - [Contributing](#contributing)
 - [License](#license)
+- [Star history](#star-history)
 
 ## Scope
 
@@ -168,3 +169,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports follow [SECURITY.md](SE
 ## License
 
 MIT OR Apache-2.0, at your option. Full texts in `LICENSE-MIT` and `LICENSE-APACHE`.
+
+## Star history
+
+[![Star history](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+
+`scripts/star-history.py` reads the star timestamps from the GitHub API and draws this chart; `.github/workflows/star-history.yml` refreshes it every week and commits the result. The image lives in the repository, so it renders while the repository is private and does not depend on a third-party cache. The link opens the live chart on star-history.com after the repository becomes public.

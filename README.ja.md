@@ -37,6 +37,7 @@ Ream は単一の静的バイナリで `.docx` を PDF にレンダリングす�
 - [翻訳](#翻訳)
 - [コントリビュート](#コントリビュート)
 - [ライセンス](#ライセンス)
+- [スター履歴](#スター履歴)
 
 ## 対象範囲
 
@@ -168,3 +169,9 @@ Word は文書が宣言していない書体を使うことがある（開発機
 ## ライセンス
 
 MIT OR Apache-2.0、いずれかを選択。全文は `LICENSE-MIT` と `LICENSE-APACHE`。
+
+## スター履歴
+
+[![スター履歴](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+
+`scripts/star-history.py` が GitHub API からスターの時刻を読み取り、この図を描く。`.github/workflows/star-history.yml` が毎週更新して結果をコミットする。画像はリポジトリ内にあるため、リポジトリが非公開でも表示され、第三者のキャッシュにも依存しない。公開後、リンクは star-history.com の最新グラフを開く。

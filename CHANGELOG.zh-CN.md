@@ -24,11 +24,13 @@
 ### 文档
 
 - README 提供十种语言：English、简体中文、繁體中文、日本語、한국어、Español、Français、Deutsch、Русский、Português (BR)。各版本顶部有语言切换，章节顺序与表格结构一致。
-- `CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md` 提供英文与简体中文两个版本。
+- `CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md` 提供英文与简体中文两个版本。
+- 星标历史图：`scripts/star-history.py` 从 GitHub 星标接口取数，生成 `docs/assets/star-history.svg`，由每周执行的工作流提交刷新结果。
 
 ### 变更
 
 - `cant_split_row_moves_whole` 改为与“单独排版的整行”比较分片高度，不再用页号断言，结果不再受平台字体影响。
+- CI 步骤名改为英文；仅改动 `**.md` 或 `docs/assets/**` 的推送不再触发构建。
 
 ### 已知限制
 

@@ -3,7 +3,13 @@ name: ci
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/assets/**"
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/assets/**"
   workflow_dispatch:
 
 env:
@@ -24,23 +30,23 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
 
-      - name: 安装中文字体
+      - name: Install CJK fonts
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
 
-      - name: 格式
+      - name: Format
         run: cargo fmt --all -- --check
 
-      - name: lint
+      - name: Lint
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: 单元与集成测试
+      - name: Unit and integration tests
         run: cargo test --release --all
 
-      - name: 构建
+      - name: Build
         run: cargo build --release
 
-      - name: 可执行文件不超过 2 MB
+      - name: Binary under 2 MB
         shell: bash
         run: |
           exe=target/release/ream

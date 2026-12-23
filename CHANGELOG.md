@@ -24,11 +24,13 @@ First usable release, single binary of 709,120 B.
 ### Documentation
 
 - README in ten languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Русский, Português (BR). Each file carries the language switcher, the same section order and the same tables.
-- `CONTRIBUTING.md`, `CHANGELOG.md` and `SECURITY.md` in English and 简体中文.
+- `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` in English and 简体中文.
+- Star history chart: `scripts/star-history.py` renders `docs/assets/star-history.svg` from the GitHub stargazers endpoint, and a weekly workflow commits the refreshed file.
 
 ### Changed
 
 - `cant_split_row_moves_whole` compares fragment heights with the row measured on its own page instead of with page numbers, so platform fonts no longer decide the result.
+- CI step names are English, and a push that only touches `**.md` or `docs/assets/**` no longer starts a build.
 
 ### Known limits
 

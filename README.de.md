@@ -37,6 +37,7 @@ Ream rendert `.docx` mit einem einzigen statischen Binary nach PDF. Es bringt ei
 - [Übersetzungen](#übersetzungen)
 - [Mitwirken](#mitwirken)
 - [Lizenz](#lizenz)
+- [Sternverlauf](#sternverlauf)
 
 ## Umfang
 
@@ -168,3 +169,9 @@ Siehe [CONTRIBUTING.md](CONTRIBUTING.md). Sicherheitsmeldungen folgen [SECURITY.
 ## Lizenz
 
 MIT OR Apache-2.0, nach Wahl. Volltexte in `LICENSE-MIT` und `LICENSE-APACHE`.
+
+## Sternverlauf
+
+[![Sternverlauf](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+
+`scripts/star-history.py` liest die Zeitstempel der Sterne über die GitHub-API und zeichnet diese Kurve; `.github/workflows/star-history.yml` erneuert sie wöchentlich und committet das Ergebnis. Das Bild liegt im Repository und wird deshalb auch im privaten Zustand angezeigt, ohne Cache eines Dritten. Der Link öffnet nach der Veröffentlichung den Live-Verlauf auf star-history.com.

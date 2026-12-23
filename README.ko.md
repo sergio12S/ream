@@ -37,6 +37,7 @@ Ream은 단일 정적 바이너리로 `.docx`를 PDF로 렌더링한다. ZIP 읽
 - [번역](#번역)
 - [기여](#기여)
 - [라이선스](#라이선스)
+- [스타 기록](#스타-기록)
 
 ## 범위
 
@@ -168,3 +169,9 @@ Word는 문서가 선언하지 않은 서체를 쓸 수 있다(개발 장비에�
 ## 라이선스
 
 MIT OR Apache-2.0, 둘 중 선택. 전문은 `LICENSE-MIT`와 `LICENSE-APACHE`.
+
+## 스타 기록
+
+[![스타 기록](docs/assets/star-history.svg)](https://star-history.com/#tanlei888/ream&Date)
+
+`scripts/star-history.py`가 GitHub API에서 스타 시각을 읽어 이 그래프를 그린다. `.github/workflows/star-history.yml`이 매주 갱신해 결과를 커밋한다. 이미지가 저장소 안에 있어 비공개 상태에서도 표시되며 제3자 캐시에 의존하지 않는다. 저장소가 공개되면 링크는 star-history.com의 실시간 그래프를 연다.
