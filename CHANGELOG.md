@@ -6,7 +6,7 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [Unreleased]
 
-The release binary is 766,976 B (still below the 2 MB target).
+The release binary is 769,024 B (still below the 2 MB target).
 
 ### Added
 
@@ -26,11 +26,14 @@ The release binary is 766,976 B (still below the 2 MB target).
 - Adjacent paragraphs on the same page separate by `max(after, before)` instead of summing both; deferred space after resets at page breaks.
 - Paragraphs inside table cells inherit line spacing from the table style's `pPr` (`tblStyle` or default table style) over `docDefaults` unless the paragraph or its paragraph style sets `w:line`.
 - Dot leaders snap to a page-origin grid whose pitch is the dot glyph advance rounded to twips, matching Word's dot count and positions on `zh-toc` and `zh-tabs`.
+- Empty `a:ea` theme slots resolve script fonts from `<a:font script="...">` using `w:themeFontLang` `w:eastAsia` (`Jpan`, `Hang`, `Hant`, `Hans`); non-script languages keep the existing fallback. With built-in font resolution (no `--font`) 18/18 manual page counts match Word, including `zh-10p` (14 pages).
+- Han glyphs missing from the chosen East Asian face fall back to Microsoft YaHei before SimSun; `ＭＳ 明朝` / `MS Mincho` resolves to `msmincho` or `msgothic` when Mincho is not installed.
+- Baselines inside table cells center the single-spaced font box vertically instead of using the first glyph's ascent, matching Word's mixed-font cell baselines.
 
 ### Documentation
 
 - `scripts/paginate-compare.py` no longer implies `--single` with `--font` and reports per-page non-whitespace character-multiset overlap (Sørensen–Dice).
-- README measurements, pagination model and known gaps updated in all ten languages: 15/15 corpus page-count parity, 177/177 pages on `bug65649`, and 18/18 manual samples matching Word's page counts with 100.00 % mean per-page character overlap under `--font`.
+- README measurements, pagination model and known gaps updated in all ten languages: 15/15 corpus page-count parity, 177/177 pages on `bug65649`, and 18/18 manual samples matching Word's page counts both with `--font` and with default font resolution (mean per-page character overlap 99.86 %, `zh-table` 97.53 % from a one-row page-boundary shift).
 
 ## [0.1.0] - 2026-12-23
 

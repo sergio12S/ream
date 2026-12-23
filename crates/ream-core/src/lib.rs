@@ -11,7 +11,7 @@ pub mod theme;
 
 /// Families that carry Han glyphs, so a document naming one needs no fallback face.
 fn is_han_family(name: &str) -> bool {
-    const HAN: [&str; 22] = [
+    const HAN: [&str; 24] = [
         "宋体",
         "SimSun",
         "新宋体",
@@ -29,11 +29,13 @@ fn is_han_family(name: &str) -> bool {
         "微软雅黑",
         "Microsoft YaHei",
         "MS Mincho",
+        "ＭＳ 明朝",
+        "MS Gothic",
+        "ＭＳ ゴシック",
         "Yu Mincho",
         "Yu Gothic",
         "Meiryo",
         "Malgun Gothic",
-        "PingFang SC",
     ];
     HAN.iter().any(|h| name.eq_ignore_ascii_case(h))
 }
@@ -209,6 +211,22 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
         Some(Ok(s)) => theme::parse_theme(&s),
         _ => theme::Theme::default(),
     };
+    let settings_xml = c.read("word/settings.xml").and_then(|r| r.ok());
+    if let Some(x) = &settings_xml {
+        let mut r = xml::reader(x);
+        while let Ok(ev) = r.read_event() {
+            let e = match ev {
+                Event::Eof => break,
+                Event::Empty(e) | Event::Start(e) => e,
+                _ => continue,
+            };
+            if e.local_name().as_ref() == b"themeFontLang" {
+                if let Some(lang) = xml::attr(&e, b"eastAsia") {
+                    theme.lang_ea = Some(lang);
+                }
+            }
+        }
+    }
     let styles = match c.read("word/styles.xml") {
         Some(Ok(s)) => {
             theme.hans = east_asian_is_chinese(&s);
@@ -218,9 +236,9 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
     };
     // Default tab interval: take `defaultTabStop` from `settings.xml`, else 720 twips.
     // `evenAndOddHeaders` lives in the same file, so this pass reads both.
-    let (default_tab, even_odd) = match c.read("word/settings.xml") {
-        Some(Ok(x)) => {
-            let mut r = xml::reader(&x);
+    let (default_tab, even_odd) = match &settings_xml {
+        Some(x) => {
+            let mut r = xml::reader(x);
             let mut v = 36.0f32;
             let mut tab_done = false;
             let mut even = false;
@@ -243,7 +261,7 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
             }
             (v, even)
         }
-        _ => (36.0, false),
+        None => (36.0, false),
     };
 
     let Rels {
@@ -475,10 +493,12 @@ pub fn convert(
         collect_chars(&parsed.doc, &mut chars);
         // Han text under faces that cannot draw it lands on the platform Han face, so load one
         // unless the document itself names a Han family.
-        if chars.iter().any(|&c| crate::layout::is_cjk(c))
-            && !names.iter().any(|n| is_han_family(n))
-        {
-            names.insert("宋体".to_string());
+        if chars.iter().any(|&c| crate::layout::is_cjk(c)) {
+            if !names.iter().any(|n| is_han_family(n)) {
+                names.insert("宋体".to_string());
+            }
+            // Preferred platform face for Han glyphs missing from a named CJK font.
+            names.insert("Microsoft YaHei".to_string());
         }
     }
     let tf = std::time::Instant::now();

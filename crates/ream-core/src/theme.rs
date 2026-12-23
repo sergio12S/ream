@@ -8,6 +8,9 @@ pub struct FontGroup {
     pub latin: String,
     pub ea: String,
     pub hans: String,
+    pub hant: String,
+    pub jpan: String,
+    pub hang: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -17,6 +20,8 @@ pub struct Theme {
     /// Whether the `script="Hans"` mapping applies. Word keys it to the run language, so a
     /// document whose East Asian language is not Chinese takes its default face instead.
     pub hans: bool,
+    /// East Asian language tag (`w:themeFontLang` / `w:lang`), used to pick script theme fonts.
+    pub lang_ea: Option<String>,
 }
 
 impl Theme {
@@ -37,12 +42,39 @@ impl Theme {
     /// East Asian font behind `w:eastAsiaTheme`.
     pub fn east_asian_for(&self, key: &str) -> Option<String> {
         let g = self.group(key);
-        let pick = if g.ea.is_empty() && self.hans {
-            &g.hans
-        } else {
-            &g.ea
-        };
+        if !g.ea.is_empty() {
+            return Some(g.ea.clone());
+        }
+        if let Some(l) = self.lang_ea.as_deref().map(|s| s.to_ascii_lowercase()) {
+            let script = if l.starts_with("ja") {
+                Some(&g.jpan)
+            } else if l.starts_with("ko") {
+                Some(&g.hang)
+            } else if l.starts_with("zh-tw")
+                || l.starts_with("zh-hk")
+                || l.starts_with("zh-mo")
+                || l.starts_with("zh-hant")
+            {
+                Some(&g.hant)
+            } else if l.starts_with("zh") {
+                Some(&g.hans)
+            } else {
+                None
+            };
+            if let Some(face) = script.filter(|s| !s.is_empty()) {
+                return Some(face.clone());
+            }
+        }
+        let pick = if self.hans { &g.hans } else { &g.ea };
         (!pick.is_empty()).then(|| pick.clone())
+    }
+}
+
+fn g_mut(t: &mut Theme, major: bool) -> &mut FontGroup {
+    if major {
+        &mut t.major
+    } else {
+        &mut t.minor
     }
 }
 
@@ -73,15 +105,16 @@ pub fn parse_theme(xml: &str) -> Theme {
                     }
                     b"ea" if major => t.major.ea = attr(&e, b"typeface").unwrap_or_default(),
                     b"ea" if minor => t.minor.ea = attr(&e, b"typeface").unwrap_or_default(),
-                    b"font"
-                        if (major || minor) && attr(&e, b"script").as_deref() == Some("Hans") =>
-                    {
+                    b"font" if major || minor => {
                         let face = attr(&e, b"typeface").unwrap_or_default();
-                        if major {
-                            t.major.hans = face;
-                        } else {
-                            t.minor.hans = face;
-                        }
+                        let slot = match attr(&e, b"script").as_deref() {
+                            Some("Hans") => &mut g_mut(&mut t, major).hans,
+                            Some("Hant") => &mut g_mut(&mut t, major).hant,
+                            Some("Jpan") => &mut g_mut(&mut t, major).jpan,
+                            Some("Hang") => &mut g_mut(&mut t, major).hang,
+                            _ => continue,
+                        };
+                        *slot = face;
                     }
                     _ => {}
                 }
@@ -99,4 +132,67 @@ pub fn parse_theme(xml: &str) -> Theme {
         }
     }
     t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const THEME_XML: &str = r#"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+        <a:themeElements><a:fontScheme name="t">
+            <a:majorFont><a:latin typeface="Cambria"/><a:ea typeface="MajorEa"/>
+                <a:font script="Hans" typeface="SimSun"/><a:font script="Jpan" typeface="MS Mincho"/></a:majorFont>
+            <a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/>
+                <a:font script="Hans" typeface="DengXian"/><a:font script="Hant" typeface="PMingLiU"/>
+                <a:font script="Jpan" typeface="MS Mincho"/><a:font script="Hang" typeface="Malgun Gothic"/></a:minorFont>
+        </a:fontScheme></a:themeElements></a:theme>"#;
+
+    #[test]
+    fn minor_ea_follows_theme_font_lang_script() {
+        let mut t = parse_theme(THEME_XML);
+        t.hans = false;
+        t.lang_ea = Some("ja-JP".to_string());
+        assert_eq!(
+            t.east_asian_for("minorEastAsia").as_deref(),
+            Some("MS Mincho")
+        );
+
+        t.lang_ea = Some("ko-KR".to_string());
+        assert_eq!(
+            t.east_asian_for("minorEastAsia").as_deref(),
+            Some("Malgun Gothic")
+        );
+
+        t.lang_ea = Some("zh-TW".to_string());
+        assert_eq!(
+            t.east_asian_for("minorEastAsia").as_deref(),
+            Some("PMingLiU")
+        );
+
+        t.lang_ea = Some("zh-CN".to_string());
+        assert_eq!(
+            t.east_asian_for("minorEastAsia").as_deref(),
+            Some("DengXian")
+        );
+
+        t.lang_ea = Some("ja-JP".to_string());
+        assert_eq!(
+            t.east_asian_for("majorEastAsia").as_deref(),
+            Some("MajorEa")
+        );
+    }
+
+    #[test]
+    fn non_script_language_keeps_existing_fallback() {
+        let mut t = parse_theme(THEME_XML);
+        t.hans = false;
+        t.lang_ea = Some("en-US".to_string());
+        assert_eq!(t.east_asian_for("minorEastAsia"), None);
+
+        t.hans = true;
+        assert_eq!(
+            t.east_asian_for("minorEastAsia").as_deref(),
+            Some("DengXian")
+        );
+    }
 }

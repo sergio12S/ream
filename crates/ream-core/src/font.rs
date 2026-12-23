@@ -59,6 +59,10 @@ const ALIASES: &[(&str, &str, u32)] = &[
     ("consolas", "consola", 0),
     ("segoeui", "segoeui", 0),
     ("couriernew", "cour", 0),
+    ("msmincho", "msmincho", 0),
+    ("ＭＳ 明朝", "msmincho", 0),
+    ("msgothic", "msgothic", 0),
+    ("ＭＳ ゴシック", "msgothic", 0),
 ];
 
 /// Families tried in order for characters no loaded face covers, script by script. Windows,
@@ -175,6 +179,17 @@ impl FontSet {
 
     /// Find a path by font-file stem: try known extensions first, then build the directory index.
     fn lookup(&mut self, stem: &str) -> Option<PathBuf> {
+        self.lookup_stem(stem).or_else(|| {
+            // MS Mincho is optional on Windows; MS Gothic shares its JIS coverage and metrics.
+            if stem == "msmincho" {
+                self.lookup_stem("msgothic")
+            } else {
+                None
+            }
+        })
+    }
+
+    fn lookup_stem(&mut self, stem: &str) -> Option<PathBuf> {
         for d in &self.dirs {
             for ext in ["ttf", "ttc", "otf", "TTF", "TTC", "OTF"] {
                 let p = d.join(format!("{}.{}", stem, ext));

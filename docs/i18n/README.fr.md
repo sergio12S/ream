@@ -13,7 +13,7 @@ Sans Office. Sans LibreOffice. Sans Chromium. Sans Skia. Sans Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilation)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilation)
-[![Binary](https://img.shields.io/badge/binary-749%20KB-success.svg)](#mesures)
+[![Binary](https://img.shields.io/badge/binary-751%20KB-success.svg)](#mesures)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traductions)
 
 [Sommaire](#sommaire) · [Compilation](#compilation) · [Utilisation](#utilisation) · [Polices](#polices) · [Mesures](#mesures) · [Écarts connus](#écarts-connus) · [Contribution](#contribution)
@@ -55,7 +55,7 @@ Les hyperliens de `w:hyperlink` deviennent des annotations de lien sur le même 
 cargo build --release
 ```
 
-Le binaire apparaît dans `target/release/ream` (`ream.exe` sous Windows). Le profil release applique `opt-level="z"`, LTO, `codegen-units=1`, `strip` et `panic=abort` ; la taille obtenue est de 766 976 o.
+Le binaire apparaît dans `target/release/ream` (`ream.exe` sous Windows). Le profil release applique `opt-level="z"`, LTO, `codegen-units=1`, `strip` et `panic=abort` ; la taille obtenue est de 769 024 o.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` rétablit l'emplacement de rustup et transmet ses arguments, pour les shells qui n'héritent pas de l'environnement de la chaîne d'outils. Sous Windows, si le chemin du projet contient des caractères non ASCII, il faut rediriger `target-dir` vers un chemin ASCII, sinon lld échoue à l'édition de liens ; ce réglage vit dans un `.cargo/config.toml` local et n'est pas suivi.
 
@@ -80,12 +80,12 @@ ream --version
 
 ## Polices
 
-Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `fontScheme` de `theme1.xml` (`latin`, `ea`, `script="Hans"`). L'ordre de résolution est la table d'alias chinois (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), puis un index de répertoire construit à la demande, environ 6 ms à froid.
+Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `fontScheme` de `theme1.xml` (`latin`, `ea`, `script="Hans"`, `"Hant"`, `"Jpan"`, `"Hang"`). L'ordre de résolution est la table d'alias chinois (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), puis un index de répertoire construit à la demande, environ 6 ms à froid.
 
 - Les caractères CJK et latins d'un même run peuvent utiliser des fontes distinctes : chaque caractère est classé et occupe son propre emplacement, avec repli sur la police secondaire puis la police par défaut quand un glyphe manque.
 - Les caractères qu'aucune police choisie ne peut dessiner passent à des familles système par écriture (hangul, thaï, devanagari, hébreu, arabe, symboles), chargées à la demande. Les écritures de droite à gauche et cursives conservent l'ordre des caractères du document : rien n'est réordonné ni façonné.
 - Le texte han et les lettres ou chiffres latins sont séparés d'un quart de cadratin de chaque côté, selon `autoSpaceDE` et `autoSpaceDN` ; chaque paragraphe peut le désactiver.
-- Un thème sans police d'Asie orientale ne recourt à `script="Hans"` que pour le chinois ; un texte dont `w:lang` est une autre langue prend la police par défaut du moteur, comme Word.
+- Quand `a:ea` du thème est vide, la résolution Asie de l'Est choisit d'abord `<a:font script="...">` selon `w:themeFontLang` `w:eastAsia` (`ja` → `Jpan`, `ko` → `Hang`, `zh-TW`/`zh-HK`/`zh-MO` → `Hant`, `zh` → `Hans`) ; `script="Hans"` ne reste qu'un repli pour le chinois. Si `MS Mincho` est absent, `MS Gothic` le remplace avec les mêmes métriques et la même couverture JIS.
 - Le `lineGap` de la police n'entre pas dans la hauteur : Word ne compte que l'ascendante et la descendante, donc une police qui déclare un gap (SimSun, Times) ne grandit pas.
 - Le texte han d'un run qui ne nomme qu'une police latine est tracé avec la police han de la plateforme, dont les métriques fixent la hauteur.
 - La hauteur de ligne vaut `(ascender - descender) / upem` de la police du premier caractère, multipliée par la constante de marge de Word.
@@ -96,7 +96,7 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 
 | Élément | Cible | Actuel |
 |---|---|---|
-| Binaire de publication | ≤ 2 Mo | 766 976 o |
+| Binaire de publication | ≤ 2 Mo | 769 024 o |
 | 14 pages, 12 572 glyphes, 3 polices | ≤ 60 ms | 49,0 ms |
 | 1 page, 291 glyphes, 5 polices | — | 34,5 ms |
 | 1 page, deux images, 59 glyphes | — | 28,6 ms |
@@ -105,11 +105,11 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 | 1 page, tabulations, 344 glyphes | — | 28,1 ms |
 | Mémoire résidente maximale | ≤ 30 Mo | 23,5 Mo |
 | Sortie, 14 pages en chinois, une fonte | ≤ 5× l'entrée + 120 Ko | 65 505 o pour 38 160 o |
-| Nombre de pages face à Word (même police via `--font`) | ≥ 90 % de concordance | 18/18 concordent en pages ; recouvrement moyen par page de multiensembles de caractères non blancs de 100,00 % |
+| Nombre de pages face à Word (même police via `--font`) | ≥ 90 % de concordance | 18/18 pages identiques ; chevauchement moyen des caractères par page de 99,86 % (17/18 à 100,00 %) |
 | Corpus, 128 documents publics | — | 115 convertis, 13 rejetés comme malformés, 55,5 ms en moyenne |
 | Pagination du corpus (15 documents avec PDF de référence Word) | — | 15/15 identiques à Word |
 
-Mesuré avec `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc` (sans `--single`), comparant page par page les multiensembles de caractères non blancs (Sørensen–Dice). Sans `--font`, avec le repli de polices intégré, 17/18 nombres de pages concordent (`zh-10p` fait 11 pages au lieu de 14).
+Mesuré avec `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc` (sans `--single`), comparant page par page les multiensembles de caractères non blancs (Sørensen–Dice). Sans `--font` (résolution intégrée des polices), les résultats sur cette machine sont identiques : 18/18 pages et 99,86 % de chevauchement moyen.
 
 Les durées couvrent le chargement des polices, l'analyse, la composition, le sous-ensemble et l'écriture, sans création de processus. Le démarrage à froid mesure 50–70 ms sur la machine de développement, dominé par l'analyse antivirus du binaire, et est rapporté à part.
 
@@ -132,7 +132,7 @@ Deux paragraphes adjacents sur la même page s'écartent de max(after du premier
 
 Les lignes de tableau se découpent en bas de page selon l'espace restant ; les lignes avec `trHeight` `exact` ou `cantSplit` passent entières, sauf si la ligne dépasse une page.
 
-Dans les cellules de tableau, l'interligne suit les mêmes règles `w:spacing`. `tcBorders` définit l'épaisseur de chaque bord, y compris `nil`, et le texte s'enroule à l'intérieur des faces internes des bordures gauche et droite. Les fusions verticales sur plusieurs lignes (`w:vMerge`) partagent les hauteurs de lignes du groupe et n'affichent pas les filets horizontaux internes entre les lignes fusionnées. Le `pPr` du style de tableau (`tblStyle` ou style de tableau par défaut) impose son interligne au lieu de `docDefaults`, sauf si le paragraphe ou son style de paragraphe fixe `w:line`. Les points de suite (`w:leader="dot"`) suivent une grille ancrée à l'origine de page, d'un pas égal à l'avance du point arrondie aux twips ; chaque case se termine avant le texte aligné.
+Dans les cellules de tableau, l'interligne suit les mêmes règles `w:spacing`. `tcBorders` définit l'épaisseur de chaque bord, y compris `nil`, et le texte s'enroule à l'intérieur des faces internes des bordures gauche et droite. Les fusions verticales sur plusieurs lignes (`w:vMerge`) partagent les hauteurs de lignes du groupe et n'affichent pas les filets horizontaux internes entre les lignes fusionnées. Le `pPr` du style de tableau (`tblStyle` ou style de tableau par défaut) impose son interligne au lieu de `docDefaults`, sauf si le paragraphe ou son style de paragraphe fixe `w:line`. Les points de suite (`w:leader="dot"`) suivent une grille ancrée à l'origine de page, d'un pas égal à l'avance du point arrondie aux twips ; chaque case se termine avant le texte aligné. Dans les cellules de tableau, la ligne de base de chaque ligne centre verticalement la boîte de police à interligne simple (`(font_lh + ascent - descent) / 2`) au lieu de prendre l'ascendante du premier caractère.
 
 ## Écarts connus
 
@@ -141,7 +141,7 @@ Dans les cellules de tableau, l'interligne suit les mêmes règles `w:spacing`. 
 | `bug65649` (16 sections, 21 tableaux) | le nombre de pages correspond à Word (177) ; le titre de la section 6 tombe page 87 au lieu de la page 88 de Word |
 | Notes de bas de page dans les tableaux | les appels de notes dans les cellules ne sont pas encore rattachés à la zone de notes de la page ; 5 des 6 notes de `bug65649` tombent sur les mêmes pages que dans Word |
 | `cantSplit` | les lignes restent entières ; le corpus en contient 5 |
-| Position verticale des tableaux | Sur `zh-table` avec `--font`, le pas de ligne concorde avec Word (18,49 contre 18,48 pt), mais la ligne de base de la première ligne est environ 10,9 pt plus basse |
+| Position verticale du tableau | Le pas de ligne dans `zh-table` correspond à Word (18,49 contre 18,48 pt) et la ligne de base de `行1` est 2,64 pt au-dessus de Word (288,53 contre 291,17), mais des écarts de hauteur d'environ 0,5 pt sur les lignes précédentes repoussent la ligne 24 à la page suivante (97,53 % de chevauchement par page) |
 | Largeur des colonnes de tableau | 1–10 pt d'écart avec les largeurs résolues par Word |
 | Ligne de base des en-têtes | 0,2–2,6 pt sous celle de Word |
 | Filigranes et formes dans les en-têtes | ignorés |

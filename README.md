@@ -13,7 +13,7 @@ No Office. No LibreOffice. No Chromium. No Skia. No Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-749%20KB-success.svg)](#measurements)
+[![Binary](https://img.shields.io/badge/binary-751%20KB-success.svg)](#measurements)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#translations)
 
 [Contents](#contents) · [Build](#build) · [Usage](#usage) · [Fonts](#fonts) · [Measurements](#measurements) · [Known gaps](#known-gaps) · [Contributing](#contributing)
@@ -55,7 +55,7 @@ Hyperlinks from `w:hyperlink` runs become link annotations over the same rectang
 cargo build --release
 ```
 
-The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 766,976 B.
+The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 769,024 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restores the rustup location and forwards its arguments, for shells that do not inherit the toolchain environment. A Windows machine whose project path contains non-ASCII characters must redirect `target-dir` to an ASCII path or lld fails to link; that setting belongs in a local `.cargo/config.toml` and is not tracked.
 
@@ -80,12 +80,12 @@ ream --version
 
 ## Fonts
 
-Font names come from the document: `rFonts` in `styles.xml`, then the `fontScheme` of `theme1.xml` (`latin`, `ea`, `script="Hans"`). Resolution order is the Chinese alias table (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), then a lazily built directory index, which costs about 6 ms on a cold start.
+Font names come from the document: `rFonts` in `styles.xml`, then the `fontScheme` of `theme1.xml` (`latin`, `ea`, `script="Hans"`, `"Hant"`, `"Jpan"`, `"Hang"`). Resolution order is the Chinese alias table (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), then a lazily built directory index, which costs about 6 ms on a cold start.
 
 - CJK and Latin characters in one run may use different faces: each character is classified and takes its own slot, falling back to the secondary then the default font when a glyph is missing.
 - Characters no chosen face can draw fall back to script families loaded on demand (Hangul, Thai, Devanagari, Hebrew, Arabic, symbols). Right-to-left and cursive scripts keep the order the document gives them: nothing is reordered or shaped.
 - Han text and Latin letters or digits are separated by a quarter em on each side, as `autoSpaceDE` and `autoSpaceDN` direct; a paragraph can switch this off.
-- A theme that names no East Asian face falls back to `script="Hans"` only for Chinese; text whose `w:lang` is another language takes the renderer's default face, as Word does.
+- When a theme's `a:ea` is empty, `eastAsian` resolution first picks `<a:font script="...">` from `w:themeFontLang` `w:eastAsia` (`ja` → `Jpan`, `ko` → `Hang`, `zh-TW`/`zh-HK`/`zh-MO` → `Hant`, `zh` → `Hans`); `script="Hans"` applies as a fallback only for Chinese. A missing `MS Mincho` face falls back to `MS Gothic`, which shares its JIS coverage and metrics.
 - The font's `lineGap` stays out of the line height: Word spaces a line by ascender and descender alone, so a face that declares a gap (SimSun, Times) does not grow.
 - Han text in a run that names only a Latin face is drawn with the platform Han face, and that face's metrics set the line height.
 - Line height is `(ascender - descender) / upem` of the first character's font, multiplied by the Word headroom constant.
@@ -96,7 +96,7 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 
 | Item | Target | Current |
 |---|---|---|
-| Release binary | ≤ 2 MB | 766,976 B |
+| Release binary | ≤ 2 MB | 769,024 B |
 | 14 pages, 12,572 glyphs, 3 fonts | ≤ 60 ms | 49.0 ms |
 | 1 page, 291 glyphs, 5 fonts | — | 34.5 ms |
 | 1 page, two images, 59 glyphs | — | 28.6 ms |
@@ -105,11 +105,11 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 | 1 page, tab stops, 344 glyphs | — | 28.1 ms |
 | Peak resident memory | ≤ 30 MB | 23.5 MB |
 | Output, 14 pages Chinese, one face | ≤ 5× input + 120 KB | 65,505 B from 38,160 B |
-| Page count against Word export (same font via `--font`) | ≥ 90 % agreement | 18/18 match page count; mean per-page non-whitespace character overlap 100.00 % |
+| Page count against Word export (same font via `--font`) | ≥ 90 % agreement | 18/18 match page count; mean per-page non-whitespace character overlap 99.86 % (17/18 samples at 100.00 %) |
 | Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 55.5 ms mean |
 | Corpus page counts (15 documents with Word reference PDFs) | — | 15/15 match Word |
 
-Page parity is measured with `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc` (without `--single`), which compares non-whitespace character multisets page by page (Sørensen–Dice). With built-in font fallback and no `--font`, 17/18 page counts match (`zh-10p` is 11 pages instead of 14).
+Page parity is measured with `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc` (without `--single`), which compares non-whitespace character multisets page by page (Sørensen–Dice). Without `--font` (built-in font resolution) the numbers on this machine are identical: 18/18 page counts and 99.86 % mean character overlap.
 
 Timings cover font loading, parsing, layout, subsetting and writing, without process creation. Cold start measures 50–70 ms on the development machine, dominated by security-software scanning of the binary, and is reported separately.
 
@@ -132,7 +132,7 @@ Adjacent paragraphs on the same page separate by max(previous after, next before
 
 Table rows split at the page bottom by remaining space; rows with `exact` `trHeight` or `cantSplit` move whole, unless the row is taller than the page.
 
-Inside table cells, paragraph line spacing follows the same `w:spacing` rules. `tcBorders` sets per-edge widths including `nil`; cell text wraps inside the inner faces of the left and right borders. Multi-row vertical merges (`w:vMerge`) share group row heights and omit internal horizontal rules between merged rows. The table style's `pPr` (`tblStyle` or the default table style) overrides `docDefaults` line spacing unless the paragraph or its paragraph style sets `w:line`. Dot leaders (`w:leader="dot"`) sit on a grid anchored at the page origin with pitch equal to the dot glyph advance rounded to twips, each slot ending before the aligned text.
+Inside table cells, paragraph line spacing follows the same `w:spacing` rules. `tcBorders` sets per-edge widths including `nil`; cell text wraps inside the inner faces of the left and right borders. Multi-row vertical merges (`w:vMerge`) share group row heights and omit internal horizontal rules between merged rows. The table style's `pPr` (`tblStyle` or the default table style) overrides `docDefaults` line spacing unless the paragraph or its paragraph style sets `w:line`. Dot leaders (`w:leader="dot"`) sit on a grid anchored at the page origin with pitch equal to the dot glyph advance rounded to twips, each slot ending before the aligned text. In table cells, each line's baseline centers the single-spaced font box (`(font_lh + ascent - descent) / 2`) rather than following the first glyph's ascent.
 
 ## Known gaps
 
@@ -141,7 +141,7 @@ Inside table cells, paragraph line spacing follows the same `w:spacing` rules. `
 | `bug65649` (16 sections, 21 tables) | page count matches Word (177); section 6 heading falls on page 87 instead of Word's 88 |
 | Footnotes inside tables | references inside table cells are not attached to the page footnote area; 5 of 6 footnotes in `bug65649` match Word's pages |
 | `cantSplit` | rows stay whole; corpus contains 5 such rows |
-| Table vertical position | `zh-table` row pitch matches Word with `--font` (18.49 vs 18.48 pt), but the first row baseline sits about 10.9 pt below Word's |
+| Table vertical position | `zh-table` row pitch matches Word (18.49 vs 18.48 pt) and the first `行1` baseline sits 2.64 pt above Word's (288.53 vs 291.17), but ~0.5 pt line-height differences on earlier rows push row 24 onto the next page (97.53 % per-page character overlap) |
 | Table column widths | 1–10 pt off Word's resolved widths |
 | Header baseline | 0.2–2.6 pt below Word's |
 | Watermarks, shapes in headers | skipped |

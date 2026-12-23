@@ -13,7 +13,7 @@ Sem Office. Sem LibreOffice. Sem Chromium. Sem Skia. Sem Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilação)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilação)
-[![Binary](https://img.shields.io/badge/binary-749%20KB-success.svg)](#medições)
+[![Binary](https://img.shields.io/badge/binary-751%20KB-success.svg)](#medições)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traduções)
 
 [Sumário](#sumário) · [Compilação](#compilação) · [Uso](#uso) · [Fontes](#fontes) · [Medições](#medições) · [Diferenças conhecidas](#diferenças-conhecidas) · [Contribuição](#contribuição)
@@ -55,7 +55,7 @@ Hiperlinks de `w:hyperlink` saem como anotações de link sobre o mesmo retângu
 cargo build --release
 ```
 
-O binário fica em `target/release/ream` (`ream.exe` no Windows). O perfil de release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` e `panic=abort`; o tamanho resultante é 766.976 B.
+O binário fica em `target/release/ream` (`ream.exe` no Windows). O perfil de release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` e `panic=abort`; o tamanho resultante é 769.024 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restaura o local do rustup e repassa seus argumentos, para shells que não herdam o ambiente do toolchain. No Windows, se o caminho do projeto tiver caracteres não ASCII, é preciso apontar `target-dir` para um caminho ASCII, senão o lld falha ao ligar; esse ajuste fica em um `.cargo/config.toml` local e não é versionado.
 
@@ -80,12 +80,12 @@ ream --version
 
 ## Fontes
 
-Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontScheme` de `theme1.xml` (`latin`, `ea`, `script="Hans"`). A ordem de resolução é a tabela de apelidos chineses (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri) e, em seguida, um índice de diretório criado sob demanda, que custa cerca de 6 ms na partida a frio.
+Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontScheme` de `theme1.xml` (`latin`, `ea`, `script="Hans"`, `"Hant"`, `"Jpan"`, `"Hang"`). A ordem de resolução é a tabela de apelidos chineses (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri) e, em seguida, um índice de diretório criado sob demanda, que custa cerca de 6 ms na partida a frio.
 
 - Caracteres CJK e latinos de um mesmo run podem usar faces diferentes: cada caractere é classificado e ocupa seu próprio espaço, caindo para a fonte secundária e depois para a padrão quando falta um glifo.
 - Caracteres que nenhuma fonte escolhida desenha passam a famílias do sistema por escrita (hangul, tailandês, devanagari, hebraico, árabe, símbolos), carregadas sob demanda. Escritas da direita para a esquerda e cursivas mantêm a ordem dos caracteres do documento: nada é reordenado nem modelado.
 - Texto han e letras ou dígitos latinos ficam separados por um quarto de em de cada lado, conforme `autoSpaceDE` e `autoSpaceDN`; cada parágrafo pode desativar isso.
-- Um tema sem fonte do Leste Asiático recorre a `script="Hans"` apenas para chinês; texto com outro `w:lang` usa a fonte padrão do renderizador, como no Word.
+- Quando `a:ea` do tema está vazio, a resolução do Leste Asiático escolhe primeiro `<a:font script="...">` conforme `w:themeFontLang` `w:eastAsia` (`ja` → `Jpan`, `ko` → `Hang`, `zh-TW`/`zh-HK`/`zh-MO` → `Hant`, `zh` → `Hans`); `script="Hans"` serve apenas de reserva para chinês. Sem `MS Mincho`, recua para `MS Gothic`, com as mesmas métricas e cobertura JIS.
 - O `lineGap` da fonte não entra na altura: o Word usa apenas ascendente e descendente, então uma fonte que declara folga (SimSun, Times) não cresce.
 - Texto han em um run que nomeia só uma fonte latina é desenhado com a fonte han da plataforma, e suas métricas definem a altura.
 - A altura de linha é `(ascender - descender) / upem` da fonte do primeiro caractere, multiplicada pela constante de folga do Word.
@@ -96,7 +96,7 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 
 | Item | Meta | Atual |
 |---|---|---|
-| Binário de release | ≤ 2 MB | 766.976 B |
+| Binário de release | ≤ 2 MB | 769.024 B |
 | 14 páginas, 12.572 glifos, 3 fontes | ≤ 60 ms | 49,0 ms |
 | 1 página, 291 glifos, 5 fontes | — | 34,5 ms |
 | 1 página, duas imagens, 59 glifos | — | 28,6 ms |
@@ -105,11 +105,11 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 | 1 página, tabulações, 344 glifos | — | 28,1 ms |
 | Memória residente de pico | ≤ 30 MB | 23,5 MB |
 | Saída, 14 páginas em chinês, uma face | ≤ 5× a entrada + 120 KB | 65.505 B de 38.160 B |
-| Contagem de páginas contra exportação do Word (mesma fonte via `--font`) | ≥ 90 % de concordância | 18/18 coincidem em páginas; sobreposição média por página de multiconjuntos de caracteres não brancos de 100,00 % |
+| Contagem de páginas contra exportação do Word (mesma fonte via `--font`) | ≥ 90 % de concordância | 18/18 páginas iguais; sobreposição média de caracteres por página de 99,86 % (17/18 em 100,00 %) |
 | Corpus, 128 documentos públicos | — | 115 convertidos, 13 rejeitados por malformação, 55,5 ms em média |
 | Contagem de páginas do corpus (15 documentos com PDF de referência do Word) | — | 15/15 coincidem com o Word |
 
-Medido com `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc` (sem `--single`), comparando multiconjuntos de caracteres não brancos página a página (Sørensen–Dice). Sem `--font`, com a resolução de fontes embutida, 17/18 contagens coincidem (`zh-10p` tem 11 páginas em vez de 14).
+Medido com `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc` (sem `--single`), comparando multiconjuntos de caracteres não brancos página a página (Sørensen–Dice). Sem `--font` (resolução de fontes embutida) os resultados nesta máquina são idênticos: 18/18 páginas e 99,86 % de sobreposição média.
 
 Os tempos cobrem carregamento de fontes, análise, composição, subsetting e escrita, sem criação de processo. A partida a frio mede 50–70 ms na máquina de desenvolvimento, dominada pela varredura antivírus do binário, e é reportada à parte.
 
@@ -132,7 +132,7 @@ Parágrafos adjacentes na mesma página se separam por max(after do anterior, be
 
 Linhas de tabela se dividem no pé da página conforme o espaço restante; linhas com `trHeight` `exact` ou `cantSplit` passam inteiras, a menos que a linha seja mais alta que uma página.
 
-Dentro das células de tabela, o espaçamento entre linhas segue as mesmas regras de `w:spacing`. `tcBorders` define larguras por borda, incluindo `nil`, e o texto quebra dentro das faces internas das bordas esquerda e direita. Mesclagens verticais de várias linhas (`w:vMerge`) compartilham as alturas de linha do grupo e omitem as linhas horizontais internas entre as linhas mescladas. O `pPr` do estilo de tabela (`tblStyle` ou estilo de tabela padrão) sobrepõe seu espaçamento ao do `docDefaults`, salvo quando o parágrafo ou seu estilo de parágrafo define `w:line`. Líderes de pontos (`w:leader="dot"`) seguem uma grade ancorada na origem da página com passo igual ao avanço do ponto arredondado a twips; cada casela termina antes do texto alinhado.
+Dentro das células de tabela, o espaçamento entre linhas segue as mesmas regras de `w:spacing`. `tcBorders` define larguras por borda, incluindo `nil`, e o texto quebra dentro das faces internas das bordas esquerda e direita. Mesclagens verticais de várias linhas (`w:vMerge`) compartilham as alturas de linha do grupo e omitem as linhas horizontais internas entre as linhas mescladas. O `pPr` do estilo de tabela (`tblStyle` ou estilo de tabela padrão) sobrepõe seu espaçamento ao do `docDefaults`, salvo quando o parágrafo ou seu estilo de parágrafo define `w:line`. Líderes de pontos (`w:leader="dot"`) seguem uma grade ancorada na origem da página com passo igual ao avanço do ponto arredondado a twips; cada casela termina antes do texto alinhado. Nas células de tabela, a linha de base de cada linha centraliza verticalmente a caixa da fonte em espaçamento simples (`(font_lh + ascent - descent) / 2`) em vez de usar o ascendente do primeiro caractere.
 
 ## Diferenças conhecidas
 
@@ -141,7 +141,7 @@ Dentro das células de tabela, o espaçamento entre linhas segue as mesmas regra
 | `bug65649` (16 seções, 21 tabelas) | a contagem de páginas coincide com o Word (177); o título da seção 6 cai na página 87 em vez da página 88 do Word |
 | Notas de rodapé em tabelas | referências de nota de rodapé em células ainda não são ligadas à área de notas da página; 5 de 6 notas em `bug65649` caem nas mesmas páginas do Word |
 | `cantSplit` | as linhas permanecem inteiras; o corpus tem 5 linhas assim |
-| Posição vertical das tabelas | Em `zh-table` com `--font`, o passo de linha coincide com o Word (18,49 contra 18,48 pt), mas a linha de base da primeira linha fica cerca de 10,9 pt abaixo |
+| Posição vertical da tabela | O passo de linha em `zh-table` coincide com o Word (18,49 contra 18,48 pt) e a linha de base de `行1` fica 2,64 pt acima do Word (288,53 contra 291,17), mas diferenças de cerca de 0,5 pt de altura nas linhas anteriores empurram a linha 24 para a página seguinte (97,53 % de sobreposição por página) |
 | Largura das colunas de tabela | 1–10 pt de diferença das larguras resolvidas pelo Word |
 | Linha de base do cabeçalho | 0,2–2,6 pt abaixo da do Word |
 | Marcas d'água e formas em cabeçalhos | ignoradas |

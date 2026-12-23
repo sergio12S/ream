@@ -13,7 +13,7 @@ Office도, LibreOffice도, Chromium도, Skia도, Typst도 필요 없다.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#빌드)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#빌드)
-[![Binary](https://img.shields.io/badge/binary-749%20KB-success.svg)](#측정값)
+[![Binary](https://img.shields.io/badge/binary-751%20KB-success.svg)](#측정값)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#번역)
 
 [목차](#목차) · [빌드](#빌드) · [사용법](#사용법) · [폰트](#폰트) · [측정값](#측정값) · [알려진 차이](#알려진-차이) · [기여](#기여)
@@ -55,7 +55,7 @@ Ream은 단일 정적 바이너리로 `.docx`를 PDF로 렌더링한다. ZIP 읽
 cargo build --release
 ```
 
-산출물은 `target/release/ream`(Windows는 `ream.exe`). 릴리스 프로파일은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic=abort`를 사용하며 크기는 766,976 B.
+산출물은 `target/release/ream`(Windows는 `ream.exe`). 릴리스 프로파일은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic=abort`를 사용하며 크기는 769,024 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1`은 rustup 위치를 복원하고 인자를 전달한다. 툴체인 환경을 상속하지 않는 셸용이다. Windows에서 프로젝트 경로에 비 ASCII 문자가 있으면 `target-dir`을 ASCII 경로로 지정해야 한다. 그렇지 않으면 lld 링크가 실패한다. 이 설정은 로컬 `.cargo/config.toml`에 두며 추적하지 않는다.
 
@@ -80,12 +80,12 @@ ream --version
 
 ## 폰트
 
-폰트 이름은 문서에서 가져온다. 먼저 `styles.xml`의 `rFonts`, 다음 `theme1.xml`의 `fontScheme`(`latin`, `ea`, `script="Hans"`). 해석 순서는 중국어 폰트 별칭표(SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), 이어서 필요할 때 만드는 디렉터리 인덱스이며 콜드 스타트에서 약 6 ms.
+폰트 이름은 문서에서 가져온다. 먼저 `styles.xml`의 `rFonts`, 다음 `theme1.xml`의 `fontScheme`(`latin`, `ea`, `script="Hans"`, `"Hant"`, `"Jpan"`, `"Hang"`). 해석 순서는 중국어 폰트 별칭표(SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), 이어서 필요할 때 만드는 디렉터리 인덱스이며 콜드 스타트에서 약 6 ms.
 
 - 같은 run 안의 CJK와 라틴 문자가 서로 다른 서체를 쓸 수 있다. 문자마다 분류해 각자의 슬롯에 배치하고, 글리프가 없으면 보조 폰트, 그다음 기본 폰트로 물러난다.
 - 선택한 글꼴이 그릴 수 없는 문자는 문자 체계별 시스템 글꼴(한글, 태국어, 데바나가리, 히브리어, 아랍어, 기호)로 실행 시 대체한다. 오른쪽에서 왼쪽으로 쓰는 문자와 필기체는 문서의 문자 순서를 유지하며 재배열이나 형태 결합을 하지 않는다.
 - 한자와 라틴 문자·숫자 경계에는 `autoSpaceDE`와 `autoSpaceDN`에 따라 양쪽 0.25 em 간격이 들어가고, 문단별로 끌 수 있다.
-- 테마가 동아시아 글꼴을 지정하지 않으면 `script="Hans"`는 중국어에만 적용되고, `w:lang`이 다른 언어이면 기본 글꼴을 쓴다(Word와 동일).
+- 테마의 `a:ea`가 비어 있으면 동아시아 글꼴 해석은 `w:themeFontLang`의 `w:eastAsia`에 따라 `<a:font script="...">`를 먼저 고른다(`ja` → `Jpan`, `ko` → `Hang`, `zh-TW`/`zh-HK`/`zh-MO` → `Hant`, `zh` → `Hans`). `script="Hans"`는 중국어 폴리백으로만 적용된다. `MS Mincho`가 없으면 지표와 JIS 글리프 범위가 같은 `MS Gothic`으로 대체한다.
 - 줄 높이는 어센더와 디센더만으로 정해지고 `lineGap`은 넣지 않는다. 갭을 선언한 글꼴(SimSun, Times)도 높아지지 않는다.
 - 라틴 글꼴만 지정한 run의 한자는 플랫폼 한자 글꼴로 그려지고, 줄 높이도 그 글꼴 메트릭으로 정해진다.
 - 줄 높이는 첫 문자 폰트의 `(ascender - descender) / upem`에 Word의 여유 상수를 곱한 값.
@@ -96,7 +96,7 @@ ream --version
 
 | 항목 | 목표 | 현재 |
 |---|---|---|
-| 릴리스 바이너리 | ≤ 2 MB | 766,976 B |
+| 릴리스 바이너리 | ≤ 2 MB | 769,024 B |
 | 14 페이지, 12,572 글리프, 폰트 3종 | ≤ 60 ms | 49.0 ms |
 | 1 페이지, 291 글리프, 폰트 5종 | — | 34.5 ms |
 | 1 페이지, 이미지 2장, 59 글리프 | — | 28.6 ms |
@@ -105,11 +105,11 @@ ream --version
 | 1 페이지, 탭 정지, 344 글리프 | — | 28.1 ms |
 | 최대 상주 메모리 | ≤ 30 MB | 23.5 MB |
 | 출력, 중국어 14 페이지, 단일 서체 | ≤ 입력의 5배 + 120 KB | 38,160 B → 65,505 B |
-| Word에서 낸 PDF와 페이지 수 비교(`--font`로 동일 글꼴 지정) | 일치율 ≥ 90 % | 18/18 페이지 수 일치, 비공백 문자 다중집합 기준 페이지별 평균 겹침 100.00 % |
+| Word에서 낸 PDF와 페이지 수 비교(`--font`로 동일 글꼴 지정) | 일치율 ≥ 90 % | 18/18 페이지 수 일치, 페이지별 비공백 문자 중복률 평균 99.86 %(17/18건 100.00%) |
 | 코퍼스, 공개 문서 128건 | — | 115건 변환, 13건은 잘못된 파일로 거부, 평균 55.5 ms |
 | 코퍼스 페이지 수(Word 참조 PDF 포함 15건) | — | 15/15 Word와 일치 |
 
-측정 명령은 `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc`(`--single` 없음)이며, 비공백 문자 다중집합을 페이지별로 비교한다(Sørensen–Dice). `--font` 없이 내장 글꼴 폴리백을 쓰면 17/18의 페이지 수가 일치한다(`zh-10p`는 14쪽 대신 11쪽).
+측정은 `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc`(`--single` 없음)으로 하며, 비공백 문자 다중집합을 페이지별로 비교한다(Sørensen–Dice). `--font` 없이 내장 글꼴 해석을 쓸 때도 이 환경에서는 결과가 같다(페이지 수 18/18 일치, 중복률 평균 99.86 %).
 
 소요 시간은 폰트 로딩, 파싱, 배치, 서브셋, 작성을 포함하며 프로세스 생성은 제외한다. 콜드 스타트는 개발 장비에서 50–70 ms로, 대부분 보안 소프트웨어의 바이너리 검사이며 따로 측정한다.
 
@@ -132,7 +132,7 @@ ream --version
 
 표의 행은 페이지 하단의 남은 공간에서 나뉜다. `trHeight`가 `exact`이거나 `cantSplit`이 붙은 행은 행 단위로 다음 페이지로 넘어간다. 다만 행이 한 페이지보다 높으면 나눈다.
 
-표 셀 안의 문단 줄 간격도 동일한 `w:spacing` 규칙을 따른다. `tcBorders`는 `nil`을 포함한 테두리별 너비를 지정하며, 텍스트는 좌우 테두리 안쪽 면 안에서 줄바꿈된다. 여러 행에 걸친 세로 병합(`w:vMerge`)은 그룹 전체의 행 높이를 공유하고 병합된 행 사이의 가로 구분선은 그리지 않는다. 표 스타일의 `pPr`(`tblStyle` 또는 기본 표 스타일) 줄 간격이 `docDefaults`를 덮어쓰며, 문단이나 문단 스타일이 `w:line`을 지정하면 그 값이 우선한다. 점 리더(`w:leader="dot"`)는 페이지 원점에 고정된 격자 위에 놓이며, 간격은 점 글리프 전진폭을 twip으로 반올림한 값이다. 각 점 슬롯은 정렬된 텍스트 시작점 앞에서 끝난다.
+표 셀 안의 문단 줄 간격도 동일한 `w:spacing` 규칙을 따른다. `tcBorders`는 `nil`을 포함한 테두리별 너비를 지정하며, 텍스트는 좌우 테두리 안쪽 면 안에서 줄바꿈된다. 여러 행에 걸친 세로 병합(`w:vMerge`)은 그룹 전체의 행 높이를 공유하고 병합된 행 사이의 가로 구분선은 그리지 않는다. 표 스타일의 `pPr`(`tblStyle` 또는 기본 표 스타일) 줄 간격이 `docDefaults`를 덮어쓰며, 문단이나 문단 스타일이 `w:line`을 지정하면 그 값이 우선한다. 점 리더(`w:leader="dot"`)는 페이지 원점에 고정된 격자 위에 놓이며, 간격은 점 글리프 전진폭을 twip으로 반올림한 값이다. 각 점 슬롯은 정렬된 텍스트 시작점 앞에서 끝난다. 표 셀 안에서 각 줄의 기준선은 첫 글자의 ascent 대신 단일 행 글꼴 상자를 수직으로 중앙 정렬한 위치에 놓인다(`(font_lh + ascent - descent) / 2`).
 
 ## 알려진 차이
 
@@ -141,7 +141,7 @@ ream --version
 | `bug65649`(구역 16, 표 21) | 총 페이지 수는 Word와 일치(177쪽). 6번째 절 제목은 87쪽에 오고 Word는 88쪽 |
 | 표 안 각주 | 셀 안 각주 참조가 아직 페이지 각주 영역에 연결되지 않음. `bug65649` 각주 6건 중 5건은 Word와 같은 쪽 |
 | `cantSplit` | 행이 나뉘지 않는다. 코퍼스에 해당 행 5개 |
-| 표 세로 위치 | `zh-table`은 `--font` 지정 시 행 간격이 Word와 일치하나(18.49 pt 대 18.48 pt), 첫 행 기준선이 약 10.9 pt 낮다 |
+| 표 세로 위치 | `zh-table`은 행 간격이 Word와 일치하고(18.49 pt 대 18.48 pt) `行1` 기준선이 Word보다 2.64 pt 위에 있지만(288.53 대 291.17), 앞선 행들의 약 0.5 pt 높이 차이가 누적되어 24행이 다음 페이지로 밀려난다(페이지별 문자 중복률 97.53 %) |
 | 표 열 너비 | Word 해석 너비와 1–10 pt 차이 |
 | 머리글 기준선 | Word보다 0.2–2.6 pt 낮다 |
 | 머리글 안의 워터마크, 도형 | 생략 |

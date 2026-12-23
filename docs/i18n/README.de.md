@@ -13,7 +13,7 @@ Kein Office. Kein LibreOffice. Kein Chromium. Kein Skia. Kein Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-749%20KB-success.svg)](#messungen)
+[![Binary](https://img.shields.io/badge/binary-751%20KB-success.svg)](#messungen)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#übersetzungen)
 
 [Inhalt](#inhalt) · [Build](#build) · [Nutzung](#nutzung) · [Schriften](#schriften) · [Messungen](#messungen) · [Bekannte Abweichungen](#bekannte-abweichungen) · [Mitwirken](#mitwirken)
@@ -55,7 +55,7 @@ Hyperlinks aus `w:hyperlink` werden zu Link-Anmerkungen über demselben Rechteck
 cargo build --release
 ```
 
-Das Binary liegt unter `target/release/ream` (unter Windows `ream.exe`). Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic=abort`; die Größe beträgt 766.976 B.
+Das Binary liegt unter `target/release/ream` (unter Windows `ream.exe`). Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic=abort`; die Größe beträgt 769.024 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` stellt den rustup-Pfad wieder her und reicht seine Argumente weiter, für Shells ohne geerbte Toolchain-Umgebung. Enthält der Projektpfad unter Windows Nicht-ASCII-Zeichen, muss `target-dir` auf einen ASCII-Pfad zeigen, sonst scheitert lld beim Linken; diese Einstellung gehört in eine lokale `.cargo/config.toml` und wird nicht versioniert.
 
@@ -80,12 +80,12 @@ ream --version
 
 ## Schriften
 
-Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fontScheme` aus `theme1.xml` (`latin`, `ea`, `script="Hans"`). Die Auflösung folgt der chinesischen Alias-Tabelle (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), dann einem bei Bedarf aufgebauten Verzeichnisindex, der beim Kaltstart etwa 6 ms kostet.
+Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fontScheme` aus `theme1.xml` (`latin`, `ea`, `script="Hans"`, `"Hant"`, `"Jpan"`, `"Hang"`). Die Auflösung folgt der chinesischen Alias-Tabelle (SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, Times, Arial, Calibri), dann einem bei Bedarf aufgebauten Verzeichnisindex, der beim Kaltstart etwa 6 ms kostet.
 
 - CJK- und Latin-Zeichen eines Runs dürfen verschiedene Schriftschnitte nutzen: jedes Zeichen wird klassifiziert und belegt einen eigenen Platz, mit Rückfall auf die Zweitschrift und dann auf die Standardschrift, wenn ein Glyph fehlt.
 - Zeichen, die keine gewählte Schrift zeichnen kann, fallen auf skriptspezifische Systemschriften zurück (Hangul, Thai, Devanagari, Hebräisch, Arabisch, Symbole), bei Bedarf geladen. Rechts-nach-links- und Kursivschriften behalten die Zeichenreihenfolge des Dokuments; umsortiert oder geformt wird nichts.
 - Han-Text und lateinische Buchstaben oder Ziffern erhalten beidseitig ein Viertelgeviert Abstand nach `autoSpaceDE` und `autoSpaceDN`; Absätze können das abschalten.
-- Ein Design ohne ostasiatische Schrift greift nur bei Chinesisch auf `script="Hans"` zurück; Text mit anderem `w:lang` nimmt die Standardschrift des Renderers, wie bei Word.
+- Ist `a:ea` im Design leer, wählt die ostasiatische Auflösung zuerst `<a:font script="...">` anhand von `w:themeFontLang` `w:eastAsia` (`ja` → `Jpan`, `ko` → `Hang`, `zh-TW`/`zh-HK`/`zh-MO` → `Hant`, `zh` → `Hans`); `script="Hans"` gilt nur als Rückfall für Chinesisch. Fehlt `MS Mincho`, wird auf `MS Gothic` mit gleichen Maßen und JIS-Abdeckung zurückgegriffen.
 - Die `lineGap` der Schrift zählt nicht zur Zeilenhöhe: Word rechnet nur mit Ober- und Unterlänge, eine Schrift mit deklariertem Abstand (SimSun, Times) wird also nicht höher.
 - Han-Text in einem Run, der nur eine lateinische Schrift nennt, wird mit der Han-Schrift der Plattform gezeichnet; deren Metriken bestimmen die Zeilenhöhe.
 - Die Zeilenhöhe ist `(ascender - descender) / upem` der Schrift des ersten Zeichens, multipliziert mit der Word-Reservekonstante.
@@ -96,7 +96,7 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 
 | Element | Ziel | Aktuell |
 |---|---|---|
-| Release-Binary | ≤ 2 MB | 766.976 B |
+| Release-Binary | ≤ 2 MB | 769.024 B |
 | 14 Seiten, 12.572 Glyphen, 3 Schriften | ≤ 60 ms | 49,0 ms |
 | 1 Seite, 291 Glyphen, 5 Schriften | — | 34,5 ms |
 | 1 Seite, zwei Bilder, 59 Glyphen | — | 28,6 ms |
@@ -105,11 +105,11 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 | 1 Seite, Tabstopps, 344 Glyphen | — | 28,1 ms |
 | Spitzen-Resident-Speicher | ≤ 30 MB | 23,5 MB |
 | Ausgabe, 14 Seiten Chinesisch, ein Schriftschnitt | ≤ 5× Eingabe + 120 KB | 65.505 B aus 38.160 B |
-| Seitenzahl gegen Word-Export (gleiche Schrift per `--font`) | ≥ 90 % Übereinstimmung | 18/18 stimmen in der Seitenzahl; mittlere Überlappung der Zeichenmultimengen pro Seite (ohne Leerzeichen) 100,00 % |
+| Seitenzahl gegen Word-Export (gleiche Schrift per `--font`) | ≥ 90 % Übereinstimmung | 18/18 Seitenzahlen stimmen; mittlere Zeichenüberlappung pro Seite 99,86 % (17/18 Dokumente bei 100,00 %) |
 | Korpus, 128 öffentliche Dokumente | — | 115 konvertiert, 13 als fehlerhaft abgelehnt, 55,5 ms im Mittel |
 | Korpus-Seitenzahl (15 Dokumente mit Word-Referenz-PDF) | — | 15/15 stimmen mit Word überein |
 
-Gemessen mit `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc` (ohne `--single`), verglichen werden Zeichenmultimengen ohne Leerzeichen pro Seite (Sørensen–Dice). Ohne `--font` (eingebauter Schrift-Fallback) stimmen 17/18 Seitenzahlen (`zh-10p` hat 11 statt 14 Seiten).
+Gemessen mit `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font C:\Windows\Fonts\msyh.ttc` (ohne `--single`), verglichen werden Zeichenmultimengen ohne Leerzeichen pro Seite (Sørensen–Dice). Ohne `--font` (eingebaute Schriftauflösung) fallen die Werte auf diesem Rechner identisch aus: 18/18 Seitenzahlen und 99,86 % mittlere Überlappung.
 
 Die Zeiten umfassen Schriftladen, Parsen, Layout, Subsetting und Schreiben, ohne Prozesserzeugung. Der Kaltstart liegt auf dem Entwicklungsrechner bei 50–70 ms, dominiert von der Sicherheitssoftware beim Scannen des Binaries, und wird getrennt berichtet.
 
@@ -132,7 +132,7 @@ Benachbarte Absätze auf derselben Seite trennen sich durch max(nachher des erst
 
 Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit `exact`-`trHeight` oder `cantSplit` wandern ganz, außer die Zeile ist höher als eine Seite.
 
-Innerhalb von Tabellenzellen folgt der Zeilenabstand denselben `w:spacing`-Regeln. `tcBorders` setzt Rahmenbreiten je Kante einschließlich `nil`; der Text umbricht innerhalb der Innenflächen der linken und rechten Rahmen. Vertikale Verbünde über mehrere Zeilen (`w:vMerge`) teilen die Zeilenhöhen der Gruppe und lassen innere horizontale Linien zwischen den verbundenen Zeilen weg. Die Absatzformatierung des Tabellenstils (`pPr` aus `tblStyle` oder Standardtabellenstil) setzt ihren Zeilenabstand gegenüber `docDefaults` durch, sofern der Absatz oder sein Absatzstil `w:line` nicht selbst festlegt. Punktlinien (`w:leader="dot"`) folgen einem am Seitenursprung verankerten Raster mit dem auf Twips gerundeten Breitenmaß des Punkts; jeder Rasterplatz endet vor dem ausgerichteten Text.
+Innerhalb von Tabellenzellen folgt der Zeilenabstand denselben `w:spacing`-Regeln. `tcBorders` setzt Rahmenbreiten je Kante einschließlich `nil`; der Text umbricht innerhalb der Innenflächen der linken und rechten Rahmen. Vertikale Verbünde über mehrere Zeilen (`w:vMerge`) teilen die Zeilenhöhen der Gruppe und lassen innere horizontale Linien zwischen den verbundenen Zeilen weg. Die Absatzformatierung des Tabellenstils (`pPr` aus `tblStyle` oder Standardtabellenstil) setzt ihren Zeilenabstand gegenüber `docDefaults` durch, sofern der Absatz oder sein Absatzstil `w:line` nicht selbst festlegt. Punktlinien (`w:leader="dot"`) folgen einem am Seitenursprung verankerten Raster mit dem auf Twips gerundeten Breitenmaß des Punkts; jeder Rasterplatz endet vor dem ausgerichteten Text. In Tabellenzellen zentriert die Basislinie jeder Zeile den Einfachzeilen-Kasten vertikal (`(font_lh + ascent - descent) / 2`) statt nur den Aufstieg des ersten Zeichens zu nutzen.
 
 ## Bekannte Abweichungen
 
@@ -141,7 +141,7 @@ Innerhalb von Tabellenzellen folgt der Zeilenabstand denselben `w:spacing`-Regel
 | `bug65649` (16 Abschnitte, 21 Tabellen) | Seitenzahl stimmt mit Word überein (177); die Überschrift von Abschnitt 6 steht auf Seite 87 statt auf Words Seite 88 |
 | Fußnoten in Tabellen | Verweise in Tabellenzellen sind noch nicht dem Seitenfußnotenbereich zugeordnet; 5 von 6 Fußnoten in `bug65649` stehen auf Words Seiten |
 | `cantSplit` | Zeilen bleiben ganz; der Korpus enthält 5 solche Zeilen |
-| Vertikale Position von Tabellen | Bei `zh-table` stimmt der Zeilenschritt mit `--font` mit Word überein (18,49 gegen 18,48 pt); die Basislinie der ersten Zeile liegt etwa 10,9 pt tiefer |
+| Tabellen-Vertikallage | Zeilenabstand in `zh-table` stimmt mit Word (18,49 vs 18,48 pt), Basislinie von `行1` liegt 2,64 pt über Word (288,53 vs 291,17); durch ca. 0,5 pt Zeilenhöhenunterschiede in früheren Zeilen rutscht Zeile 24 auf die nächste Seite (97,53 % Zeichenüberlappung pro Seite) |
 | Spaltenbreiten von Tabellen | 1–10 pt neben Words aufgelösten Breiten |
 | Kopfzeilen-Grundlinie | 0,2–2,6 pt unter der von Word |
 | Wasserzeichen, Formen in Kopfzeilen | übersprungen |

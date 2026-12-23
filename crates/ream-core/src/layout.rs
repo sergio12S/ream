@@ -254,10 +254,9 @@ impl<'a> Fonts<'a> {
         if self.has_glyph(s, ch) {
             return s;
         }
-        // Han text under a Latin face takes the platform Han face, which is where Word lands
-        // when the run names no East Asian font.
+        // Han text under a Latin face, or missing from a CJK font, takes the platform Han face.
         if is_cjk(ch) || (ea_space && ch == ' ') {
-            for n in ["宋体", "SimSun"] {
+            for n in ["Microsoft YaHei", "微软雅黑", "msyh", "宋体", "SimSun"] {
                 if let Some(&s) = self.names.get(n) {
                     if self.has_glyph(s, ch) {
                         return s;
@@ -1936,12 +1935,24 @@ fn place_segment(
                 }
             }
             let lh = line.lh;
-            let ascent = glyphs
-                .first()
-                .map(|g| ctx.ascent.get(g.slot as usize).copied().unwrap_or(0.75))
-                .unwrap_or(0.75);
+            let mut font_lh = 0.0f32;
+            let mut ascent = 0.0f32;
+            let mut descent = 0.0f32;
+            for g in &glyphs {
+                let s = g.slot as usize;
+                font_lh = font_lh.max(g.size * ctx.base_lh.get(s).copied().unwrap_or(1.0));
+                ascent = ascent.max(g.size * ctx.ascent.get(s).copied().unwrap_or(0.75));
+                descent = descent.max(g.size * ctx.descent.get(s).copied().unwrap_or(0.2));
+            }
+            if font_lh <= 0.0 {
+                font_lh = line.size * ctx.base_lh.first().copied().unwrap_or(1.0);
+                ascent = line.size * ctx.ascent.first().copied().unwrap_or(0.75);
+                descent = line.size * ctx.descent.first().copied().unwrap_or(0.2);
+            }
+            // Word centers the single-spaced font box vertically to place the baseline.
+            let baseline_off = ((font_lh + ascent - descent) * 0.5).max(ascent);
             ctx.lines.push(Line {
-                baseline: y - line.size * ascent,
+                baseline: y - baseline_off,
                 size: line.size,
                 glyphs,
             });
