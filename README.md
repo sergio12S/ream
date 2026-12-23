@@ -101,7 +101,7 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 | 1 page, tab stops, 344 glyphs | — | 28.1 ms |
 | Peak resident memory | ≤ 30 MB | 23.5 MB |
 | Output, 14 pages Chinese, one face | ≤ 5× input + 120 KB | 65,505 B from 38,160 B |
-| Page count against Word export, same font | ≥ 90 % agreement | 17/18 samples, 99 % page overlap, 99.3 % of characters on the same page |
+| Page count against Word export, same font | ≥ 90 % agreement | 18/18 samples, 99 % page overlap, 99.3 % of characters on the same page |
 | Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 55.5 ms mean |
 
 Timings cover font loading, parsing, layout, subsetting and writing, without process creation. Cold start measures 50–70 ms on the development machine, dominated by security-software scanning of the binary, and is reported separately.
@@ -127,9 +127,9 @@ Table rows split at the page bottom by remaining space; rows with `exact` `trHei
 
 | Area | Status |
 |---|---|
-| `bug65649` (16 sections, 21 tables, 177 pages) | 176 pages, one under |
+| `bug65649` (16 sections, 21 tables, 177 pages) | 178 pages, one over |
 | `cantSplit` | rows stay whole; corpus contains 5 such rows |
-| Table row heights | 0.5 pt per row shorter than Word's with 9 pt text, enough to move a trailing paragraph one page early |
+| Table row heights | inside rule counted, pitch 15.92 pt against Word's 15.94 |
 | Table column widths | 1–10 pt off Word's resolved widths |
 | Header baseline | 0.2–2.6 pt below Word's |
 | Watermarks, shapes in headers | skipped |

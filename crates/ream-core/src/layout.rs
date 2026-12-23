@@ -1029,7 +1029,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
     let mut head_rows: Vec<(Vec<CellBox>, f32)> = Vec::new();
     let mut in_head = true;
 
-    for row in &tbl.row_items {
+    for (ri, row) in tbl.row_items.iter().enumerate() {
         let mut boxes: Vec<CellBox> = Vec::new();
         let mut col = 0usize;
         let mut x = 0.0f32;
@@ -1119,7 +1119,18 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
         let content_h = boxes
             .iter()
             .fold(0.0f32, |a, b| a.max(b.height + b.pad_tb * 2.0));
-        let mut row_h = content_h;
+        // Word measures a row border to border, so the horizontal rule sits inside the height it
+        // reports; a borderless table adds nothing.
+        let inked = boxes
+            .iter()
+            .any(|b| b.lines.iter().any(|(l, _)| !l.glyphs.is_empty()));
+        // The last row owns the bottom rule, which the table outer border already covers.
+        let rule = if inked && ri + 1 < tbl.row_items.len() {
+            tbl.border.inner.min(0.5)
+        } else {
+            0.0
+        };
+        let mut row_h = content_h + rule;
         if let Some(h) = row.height {
             row_h = if row.at_least {
                 row_h.max(h)

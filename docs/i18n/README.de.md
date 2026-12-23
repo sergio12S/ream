@@ -101,7 +101,7 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 | 1 Seite, Tabstopps, 344 Glyphen | — | 28,1 ms |
 | Spitzen-Resident-Speicher | ≤ 30 MB | 23,5 MB |
 | Ausgabe, 14 Seiten Chinesisch, ein Schriftschnitt | ≤ 5× Eingabe + 120 KB | 65.505 B aus 38.160 B |
-| Seitenzahl gegen Word-Export, gleiche Schrift | ≥ 90 % Übereinstimmung | 17/18 Stichproben, 99 % Seitenüberlappung, 99,3 % der Zeichen auf derselben Seite |
+| Seitenzahl gegen Word-Export, gleiche Schrift | ≥ 90 % Übereinstimmung | 18/18 Stichproben, 99 % Seitenüberlappung, 99,3 % der Zeichen auf derselben Seite |
 | Korpus, 128 öffentliche Dokumente | — | 115 konvertiert, 13 als fehlerhaft abgelehnt, 55,5 ms im Mittel |
 
 Die Zeiten umfassen Schriftladen, Parsen, Layout, Subsetting und Schreiben, ohne Prozesserzeugung. Der Kaltstart liegt auf dem Entwicklungsrechner bei 50–70 ms, dominiert von der Sicherheitssoftware beim Scannen des Binaries, und wird getrennt berichtet.
@@ -127,9 +127,9 @@ Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit
 
 | Bereich | Stand |
 |---|---|
-| `bug65649` (16 Abschnitte, 21 Tabellen, 177 Seiten) | 176 Seiten, eine zu wenig |
+| `bug65649` (16 Abschnitte, 21 Tabellen, 177 Seiten) | 178 Seiten, eine zu viel |
 | `cantSplit` | Zeilen bleiben ganz; der Korpus enthält 5 solche Zeilen |
-| Zeilenhöhe in Tabellen | bei 9 pt Text je Zeile 0,5 pt kürzer als Word, was einen Folgeabsatz eine Seite vorziehen kann |
+| Zeilenhöhen | Innenlinie eingerechnet, 15,92 pt Zeilenschritt gegen 15,94 pt bei Word |
 | Spaltenbreiten von Tabellen | 1–10 pt neben Words aufgelösten Breiten |
 | Kopfzeilen-Grundlinie | 0,2–2,6 pt unter der von Word |
 | Wasserzeichen, Formen in Kopfzeilen | übersprungen |

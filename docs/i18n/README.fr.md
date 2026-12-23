@@ -101,7 +101,7 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 | 1 page, tabulations, 344 glyphes | — | 28,1 ms |
 | Mémoire résidente maximale | ≤ 30 Mo | 23,5 Mo |
 | Sortie, 14 pages en chinois, une fonte | ≤ 5× l'entrée + 120 Ko | 65 505 o pour 38 160 o |
-| Nombre de pages face à l'export Word, même police | ≥ 90 % de concordance | 17/18 échantillons, 99 % de recouvrement des pages, 99,3 % des caractères sur la même page |
+| Nombre de pages face à l'export Word, même police | ≥ 90 % de concordance | 18/18 échantillons, 99 % de recouvrement des pages, 99,3 % des caractères sur la même page |
 | Corpus, 128 documents publics | — | 115 convertis, 13 rejetés comme malformés, 55,5 ms en moyenne |
 
 Les durées couvrent le chargement des polices, l'analyse, la composition, le sous-ensemble et l'écriture, sans création de processus. Le démarrage à froid mesure 50–70 ms sur la machine de développement, dominé par l'analyse antivirus du binaire, et est rapporté à part.
@@ -127,9 +127,9 @@ Les lignes de tableau se découpent en bas de page selon l'espace restant ; les 
 
 | Domaine | État |
 |---|---|
-| `bug65649` (16 sections, 21 tableaux, 177 pages) | 176 pages, une de moins |
+| `bug65649` (16 sections, 21 tableaux, 177 pages) | 178 pages, une de trop |
 | `cantSplit` | les lignes restent entières ; le corpus en contient 5 |
-| Hauteur des lignes de tableau | 0,5 pt de moins par ligne avec du texte à 9 pt, ce qui peut avancer d'une page le paragraphe suivant |
+| Hauteurs de ligne | filet intérieur compté, pas de 15,92 pt contre 15,94 pt chez Word |
 | Largeur des colonnes de tableau | 1–10 pt d'écart avec les largeurs résolues par Word |
 | Ligne de base des en-têtes | 0,2–2,6 pt sous celle de Word |
 | Filigranes et formes dans les en-têtes | ignorés |

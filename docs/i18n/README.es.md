@@ -101,7 +101,7 @@ Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego 
 | 1 página, tabulaciones, 344 glifos | — | 28,1 ms |
 | Memoria residente máxima | ≤ 30 MB | 23,5 MB |
 | Salida, 14 páginas en chino, un estilo | ≤ 5× la entrada + 120 KB | 65.505 B desde 38.160 B |
-| Recuento de páginas frente a la exportación de Word, misma fuente | ≥ 90 % de coincidencia | 17/18 muestras, 99 % de solapamiento de páginas, 99,3 % de caracteres en la misma página |
+| Recuento de páginas frente a la exportación de Word, misma fuente | ≥ 90 % de coincidencia | 18/18 muestras, 99 % de solapamiento de páginas, 99,3 % de caracteres en la misma página |
 | Corpus, 128 documentos públicos | — | 115 convertidos, 13 rechazados por malformados, 55,5 ms de media |
 
 Los tiempos cubren carga de fuentes, análisis, composición, subsetting y escritura, sin creación de proceso. El arranque en frío mide 50–70 ms en la máquina de desarrollo, dominado por el escaneo de seguridad del binario, y se informa aparte.
@@ -127,9 +127,9 @@ Las filas de tabla se dividen en el pie de página según el espacio restante; l
 
 | Área | Estado |
 |---|---|
-| `bug65649` (16 secciones, 21 tablas, 177 páginas) | 176 páginas, una de menos |
+| `bug65649` (16 secciones, 21 tablas, 177 páginas) | 178 páginas, una de más |
 | `cantSplit` | las filas quedan enteras; el corpus contiene 5 filas de este tipo |
-| Altura de fila en tablas | 0,5 pt menos por fila con texto de 9 pt, lo que puede adelantar una página el párrafo siguiente |
+| Alturas de fila | regla interior contada, paso 15.92 pt frente a 15.94 pt de Word |
 | Ancho de columnas de tabla | 1–10 pt de diferencia con los anchos resueltos por Word |
 | Línea base del encabezado | 0,2–2,6 pt por debajo de la de Word |
 | Marcas de agua y formas en encabezados | omitidas |

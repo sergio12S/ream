@@ -101,7 +101,7 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 | 1 página, tabulações, 344 glifos | — | 28,1 ms |
 | Memória residente de pico | ≤ 30 MB | 23,5 MB |
 | Saída, 14 páginas em chinês, uma face | ≤ 5× a entrada + 120 KB | 65.505 B de 38.160 B |
-| Contagem de páginas contra exportação do Word, mesma fonte | ≥ 90 % de concordância | 17/18 amostras, 99 % de sobreposição de páginas, 99,3 % dos caracteres na mesma página |
+| Contagem de páginas contra exportação do Word, mesma fonte | ≥ 90 % de concordância | 18/18 amostras, 99 % de sobreposição de páginas, 99,3 % dos caracteres na mesma página |
 | Corpus, 128 documentos públicos | — | 115 convertidos, 13 rejeitados por malformação, 55,5 ms em média |
 
 Os tempos cobrem carregamento de fontes, análise, composição, subsetting e escrita, sem criação de processo. A partida a frio mede 50–70 ms na máquina de desenvolvimento, dominada pela varredura antivírus do binário, e é reportada à parte.
@@ -127,9 +127,9 @@ Linhas de tabela se dividem no pé da página conforme o espaço restante; linha
 
 | Área | Estado |
 |---|---|
-| `bug65649` (16 seções, 21 tabelas, 177 páginas) | 176 páginas, uma a menos |
+| `bug65649` (16 seções, 21 tabelas, 177 páginas) | 178 páginas, uma a mais |
 | `cantSplit` | as linhas permanecem inteiras; o corpus tem 5 linhas assim |
-| Altura das linhas da tabela | 0,5 pt a menos por linha com texto de 9 pt, o que pode adiantar uma página o parágrafo seguinte |
+| Alturas de linha | régua interna contada, passo de 15,92 pt contra 15,94 pt do Word |
 | Largura das colunas de tabela | 1–10 pt de diferença das larguras resolvidas pelo Word |
 | Linha de base do cabeçalho | 0,2–2,6 pt abaixo da do Word |
 | Marcas d'água e formas em cabeçalhos | ignoradas |

@@ -21,6 +21,7 @@ First usable release, single binary of 737,792 B.
 - Hyperlinks: `w:hyperlink` runs resolved through `document.xml.rels` and emitted as PDF link annotations, with parentheses in the URI escaped.
 - In-document links: `w:hyperlink/@w:anchor` resolves to the page that holds the bookmark, written as a PDF `Dest` pointing at the top of that page's text area; a target whose bookmark is missing produces no annotation.
 - Table of contents page numbers: `PAGEREF` fields resolve to the page of their bookmark through a second layout pass, and a bookmark missing from the document leaves the field empty.
+- Table rows count the inside horizontal rule into their height, up to half a point, because Word measures a row from border to border; 9 pt body rows now advance 15.92 pt against Word's 15.94 instead of 0.5 pt short.
 - A space inside a paragraph holding Chinese text advances half an em, as in Word, where the western face alone would give a narrower space.
 - Line grid: `docGrid type="lines"` rounds a line up to the next whole `linePitch`. For a multiple spacing Word keeps the smaller of the pitch times the factor and the scaled text height rounded up, which an 11 pt Songti line in an 18 pt grid reproduces at 18, 27 and 36 pt.
 - Font fallback: characters no chosen face can draw are taken from script-specific system families (Hangul, Thai, Devanagari, Hebrew, Arabic, symbols), read only when the document needs them; a face that covers nothing is discarded.
@@ -44,7 +45,7 @@ First usable release, single binary of 737,792 B.
 
 ### Known limits
 
-- `bug65649` (16 sections, 21 tables, 177 pages) converts to 176 pages, one under Word, because its 9 pt table rows stay 0.5 pt shorter than Word's per row.
+- `bug65649` (16 sections, 21 tables, 177 pages) converts to 178 pages, one over Word; the row rule below now matches the reference samples but overshoots this file.
 - Floating images and text wrapping, automatic Latin-CJK spacing, EMF/WMF/GIF images, watermarks and shapes inside headers and footers, and images inside tables are not handled.
 - VBA, encrypted documents and rendering revision marks as-is are out of scope.
 - Dot leaders in a table of contents still differ by one glyph per line, so leader-heavy pages match Word one character short on every entry.
