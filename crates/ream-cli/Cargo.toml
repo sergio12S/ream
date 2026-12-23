@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Ream 引擎的命令行前端：把 DOCX 转成 PDF"
+description = "Command line front end for the Ream engine: DOCX in, PDF out"
 keywords = ["docx", "pdf", "cli", "converter"]
 categories = ["command-line-utilities"]
 

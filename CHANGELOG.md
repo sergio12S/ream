@@ -6,7 +6,7 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [0.1.0] - 2026-12-23
 
-First usable release, single binary of 723,968 B.
+First usable release, single binary of 729,088 B.
 
 ### Added
 
@@ -18,6 +18,7 @@ First usable release, single binary of 723,968 B.
 - Headers and footers: default, first and even slots driven by `titlePg` and `evenAndOddHeaders`, `PAGE` and `NUMPAGES` fields refilled per page, images inside header parts.
 - Character decoration: bold, italic, underline, strike-through; tab stops with four leader kinds.
 - Inline images: JPEG embedded as `DCTDecode`, PNG decoded and recompressed, alpha through `SMask`, scaled proportionally from `wp:extent`.
+- Hyperlinks: `w:hyperlink` runs resolved through `document.xml.rels` and emitted as PDF link annotations, with parentheses in the URI escaped.
 - Font fallback: characters no chosen face can draw are taken from script-specific system families (Hangul, Thai, Devanagari, Hebrew, Arabic, symbols), read only when the document needs them; a face that covers nothing is discarded.
 - In-house font subsetting and PDF 1.7 output, fonts loaded on demand and embedded per subset. TrueType and CFF outlines both supported; cubic CFF curves become quadratics, so output is always TrueType and Linux and macOS system fonts are never embedded whole.
 - Command line: `convert`, `parse`, `--font`, `--size`, `--single`, the `REAM_FONT` environment variable, `--help`, `--version`.
@@ -42,4 +43,5 @@ First usable release, single binary of 723,968 B.
 - `bug65649` (16 sections, 21 tables, 177 pages) converts to 176 pages, one under Word, because its 9 pt table rows stay 0.5 pt shorter than Word's per row.
 - Floating images and text wrapping, automatic Latin-CJK spacing, EMF/WMF/GIF images, watermarks and shapes inside headers and footers, and images inside tables are not handled.
 - VBA, encrypted documents and rendering revision marks as-is are out of scope.
+- Sections that declare `docGrid type="lines"` keep their natural line height instead of rounding up to the next grid line, so such documents lay out tighter than Word.
 - Bidirectional layout and complex shaping are absent: characters keep the order the document gives them, so Arabic and Indic text is neither joined nor reordered.

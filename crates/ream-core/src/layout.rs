@@ -22,6 +22,8 @@ pub const DEC_STRIKE: u8 = 8;
 pub struct Glyph {
     pub gid: u16,
     pub ch: char,
+    /// Index into `Layout::links`, `u16::MAX` when the glyph belongs to no hyperlink.
+    pub link: u16,
     /// Font slot, selecting the PDF font resource.
     pub slot: u8,
     /// Offset from the text-area left edge.
@@ -29,6 +31,25 @@ pub struct Glyph {
     pub adv: f32,
     pub size: f32,
     pub dec: u8,
+}
+
+/// Hyperlink targets of the document, indexed by `Glyph::link`.
+#[derive(Default)]
+pub struct Links {
+    pub uris: Vec<Box<str>>,
+}
+
+impl Links {
+    fn id(&mut self, uri: &str) -> u16 {
+        if let Some(i) = self.uris.iter().position(|u| &**u == uri) {
+            return i as u16;
+        }
+        if self.uris.len() >= u16::MAX as usize {
+            return u16::MAX;
+        }
+        self.uris.push(uri.into());
+        (self.uris.len() - 1) as u16
+    }
 }
 
 fn dec_of(f: &Format) -> u8 {
@@ -91,6 +112,7 @@ pub struct Page {
 pub struct Layout {
     pub pages: Vec<Page>,
     pub page: PageSetup,
+    pub links: Links,
 }
 
 #[derive(Default)]
@@ -319,6 +341,7 @@ fn decimal_ahead(
 }
 
 /// Break lines by size and available width; glyph x is relative to the line start.
+#[allow(clippy::too_many_arguments)]
 fn wrap_runs(
     runs: &[crate::model::Run],
     fonts: &Fonts<'_>,
@@ -327,6 +350,7 @@ fn wrap_runs(
     first_w: f32,
     nums: (usize, usize),
     tab: &TabCfg<'_>,
+    links: &mut Links,
 ) -> Vec<RawLine> {
     let mut cur_max = first_w;
     let mut out = Vec::new();
@@ -407,6 +431,7 @@ fn wrap_runs(
             .map(|v| v as f32 / 2.0)
             .unwrap_or(default_pt);
         let dec = dec_of(&run.format);
+        let link = run.link.as_deref().map(|u| links.id(u)).unwrap_or(u16::MAX);
         // \u{2} is the field placeholder, replaced per page; during body layout (0, 0) disables page numbers.
         let text: std::borrow::Cow<'_, str> =
             if run.text.contains('\u{2}') || run.text.contains('\u{3}') {
@@ -494,6 +519,7 @@ fn wrap_runs(
                                         adv: step,
                                         size,
                                         dec,
+                                        link,
                                     });
                                 }
                             }
@@ -564,6 +590,7 @@ fn wrap_runs(
                         adv: carry.adv,
                         size: carry.size,
                         dec: carry.dec,
+                        link: carry.link,
                     });
                     x += carry.adv;
                 } else {
@@ -604,6 +631,7 @@ fn wrap_runs(
                 adv,
                 size,
                 dec,
+                link,
             });
             // Break before a space and drop it; Han characters and hyphens break after.
             if ch == ' ' {
@@ -679,6 +707,7 @@ struct Ctx {
     sec: usize,
     /// Style id of the previous body paragraph, for the `w:contextualSpacing` check.
     prev_style: Option<String>,
+    links: Links,
 }
 
 impl Ctx {
@@ -972,7 +1001,16 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     step: ctx.default_tab,
                     left: p.left_indent,
                 };
-                let mut raw = wrap_runs(&p.runs, fonts, default_pt, inner_w, inner_w, (0, 0), &tab);
+                let mut raw = wrap_runs(
+                    &p.runs,
+                    fonts,
+                    default_pt,
+                    inner_w,
+                    inner_w,
+                    (0, 0),
+                    &tab,
+                    &mut ctx.links,
+                );
                 if raw.is_empty()
                     && p.runs
                         .iter()
@@ -1209,6 +1247,7 @@ fn place_segment(
                         adv: g.adv,
                         size: g.size,
                         dec: g.dec,
+                        link: g.link,
                     });
                 }
             }
@@ -1319,6 +1358,7 @@ fn layout_blocks(
                         avail - p.first_indent,
                         nums,
                         &tab,
+                        &mut ctx.links,
                     );
                     // Widow and orphan control: Word keeps two lines of a paragraph together
                     // across a page break, so a lone line at either edge moves to the next page.
@@ -1454,6 +1494,7 @@ pub fn layout(
         setup: first,
         sec: 0,
         prev_style: None,
+        links: Links::default(),
     };
 
     layout_blocks(
@@ -1465,6 +1506,7 @@ pub fn layout(
         &doc.sections,
     );
 
+    let links = std::mem::take(&mut ctx.links);
     let (mut pages, mut stats) = ctx.finish();
 
     // Lay out the header and footer once at the section body width, then copy to every page of the section.
@@ -1492,6 +1534,7 @@ pub fn layout(
             setup: *setup,
             sec: 0,
             prev_style: None,
+            links: Links::default(),
         };
         layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[]);
         let (p, _) = c.finish();
@@ -1500,6 +1543,12 @@ pub fn layout(
         for x in p {
             lines.extend(x.lines);
             images.extend(x.images);
+        }
+        // Header and footer links would index into the body table; drop them instead of mapping wrongly.
+        for l in &mut lines {
+            for g in &mut l.glyphs {
+                g.link = u16::MAX;
+            }
         }
         (lines, images)
     };
@@ -1560,5 +1609,12 @@ pub fn layout(
         }
     }
 
-    (Layout { pages, page: first }, stats)
+    (
+        Layout {
+            pages,
+            page: first,
+            links,
+        },
+        stats,
+    )
 }

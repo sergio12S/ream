@@ -13,7 +13,7 @@ No Office. No LibreOffice. No Chromium. No Skia. No Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#measurements)
+[![Binary](https://img.shields.io/badge/binary-729%20KB-success.svg)](#measurements)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#translations)
 
 [Contents](#contents) · [Build](#build) · [Usage](#usage) · [Fonts](#fonts) · [Measurements](#measurements) · [Known gaps](#known-gaps) · [Contributing](#contributing)
@@ -38,7 +38,6 @@ Ream renders `.docx` to PDF from one static binary. It carries its own ZIP reade
 - [Contributing](#contributing)
 - [License](#license)
 - [Star history](#star-history)
-
 ## Scope
 
 | In | Out |
@@ -48,13 +47,15 @@ Ream renders `.docx` to PDF from one static binary. It carries its own ZIP reade
 
 Out of scope by design: VBA, encrypted packages, rendering revision marks as-is, `OMML` math output, floating shapes and text wrapping, EMF/WMF/GIF images.
 
+Hyperlinks from `w:hyperlink` runs become link annotations over the same rectangle as the text.
+
 ## Build
 
 ```
 cargo build --release
 ```
 
-The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 723,968 B.
+The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 729,088 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restores the rustup location and forwards its arguments, for shells that do not inherit the toolchain environment. A Windows machine whose project path contains non-ASCII characters must redirect `target-dir` to an ASCII path or lld fails to link; that setting belongs in a local `.cargo/config.toml` and is not tracked.
 
@@ -91,8 +92,8 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 
 | Item | Target | Current |
 |---|---|---|
-| Release binary | ≤ 2 MB | 723,968 B |
-| 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 50.6 ms |
+| Release binary | ≤ 2 MB | 729,088 B |
+| 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 50.2 ms |
 | 1 page, 291 glyphs, 5 fonts | — | 34.5 ms |
 | 1 page, two images, 59 glyphs | — | 28.6 ms |
 | 2 pages with header and footer, 1,110 glyphs | — | 18.4 ms |
@@ -100,8 +101,8 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 | 1 page, tab stops, 344 glyphs | — | 28.1 ms |
 | Peak resident memory | ≤ 30 MB | 23.5 MB |
 | Output, 14 pages Chinese, one face | ≤ 5× input + 120 KB | 65,505 B from 38,160 B |
-| Page count against Word export, same font | ≥ 90 % agreement | 15/16 samples, 100 % page overlap, 100.0 % of characters on the same page |
-| Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 50.0 ms mean |
+| Page count against Word export, same font | ≥ 90 % agreement | 16/17 samples, 100 % page overlap, 100.0 % of characters on the same page |
+| Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 51.3 ms mean |
 
 Timings cover font loading, parsing, layout, subsetting and writing, without process creation. Cold start measures 50–70 ms on the development machine, dominated by security-software scanning of the binary, and is reported separately.
 
@@ -134,6 +135,7 @@ Table rows split at the page bottom by remaining space; rows with `exact` `trHei
 | Watermarks, shapes in headers | skipped |
 | Automatic Latin–CJK spacing | not implemented |
 | Bidirectional text, complex shaping | characters keep the order the document gives; Arabic and Indic text is neither joined nor reordered |
+| `docGrid type="lines"` | line spacing is not snapped to the grid, so a paragraph taller than the pitch keeps its natural height |
 
 Word may use a face the document does not declare (on the development machine `zh-10p` declares SimSun while Word renders Microsoft YaHei); a different face necessarily changes the page count, so comparisons pin one font.
 

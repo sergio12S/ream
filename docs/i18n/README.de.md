@@ -13,7 +13,7 @@ Kein Office. Kein LibreOffice. Kein Chromium. Kein Skia. Kein Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#messungen)
+[![Binary](https://img.shields.io/badge/binary-729%20KB-success.svg)](#messungen)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#übersetzungen)
 
 [Inhalt](#inhalt) · [Build](#build) · [Nutzung](#nutzung) · [Schriften](#schriften) · [Messungen](#messungen) · [Bekannte Abweichungen](#bekannte-abweichungen) · [Mitwirken](#mitwirken)
@@ -38,7 +38,6 @@ Ream rendert `.docx` mit einem einzigen statischen Binary nach PDF. Es bringt ei
 - [Mitwirken](#mitwirken)
 - [Lizenz](#lizenz)
 - [Sternverlauf](#sternverlauf)
-
 ## Umfang
 
 | Eingabe | Ausgabe |
@@ -48,13 +47,15 @@ Ream rendert `.docx` mit einem einzigen statischen Binary nach PDF. Es bringt ei
 
 Bewusst außerhalb des Umfangs: VBA, verschlüsselte Pakete, Überarbeitungsmarkierungen im Originalzustand, `OMML`-Formeln als Grafik, freie Formen und Textfluss um Objekte, EMF/WMF/GIF-Bilder.
 
+Hyperlinks aus `w:hyperlink` werden zu Link-Anmerkungen über demselben Rechteck wie der Text.
+
 ## Build
 
 ```
 cargo build --release
 ```
 
-Das Binary liegt unter `target/release/ream` (unter Windows `ream.exe`). Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic=abort`; die Größe beträgt 709.120 B.
+Das Binary liegt unter `target/release/ream` (unter Windows `ream.exe`). Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic=abort`; die Größe beträgt 729.088 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` stellt den rustup-Pfad wieder her und reicht seine Argumente weiter, für Shells ohne geerbte Toolchain-Umgebung. Enthält der Projektpfad unter Windows Nicht-ASCII-Zeichen, muss `target-dir` auf einen ASCII-Pfad zeigen, sonst scheitert lld beim Linken; diese Einstellung gehört in eine lokale `.cargo/config.toml` und wird nicht versioniert.
 
@@ -91,8 +92,8 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 
 | Element | Ziel | Aktuell |
 |---|---|---|
-| Release-Binary | ≤ 2 MB | 709.120 B |
-| 14 Seiten, 12.572 Glyphen, 1 Schrift | ≤ 60 ms | 49,2 ms |
+| Release-Binary | ≤ 2 MB | 729.088 B |
+| 14 Seiten, 12.572 Glyphen, 1 Schrift | ≤ 60 ms | 50,2 ms |
 | 1 Seite, 291 Glyphen, 5 Schriften | — | 34,5 ms |
 | 1 Seite, zwei Bilder, 59 Glyphen | — | 28,6 ms |
 | 2 Seiten mit Kopf- und Fußzeile, 1.110 Glyphen | — | 18,4 ms |
@@ -100,8 +101,8 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 | 1 Seite, Tabstopps, 344 Glyphen | — | 28,1 ms |
 | Spitzen-Resident-Speicher | ≤ 30 MB | 23,5 MB |
 | Ausgabe, 14 Seiten Chinesisch, ein Schriftschnitt | ≤ 5× Eingabe + 120 KB | 65.505 B aus 38.160 B |
-| Seitenzahl gegen Word-Export, gleiche Schrift | ≥ 90 % Übereinstimmung | 15/16 Stichproben, 100 % Seitenüberlappung, 100,0 % der Zeichen auf derselben Seite |
-| Korpus, 128 öffentliche Dokumente | — | 115 konvertiert, 13 als fehlerhaft abgelehnt, 47,5 ms im Mittel |
+| Seitenzahl gegen Word-Export, gleiche Schrift | ≥ 90 % Übereinstimmung | 16/17 Stichproben, 100 % Seitenüberlappung, 100,0 % der Zeichen auf derselben Seite |
+| Korpus, 128 öffentliche Dokumente | — | 115 konvertiert, 13 als fehlerhaft abgelehnt, 51,3 ms im Mittel |
 
 Die Zeiten umfassen Schriftladen, Parsen, Layout, Subsetting und Schreiben, ohne Prozesserzeugung. Der Kaltstart liegt auf dem Entwicklungsrechner bei 50–70 ms, dominiert von der Sicherheitssoftware beim Scannen des Binaries, und wird getrennt berichtet.
 
@@ -134,6 +135,7 @@ Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit
 | Wasserzeichen, Formen in Kopfzeilen | übersprungen |
 | Automatischer Latin-CJK-Abstand | nicht umgesetzt |
 | Bidirektionaler Text, komplexe Formung | Zeichen behalten die Reihenfolge des Dokuments; Arabisch und indische Schriften werden nicht verbunden oder umsortiert |
+| `docGrid type="lines"` | der Zeilenabstand wird nicht am Raster ausgerichtet; ein Absatz höher als die Rasterweite behält seine natürliche Höhe |
 
 Word kann einen Schriftschnitt nutzen, den das Dokument nicht angibt (auf dem Entwicklungsrechner deklariert `zh-10p` SimSun, während Word mit Microsoft YaHei setzt); ein anderer Schnitt ändert zwangsläufig die Seitenzahl, daher fixieren Vergleiche eine Schrift.
 

@@ -86,6 +86,58 @@ enum Payload {
     },
 }
 
+/// One clickable rectangle on a page: bounds in page space plus the URI index.
+struct Annot {
+    x0: f32,
+    x1: f32,
+    y0: f32,
+    y1: f32,
+    uri: u16,
+}
+
+/// Group consecutive glyphs sharing a link id into one rectangle per visual run.
+fn page_annots(page: &crate::layout::Page, links: &[Box<str>]) -> Vec<Annot> {
+    let mut out = Vec::new();
+    for line in &page.lines {
+        let mut i = 0;
+        let g = &line.glyphs;
+        while i < g.len() {
+            let uri = g[i].link;
+            let start = i;
+            while i < g.len() && g[i].link == uri {
+                i += 1;
+            }
+            if uri == u16::MAX || uri as usize >= links.len() {
+                continue;
+            }
+            let seg = &g[start..i];
+            out.push(Annot {
+                x0: page.setup.margin_left + seg[0].x,
+                x1: page.setup.margin_left + seg[seg.len() - 1].x + seg[seg.len() - 1].adv,
+                y0: line.baseline - seg[0].size * 0.86,
+                y1: line.baseline + seg[0].size * 0.26,
+                uri,
+            });
+        }
+    }
+    out
+}
+
+/// Escape a URI for a PDF literal string.
+fn pdf_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    for c in s.chars() {
+        match c {
+            '(' | ')' | '\\' => {
+                out.push('\\');
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 pub fn write_pdf(
     layout: &Layout,
     set: &FontSet,
@@ -95,10 +147,17 @@ pub fn write_pdf(
 ) -> std::io::Result<usize> {
     let n_pages = layout.pages.len();
     let n_slots = subsets.len();
+    let annots: Vec<Vec<Annot>> = layout
+        .pages
+        .iter()
+        .map(|p| page_annots(p, &layout.links.uris))
+        .collect();
+    let n_annots: usize = annots.iter().map(|a| a.len()).sum();
     let first_page = 3usize;
     let first_content = first_page + n_pages;
+    let first_annot = first_content + n_pages;
     // Each font takes 5 objects: Type0, CIDFont, FontDescriptor, FontFile2, ToUnicode.
-    let first_font = first_content + n_pages;
+    let first_font = first_annot + n_annots;
     let obj_type0 = |k: usize| first_font + k * 5;
 
     let mut widths: Vec<BTreeMap<u16, i32>> = vec![BTreeMap::new(); n_slots];
@@ -242,14 +301,24 @@ pub fn write_pdf(
         } else {
             format!("/XObject << {}>> ", xres)
         };
+        let base = first_annot + annots[..i].iter().map(|a| a.len()).sum::<usize>();
+        let refs: Vec<String> = (0..annots[i].len())
+            .map(|k| format!("{} 0 R", base + k))
+            .collect();
+        let ann = if refs.is_empty() {
+            String::new()
+        } else {
+            format!("/Annots [{}] ", refs.join(" "))
+        };
         w.begin(first_page + i);
         w.raw(&format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << {}>> {}>> /Contents {} 0 R >>\n",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << {}>> {}>> /Contents {} 0 R {}>>\n",
             page.setup.width,
             page.setup.height,
             font_res,
             xobj,
-            first_content + i
+            first_content + i,
+            ann
         ));
         w.end();
         let mut cs = String::new();
@@ -390,6 +459,23 @@ pub fn write_pdf(
         w.buf.extend_from_slice(&packed);
         w.raw("\nendstream\n");
         w.end();
+    }
+
+    let mut annot_idx = first_annot;
+    for list in &annots {
+        for a in list {
+            w.begin(annot_idx);
+            w.raw(&format!(
+                "<< /Type /Annot /Subtype /Link /Rect [{:.2} {:.2} {:.2} {:.2}] /Border [0 0 0] /A << /S /URI /URI ({}) >> >>\n",
+                a.x0,
+                a.y0,
+                a.x1,
+                a.y1,
+                pdf_string(&layout.links.uris[a.uri as usize])
+            ));
+            w.end();
+            annot_idx += 1;
+        }
     }
 
     for k in 0..n_slots {

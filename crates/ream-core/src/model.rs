@@ -67,6 +67,8 @@ pub struct Run {
     pub format: Format,
     /// Inline image; when set, `text` is empty and the run occupies the image width.
     pub image: Option<Image>,
+    /// External target of a `w:hyperlink` run, emitted as a PDF link annotation.
+    pub link: Option<Box<str>>,
 }
 
 /// Line spacing rule behind `w:spacing/@w:lineRule`.

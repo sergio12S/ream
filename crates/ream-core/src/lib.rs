@@ -25,6 +25,12 @@ pub struct Parsed {
 }
 
 /// Collect image relationships from `document.xml.rels` as (relationship id, package path).
+struct Rels {
+    paths: HashMap<String, String>,
+    links: HashMap<String, String>,
+    images: Vec<(String, String)>,
+}
+
 fn images_from_rels(xml: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut r = xml::reader(xml);
@@ -52,12 +58,19 @@ fn images_from_rels(xml: &str) -> Vec<(String, String)> {
     out
 }
 
-fn read_rels(c: &mut container::Container) -> (HashMap<String, String>, Vec<(String, String)>) {
+fn read_rels(c: &mut container::Container) -> Rels {
     let mut paths: HashMap<String, String> = HashMap::new();
+    let mut links: HashMap<String, String> = HashMap::new();
     let mut images: Vec<(String, String)> = Vec::new();
     let rels = match c.read("word/_rels/document.xml.rels") {
         Some(Ok(s)) => s,
-        _ => return (paths, images),
+        _ => {
+            return Rels {
+                paths,
+                links,
+                images,
+            }
+        }
     };
     images = images_from_rels(&rels);
     let mut r = xml::reader(&rels);
@@ -75,13 +88,23 @@ fn read_rels(c: &mut container::Container) -> (HashMap<String, String>, Vec<(Str
         if id.is_empty() || target.is_empty() {
             continue;
         }
+        // External hyperlink targets are URIs, not package parts.
+        let ty = xml::attr(&e, b"Type").unwrap_or_default();
+        if ty.ends_with("/hyperlink") {
+            links.insert(id, target);
+            continue;
+        }
         let path = match target.strip_prefix('/') {
             Some(rest) => rest.to_string(),
             None => format!("word/{target}"),
         };
         paths.insert(id.clone(), path.clone());
     }
-    (paths, images)
+    Rels {
+        paths,
+        links,
+        images,
+    }
 }
 
 /// Read image relationships of a header or footer part, append media to the shared list, and return the part id map.
@@ -173,9 +196,13 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
         _ => (36.0, false),
     };
 
-    let (rels_paths, images) = read_rels(&mut c);
+    let Rels {
+        paths: rels_paths,
+        links,
+        images,
+    } = read_rels(&mut c);
     let (media_map, mut media) = load_media(&mut c, images);
-    let mut doc = doc::parse_document(&dxml, &styles, &theme, &media_map);
+    let mut doc = doc::parse_document_with_links(&dxml, &styles, &theme, &media_map, &links);
     doc.default_tab = default_tab;
 
     // Resolve each section header/footer reference once into a part, then map slots to part indices.
@@ -203,7 +230,9 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
             };
             let Some(Ok(x)) = c.read(&part) else { continue };
             let pmap = part_media(&mut c, &part, &mut media);
-            let d = Box::new(doc::parse_document(&x, &styles, &theme, &pmap));
+            let d = Box::new(doc::parse_document_with_links(
+                &x, &styles, &theme, &pmap, &links,
+            ));
             let idx = if is_head {
                 doc.headers.len()
             } else {

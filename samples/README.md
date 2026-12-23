@@ -36,6 +36,7 @@ Handwritten Chinese and Latin samples, each isolating one behaviour. `samples/wo
 | `zh-table.docx` | Three tables: fixed 4/5/6 cm column widths, a three-column merge, a 40-row table crossing pages |
 | `zh-table2.docx` | Cell shading `D9E2F3` on a repeating header row, `tcMar` overriding table padding, 9 pt cell runs under a 10.5 pt default |
 | `zh-scripts.docx` | Twelve paragraphs across Latin, Cyrillic, Greek, Hebrew, Arabic, Thai, Devanagari, Japanese, Korean, combining marks, bidirectional marks and emoji; checks that every covered character gets a glyph from the nearest face |
+| `zh-links.docx` | Four paragraphs, two carrying external hyperlinks, one URI containing parentheses; the Word reference provides link annotations to compare against |
 | `zh-tabs.docx` | Four tab sections: right-aligned dot leader for a table of contents, left-aligned two-column, default spacing with no tab stop defined, centred |
 | `zh-tblgap.docx` | Cell margins applied on one side only, row height against Word |
 | `latin/` | `zh-sizelatin.docx`, `zh-sizetbl.docx`, `zh-linerule.docx` in Times New Roman; excluded from the `--font msyh.ttc` comparison because the injected font would not match |
@@ -46,4 +47,4 @@ Handwritten Chinese and Latin samples, each isolating one behaviour. `samples/wo
 
 ## word-ref/
 
-Word export of all inputs that have a reference; `zh-scripts` is checked by glyph coverage instead, because Word's shaping of Arabic and Indic text has no counterpart here. Sixteen exports in total. `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font <same font as Word>` reports page count, page overlap and the share of characters landing on the same page. `zh-table2` lands one page earlier than Word: its 9 pt table rows stay 0.5 pt shorter per row, and forty rows accumulate twenty points. The rest match page for page.
+Word export of all inputs that have a reference; `zh-scripts` is checked by glyph coverage instead, because Word's shaping of Arabic and Indic text has no counterpart here. Seventeen inputs, sixteen of them with a Word export. `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font <same font as Word>` reports page count, page overlap and the share of characters landing on the same page. `zh-table2` lands one page earlier than Word: its 9 pt table rows stay 0.5 pt shorter per row, and forty rows accumulate twenty points. The rest match page for page.

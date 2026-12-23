@@ -29,6 +29,7 @@ struct ParaBuild {
 struct RunBuild {
     text: String,
     fmt: Format,
+    link: Option<Box<str>>,
 }
 
 struct TblBuild {
@@ -94,6 +95,10 @@ struct State {
     theme: Theme,
     /// Image relationship id from `document.xml.rels` to the `word/media` index.
     media: HashMap<String, usize>,
+    /// Hyperlink relationship id mapped to its external URI.
+    links: HashMap<String, String>,
+    /// URI of the `w:hyperlink` being read, copied onto every run inside it.
+    cur_link: Option<Box<str>>,
     para: Option<ParaBuild>,
     run: Option<RunBuild>,
     img: Option<ImgBuild>,
@@ -125,10 +130,12 @@ struct State {
 }
 
 impl State {
-    fn new(theme: &Theme, media: &HashMap<String, usize>) -> Self {
+    fn new(theme: &Theme, media: &HashMap<String, usize>, links: &HashMap<String, String>) -> Self {
         State {
             theme: theme.clone(),
             media: media.clone(),
+            links: links.clone(),
+            cur_link: None,
             para: None,
             run: None,
             img: None,
@@ -269,7 +276,13 @@ impl State {
                 self.run = Some(RunBuild {
                     text: String::new(),
                     fmt: base,
+                    link: self.cur_link.clone(),
                 });
+            }
+            b"hyperlink" => {
+                self.cur_link = attr(e, b"id")
+                    .and_then(|id| self.links.get(&id).cloned())
+                    .map(Into::into);
             }
             b"rPr" => self.rpr_para = self.in_ppr || self.run.is_none(),
             b"rStyle" => {
@@ -633,6 +646,7 @@ impl State {
                     Some(pb) => pb.runs.push(Run {
                         text: String::new(),
                         format: fmt,
+                        link: None,
                         image: Some(Image {
                             id,
                             w: i.w,
@@ -663,10 +677,12 @@ impl State {
                             text: rb.text,
                             format: rb.fmt,
                             image: None,
+                            link: rb.link,
                         });
                     }
                 }
             }
+            b"hyperlink" => self.cur_link = None,
             b"sectPr" => {
                 // `sectPr` inside `pPr` ends this section and later content belongs to the next; the `body`-level one only closes the last section.
                 let sec = Section {
@@ -792,7 +808,18 @@ pub fn parse_document(
     theme: &Theme,
     media: &HashMap<String, usize>,
 ) -> Doc {
-    let mut st = State::new(theme, media);
+    parse_document_with_links(xml, styles, theme, media, &HashMap::new())
+}
+
+/// Same parse, with `w:hyperlink` targets resolved through `document.xml.rels`.
+pub fn parse_document_with_links(
+    xml: &str,
+    styles: &StyleTable,
+    theme: &Theme,
+    media: &HashMap<String, usize>,
+    links: &HashMap<String, String>,
+) -> Doc {
+    let mut st = State::new(theme, media, links);
     let mut body_open = false;
     let mut r = reader(xml);
     while let Ok(ev) = r.read_event() {

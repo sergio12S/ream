@@ -13,7 +13,7 @@ Sans Office. Sans LibreOffice. Sans Chromium. Sans Skia. Sans Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilation)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilation)
-[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#mesures)
+[![Binary](https://img.shields.io/badge/binary-729%20KB-success.svg)](#mesures)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traductions)
 
 [Sommaire](#sommaire) · [Compilation](#compilation) · [Utilisation](#utilisation) · [Polices](#polices) · [Mesures](#mesures) · [Écarts connus](#écarts-connus) · [Contribution](#contribution)
@@ -38,7 +38,6 @@ Ream rend un `.docx` en PDF depuis un unique binaire statique. Il embarque son p
 - [Contribution](#contribution)
 - [Licence](#licence)
 - [Historique des étoiles](#historique-des-étoiles)
-
 ## Périmètre
 
 | Entrée | Sortie |
@@ -48,13 +47,15 @@ Ream rend un `.docx` en PDF depuis un unique binaire statique. Il embarque son p
 
 Hors périmètre par choix : VBA, paquets chiffrés, marques de révision telles quelles, formules `OMML` en image, formes flottantes et habillage du texte, images EMF/WMF/GIF.
 
+Les hyperliens de `w:hyperlink` deviennent des annotations de lien sur le même rectangle que le texte.
+
 ## Compilation
 
 ```
 cargo build --release
 ```
 
-Le binaire apparaît dans `target/release/ream` (`ream.exe` sous Windows). Le profil release applique `opt-level="z"`, LTO, `codegen-units=1`, `strip` et `panic=abort` ; la taille obtenue est de 709 120 o.
+Le binaire apparaît dans `target/release/ream` (`ream.exe` sous Windows). Le profil release applique `opt-level="z"`, LTO, `codegen-units=1`, `strip` et `panic=abort` ; la taille obtenue est de 729 088 o.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` rétablit l'emplacement de rustup et transmet ses arguments, pour les shells qui n'héritent pas de l'environnement de la chaîne d'outils. Sous Windows, si le chemin du projet contient des caractères non ASCII, il faut rediriger `target-dir` vers un chemin ASCII, sinon lld échoue à l'édition de liens ; ce réglage vit dans un `.cargo/config.toml` local et n'est pas suivi.
 
@@ -91,8 +92,8 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 
 | Élément | Cible | Actuel |
 |---|---|---|
-| Binaire de publication | ≤ 2 Mo | 709 120 o |
-| 14 pages, 12 572 glyphes, 1 police | ≤ 60 ms | 49,2 ms |
+| Binaire de publication | ≤ 2 Mo | 729 088 o |
+| 14 pages, 12 572 glyphes, 1 police | ≤ 60 ms | 50,2 ms |
 | 1 page, 291 glyphes, 5 polices | — | 34,5 ms |
 | 1 page, deux images, 59 glyphes | — | 28,6 ms |
 | 2 pages avec en-tête et pied, 1 110 glyphes | — | 18,4 ms |
@@ -100,8 +101,8 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 | 1 page, tabulations, 344 glyphes | — | 28,1 ms |
 | Mémoire résidente maximale | ≤ 30 Mo | 23,5 Mo |
 | Sortie, 14 pages en chinois, une fonte | ≤ 5× l'entrée + 120 Ko | 65 505 o pour 38 160 o |
-| Nombre de pages face à l'export Word, même police | ≥ 90 % de concordance | 15/16 échantillons, 100 % de recouvrement des pages, 100,0 % des caractères sur la même page |
-| Corpus, 128 documents publics | — | 115 convertis, 13 rejetés comme malformés, 47,5 ms en moyenne |
+| Nombre de pages face à l'export Word, même police | ≥ 90 % de concordance | 16/17 échantillons, 100 % de recouvrement des pages, 100,0 % des caractères sur la même page |
+| Corpus, 128 documents publics | — | 115 convertis, 13 rejetés comme malformés, 51,3 ms en moyenne |
 
 Les durées couvrent le chargement des polices, l'analyse, la composition, le sous-ensemble et l'écriture, sans création de processus. Le démarrage à froid mesure 50–70 ms sur la machine de développement, dominé par l'analyse antivirus du binaire, et est rapporté à part.
 
@@ -134,6 +135,7 @@ Les lignes de tableau se découpent en bas de page selon l'espace restant ; les 
 | Filigranes et formes dans les en-têtes | ignorés |
 | Espacement automatique latin–CJK | non implémenté |
 | Texte bidirectionnel, façonnage complexe | les caractères gardent l'ordre du document ; l'arabe et les écritures indiennes ne sont ni liés ni réordonnés |
+| `docGrid type="lines"` | l'interligne n'est pas aligné sur la grille ; un paragraphe plus haut que le pas garde sa hauteur naturelle |
 
 Word peut utiliser une fonte que le document ne déclare pas (sur la machine de développement, `zh-10p` déclare SimSun alors que Word compose avec Microsoft YaHei) ; une fonte différente change nécessairement le nombre de pages, aussi les comparaisons fixent une seule police.
 

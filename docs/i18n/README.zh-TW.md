@@ -13,7 +13,7 @@
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#建置)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#建置)
-[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#實測)
+[![Binary](https://img.shields.io/badge/binary-729%20KB-success.svg)](#實測)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#多語版本)
 
 [目錄](#目錄) · [建置](#建置) · [用法](#用法) · [字型](#字型) · [實測](#實測) · [已知落差](#已知落差) · [參與](#參與)
@@ -38,7 +38,6 @@ Ream 以單一靜態執行檔把 `.docx` 算繪為 PDF。它自帶 ZIP 讀取、
 - [參與](#參與)
 - [授權](#授權)
 - [星標歷史](#星標歷史)
-
 ## 適用範圍
 
 | 處理 | 輸出 |
@@ -48,13 +47,15 @@ Ream 以單一靜態執行檔把 `.docx` 算繪為 PDF。它自帶 ZIP 讀取、
 
 明確不做：VBA、加密封裝、修訂標記原樣呈現、`OMML` 公式轉圖形、浮動物件與文繞圖、EMF/WMF/GIF 圖片。
 
+`w:hyperlink` 的超連結輸出為覆蓋同一段文字的連結註解。
+
 ## 建置
 
 ```
 cargo build --release
 ```
 
-產物位於 `target/release/ream`（Windows 為 `ream.exe`）。release 設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic=abort`，目前大小為 723,968 B。
+產物位於 `target/release/ream`（Windows 為 `ream.exe`）。release 設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic=abort`，目前大小為 729,088 B。
 
 Rust stable、edition 2021。`scripts/cargo.ps1` 會補回 rustup 位置並轉發參數，供未繼承工具鏈環境的 shell 使用。Windows 上專案路徑含非 ASCII 字元時，須把 `target-dir` 指向純 ASCII 路徑，否則 lld 連結失敗；該設定寫在本機 `.cargo/config.toml`，不納入版本控制。
 
@@ -91,8 +92,8 @@ ream --version
 
 | 項目 | 目標 | 目前 |
 |---|---|---|
-| 發行檔 | ≤ 2 MB | 723,968 B |
-| 14 頁、12,572 字形、1 種字型 | ≤ 60 ms | 50.6 ms |
+| 發行檔 | ≤ 2 MB | 729,088 B |
+| 14 頁、12,572 字形、1 種字型 | ≤ 60 ms | 50.2 ms |
 | 1 頁、291 字形、5 種字型 | — | 34.5 ms |
 | 1 頁、兩張圖片、59 字形 | — | 28.6 ms |
 | 2 頁含頁首頁尾、1,110 字形 | — | 18.4 ms |
@@ -100,8 +101,8 @@ ream --version
 | 1 頁、定位點、344 字形 | — | 28.1 ms |
 | 峰值常駐記憶體 | ≤ 30 MB | 23.5 MB |
 | 輸出，14 頁中文、單一字面 | ≤ 5× 輸入 + 120 KB | 65,505 B / 輸入 38,160 B |
-| 與 Word 匯出比對頁數，同字型 | 一致率 ≥ 90 % | 15/16 樣本，頁面重疊 100 %，字元同頁 100.0 % |
-| 語料，128 份公開文件 | — | 115 份轉換成功，13 份判定為畸形，平均 50.0 ms |
+| 與 Word 匯出比對頁數，同字型 | 一致率 ≥ 90 % | 16/17 樣本，頁面重疊 100 %，字元同頁 100.0 % |
+| 語料，128 份公開文件 | — | 115 份轉換成功，13 份判定為畸形，平均 51.3 ms |
 
 耗時含字型載入、解析、排版、子集化與輸出，不含程序建立。冷啟動在開發機為 50–70 ms，主要耗於安全軟體掃描執行檔，另行統計。
 
@@ -134,6 +135,7 @@ ream --version
 | 頁首中的浮水印、圖形 | 略過 |
 | 拉丁與中文間自動間距 | 未實作 |
 | 雙向文字、複雜字形 | 字元保持文件給出的順序；阿拉伯文與印度諸文不做連寫與重排 |
+| `docGrid type="lines"` | 行距未依格線取整；行高高於格線間距的段落維持自身行高 |
 
 Word 可能使用文件未宣告的字面（開發機上 `zh-10p` 宣告宋體，Word 實際使用微軟雅黑）；字面不同必然改變頁數，因此比對時固定同一字型。
 
