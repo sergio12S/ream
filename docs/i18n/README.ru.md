@@ -13,7 +13,7 @@
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#сборка)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#сборка)
-[![Binary](https://img.shields.io/badge/binary-731%20KB-success.svg)](#измерения)
+[![Binary](https://img.shields.io/badge/binary-738%20KB-success.svg)](#измерения)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#переводы)
 
 [Содержание](#содержание) · [Сборка](#сборка) · [Использование](#использование) · [Шрифты](#шрифты) · [Измерения](#измерения) · [Известные расхождения](#известные-расхождения) · [Участие](#участие)
@@ -55,7 +55,7 @@ Ream рендерит `.docx` в PDF одним статическим бина�
 cargo build --release
 ```
 
-Бинарник появляется в `target/release/ream` (`ream.exe` в Windows). Профиль release задаёт `opt-level="z"`, LTO, `codegen-units=1`, `strip` и `panic=abort`; итоговый размер — 731 648 Б.
+Бинарник появляется в `target/release/ream` (`ream.exe` в Windows). Профиль release задаёт `opt-level="z"`, LTO, `codegen-units=1`, `strip` и `panic=abort`; итоговый размер — 737 792 Б.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` восстанавливает путь rustup и передаёт свои аргументы для оболочек, не наследующих окружение тулчейна. Если путь к проекту в Windows содержит не ASCII-символы, `target-dir` нужно направить в ASCII-путь, иначе lld не сможет слинковать; эта настройка живёт в локальном `.cargo/config.toml` и не отслеживается.
 
@@ -92,7 +92,7 @@ ream --version
 
 | Пункт | Цель | Сейчас |
 |---|---|---|
-| Релизный бинарник | ≤ 2 МБ | 731 648 Б |
+| Релизный бинарник | ≤ 2 МБ | 737 792 Б |
 | 14 страниц, 12 572 глифа, 1 шрифт | ≤ 60 мс | 40,0 мс |
 | 1 страница, 291 глиф, 5 шрифтов | — | 34,5 мс |
 | 1 страница, два изображения, 59 глифов | — | 28,6 мс |

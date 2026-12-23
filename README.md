@@ -13,7 +13,7 @@ No Office. No LibreOffice. No Chromium. No Skia. No Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-731%20KB-success.svg)](#measurements)
+[![Binary](https://img.shields.io/badge/binary-738%20KB-success.svg)](#measurements)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#translations)
 
 [Contents](#contents) · [Build](#build) · [Usage](#usage) · [Fonts](#fonts) · [Measurements](#measurements) · [Known gaps](#known-gaps) · [Contributing](#contributing)
@@ -55,7 +55,7 @@ Hyperlinks from `w:hyperlink` runs become link annotations over the same rectang
 cargo build --release
 ```
 
-The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 731,648 B.
+The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 737,792 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restores the rustup location and forwards its arguments, for shells that do not inherit the toolchain environment. A Windows machine whose project path contains non-ASCII characters must redirect `target-dir` to an ASCII path or lld fails to link; that setting belongs in a local `.cargo/config.toml` and is not tracked.
 
@@ -92,7 +92,7 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 
 | Item | Target | Current |
 |---|---|---|
-| Release binary | ≤ 2 MB | 731,648 B |
+| Release binary | ≤ 2 MB | 737,792 B |
 | 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 40.0 ms |
 | 1 page, 291 glyphs, 5 fonts | — | 34.5 ms |
 | 1 page, two images, 59 glyphs | — | 28.6 ms |

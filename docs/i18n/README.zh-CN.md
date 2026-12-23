@@ -13,7 +13,7 @@
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#构建)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#构建)
-[![Binary](https://img.shields.io/badge/binary-731%20KB-success.svg)](#实测)
+[![Binary](https://img.shields.io/badge/binary-738%20KB-success.svg)](#实测)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#多语言版本)
 
 [目录](#目录) · [构建](#构建) · [用法](#用法) · [字体](#字体) · [实测](#实测) · [已知差距](#已知差距) · [参与](#参与)
@@ -55,7 +55,7 @@ Ream 用单个静态二进制把 `.docx` 渲染为 PDF。它自带 ZIP 读取、
 cargo build --release
 ```
 
-产物位于 `target/release/ream`（Windows 为 `ream.exe`）。release 配置启用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 与 `panic=abort`，当前体积为 731,648 B。
+产物位于 `target/release/ream`（Windows 为 `ream.exe`）。release 配置启用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 与 `panic=abort`，当前体积为 737,792 B。
 
 Rust stable、edition 2021。`scripts/cargo.ps1` 会补回 rustup 位置并转发参数，供未继承工具链环境的 shell 使用。Windows 上项目路径含非 ASCII 字符时，须把 `target-dir` 指向纯 ASCII 路径，否则 lld 链接失败；该设置写在本机 `.cargo/config.toml`，不入库。
 
@@ -92,7 +92,7 @@ ream --version
 
 | 项目 | 目标 | 当前 |
 |---|---|---|
-| 发布二进制 | ≤ 2 MB | 731,648 B |
+| 发布二进制 | ≤ 2 MB | 737,792 B |
 | 14 页、12,572 字形、1 种字体 | ≤ 60 ms | 40.0 ms |
 | 1 页、291 字形、5 种字体 | — | 34.5 ms |
 | 1 页、两张图片、59 字形 | — | 28.6 ms |

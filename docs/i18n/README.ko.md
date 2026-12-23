@@ -13,7 +13,7 @@ Office도, LibreOffice도, Chromium도, Skia도, Typst도 필요 없다.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#빌드)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#빌드)
-[![Binary](https://img.shields.io/badge/binary-731%20KB-success.svg)](#측정값)
+[![Binary](https://img.shields.io/badge/binary-738%20KB-success.svg)](#측정값)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#번역)
 
 [목차](#목차) · [빌드](#빌드) · [사용법](#사용법) · [폰트](#폰트) · [측정값](#측정값) · [알려진 차이](#알려진-차이) · [기여](#기여)
@@ -55,7 +55,7 @@ Ream은 단일 정적 바이너리로 `.docx`를 PDF로 렌더링한다. ZIP 읽
 cargo build --release
 ```
 
-산출물은 `target/release/ream`(Windows는 `ream.exe`). 릴리스 프로파일은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic=abort`를 사용하며 크기는 731,648 B.
+산출물은 `target/release/ream`(Windows는 `ream.exe`). 릴리스 프로파일은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic=abort`를 사용하며 크기는 737,792 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1`은 rustup 위치를 복원하고 인자를 전달한다. 툴체인 환경을 상속하지 않는 셸용이다. Windows에서 프로젝트 경로에 비 ASCII 문자가 있으면 `target-dir`을 ASCII 경로로 지정해야 한다. 그렇지 않으면 lld 링크가 실패한다. 이 설정은 로컬 `.cargo/config.toml`에 두며 추적하지 않는다.
 
@@ -92,7 +92,7 @@ ream --version
 
 | 항목 | 목표 | 현재 |
 |---|---|---|
-| 릴리스 바이너리 | ≤ 2 MB | 731,648 B |
+| 릴리스 바이너리 | ≤ 2 MB | 737,792 B |
 | 14 페이지, 12,572 글리프, 폰트 1종 | ≤ 60 ms | 40.0 ms |
 | 1 페이지, 291 글리프, 폰트 5종 | — | 34.5 ms |
 | 1 페이지, 이미지 2장, 59 글리프 | — | 28.6 ms |

@@ -13,7 +13,7 @@ Sans Office. Sans LibreOffice. Sans Chromium. Sans Skia. Sans Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilation)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilation)
-[![Binary](https://img.shields.io/badge/binary-731%20KB-success.svg)](#mesures)
+[![Binary](https://img.shields.io/badge/binary-738%20KB-success.svg)](#mesures)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traductions)
 
 [Sommaire](#sommaire) · [Compilation](#compilation) · [Utilisation](#utilisation) · [Polices](#polices) · [Mesures](#mesures) · [Écarts connus](#écarts-connus) · [Contribution](#contribution)
@@ -55,7 +55,7 @@ Les hyperliens de `w:hyperlink` deviennent des annotations de lien sur le même 
 cargo build --release
 ```
 
-Le binaire apparaît dans `target/release/ream` (`ream.exe` sous Windows). Le profil release applique `opt-level="z"`, LTO, `codegen-units=1`, `strip` et `panic=abort` ; la taille obtenue est de 731 648 o.
+Le binaire apparaît dans `target/release/ream` (`ream.exe` sous Windows). Le profil release applique `opt-level="z"`, LTO, `codegen-units=1`, `strip` et `panic=abort` ; la taille obtenue est de 737 792 o.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` rétablit l'emplacement de rustup et transmet ses arguments, pour les shells qui n'héritent pas de l'environnement de la chaîne d'outils. Sous Windows, si le chemin du projet contient des caractères non ASCII, il faut rediriger `target-dir` vers un chemin ASCII, sinon lld échoue à l'édition de liens ; ce réglage vit dans un `.cargo/config.toml` local et n'est pas suivi.
 
@@ -92,7 +92,7 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 
 | Élément | Cible | Actuel |
 |---|---|---|
-| Binaire de publication | ≤ 2 Mo | 731 648 o |
+| Binaire de publication | ≤ 2 Mo | 737 792 o |
 | 14 pages, 12 572 glyphes, 1 police | ≤ 60 ms | 40,0 ms |
 | 1 page, 291 glyphes, 5 polices | — | 34,5 ms |
 | 1 page, deux images, 59 glyphes | — | 28,6 ms |

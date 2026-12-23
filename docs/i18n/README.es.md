@@ -13,7 +13,7 @@ Sin Office. Sin LibreOffice. Sin Chromium. Sin Skia. Sin Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilación)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilación)
-[![Binary](https://img.shields.io/badge/binary-731%20KB-success.svg)](#mediciones)
+[![Binary](https://img.shields.io/badge/binary-738%20KB-success.svg)](#mediciones)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traducciones)
 
 [Índice](#índice) · [Compilación](#compilación) · [Uso](#uso) · [Fuentes](#fuentes) · [Mediciones](#mediciones) · [Diferencias conocidas](#diferencias-conocidas) · [Contribuir](#contribuir)
@@ -55,7 +55,7 @@ Los hipervínculos de `w:hyperlink` salen como anotaciones de enlace sobre el mi
 cargo build --release
 ```
 
-El binario queda en `target/release/ream` (`ream.exe` en Windows). El perfil release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic=abort`; el tamaño resultante es 731.648 B.
+El binario queda en `target/release/ream` (`ream.exe` en Windows). El perfil release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic=abort`; el tamaño resultante es 737.792 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restaura la ubicación de rustup y reenvía sus argumentos, para shells que no heredan el entorno del toolchain. En Windows, si la ruta del proyecto contiene caracteres no ASCII, hay que redirigir `target-dir` a una ruta ASCII o lld falla al enlazar; ese ajuste vive en un `.cargo/config.toml` local y no se versiona.
 
@@ -92,7 +92,7 @@ Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego 
 
 | Elemento | Objetivo | Actual |
 |---|---|---|
-| Binario de publicación | ≤ 2 MB | 731.648 B |
+| Binario de publicación | ≤ 2 MB | 737.792 B |
 | 14 páginas, 12.572 glifos, 1 fuente | ≤ 60 ms | 40,0 ms |
 | 1 página, 291 glifos, 5 fuentes | — | 34,5 ms |
 | 1 página, dos imágenes, 59 glifos | — | 28,6 ms |
