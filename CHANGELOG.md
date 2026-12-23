@@ -6,7 +6,7 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [0.1.0] - 2026-12-23
 
-First usable release, single binary of 737,792 B.
+First usable release, single binary of 738,304 B.
 
 ### Added
 
@@ -23,7 +23,7 @@ First usable release, single binary of 737,792 B.
 - Table of contents page numbers: `PAGEREF` fields resolve to the page of their bookmark through a second layout pass, and a bookmark missing from the document leaves the field empty.
 - Table rows count the inside horizontal rule into their height, up to half a point, because Word measures a row from border to border; 9 pt body rows now advance 15.92 pt against Word's 15.94 instead of 0.5 pt short.
 - A space inside a paragraph holding Chinese text advances half an em, as in Word, where the western face alone would give a narrower space.
-- Line grid: `docGrid type="lines"` rounds a line up to the next whole `linePitch`. For a multiple spacing Word keeps the smaller of the pitch times the factor and the scaled text height rounded up, which an 11 pt Songti line in an 18 pt grid reproduces at 18, 27 and 36 pt.
+- Line grid: `docGrid type="lines"` rounds a line up to the next whole `linePitch`. For a multiple spacing Word keeps the smaller of the pitch times the factor and the scaled text height rounded up, which an 11 pt Songti line in an 18 pt grid reproduces at 18, 27 and 36 pt. A grid line centres the em box in the pitch, so a first baseline sits 12.95 pt below the top margin instead of 10.3 pt.
 - Font fallback: characters no chosen face can draw are taken from script-specific system families (Hangul, Thai, Devanagari, Hebrew, Arabic, symbols), read only when the document needs them; a face that covers nothing is discarded.
 - In-house font subsetting and PDF 1.7 output, fonts loaded on demand and embedded per subset. TrueType and CFF outlines both supported; cubic CFF curves become quadratics, so output is always TrueType and Linux and macOS system fonts are never embedded whole.
 - Command line: `convert`, `parse`, `--font`, `--size`, `--single`, the `REAM_FONT` environment variable, `--help`, `--version`.

@@ -728,6 +728,8 @@ struct Ctx {
     bottom: f32,
     /// Ascender ratio per font slot, used for baseline placement.
     ascent: Vec<f32>,
+    /// Descender ratio per font slot, as a positive depth.
+    descent: Vec<f32>,
     body_w: f32,
     /// Single line height per font slot, already scaled by 1.298.
     base_lh: Vec<f32>,
@@ -818,15 +820,18 @@ impl Ctx {
         // shorter than a CJK line even inside the same paragraph.
         let mut font_lh = 0.0f32;
         let mut ascent = 0.0f32;
+        let mut descent = 0.0f32;
         for g in &line.glyphs {
             let s = g.slot as usize;
             font_lh = font_lh.max(g.size * self.base_lh.get(s).copied().unwrap_or(1.0));
             ascent = ascent.max(g.size * self.ascent.get(s).copied().unwrap_or(0.75));
+            descent = descent.max(g.size * self.descent.get(s).copied().unwrap_or(0.2));
         }
         let fallback_slot = line.glyphs.first().map(|g| g.slot as usize).unwrap_or(0);
         if font_lh <= 0.0 {
             font_lh = size * self.base_lh.get(fallback_slot).copied().unwrap_or(1.0);
             ascent = size * self.ascent.get(fallback_slot).copied().unwrap_or(0.75);
+            descent = size * self.descent.get(fallback_slot).copied().unwrap_or(0.2);
         }
         let lh = self.spaced(font_lh);
         // Image lines grow to the image height: neither grid snapping nor fixed spacing may squeeze them to one text line.
@@ -837,8 +842,12 @@ impl Ctx {
         };
         // Height beyond single spacing splits above and below the line box, moving the baseline down by half.
         // Image lines align to the line box top and take no split gap.
+        // On a line grid Word centres the em box in the pitch, so the first baseline on a page
+        // sits deeper than a plain top margin would put it.
         let extra = if img_h > 0.0 {
             0.0
+        } else if self.setup.grid.is_some() {
+            (lh - ascent - descent).max(0.0) * 0.5
         } else {
             (lh - font_lh).max(0.0) * 0.5
         };
@@ -1532,6 +1541,7 @@ pub fn layout(
 ) -> (Layout, Stats) {
     let fonts = Fonts::new(set, names);
     let ascent: Vec<f32> = fonts.metrics.iter().map(|m| m.ascent).collect();
+    let descent: Vec<f32> = fonts.metrics.iter().map(|m| -m.descender).collect();
     let base_lh = fonts.base_lh.clone();
 
     let first = doc.sections.first().map(|s| s.page).unwrap_or_default();
@@ -1543,6 +1553,7 @@ pub fn layout(
         top: first.height - first.margin_top,
         bottom: first.margin_bottom,
         ascent: ascent.clone(),
+        descent: descent.clone(),
         body_w: first.body_width(),
         base_lh: base_lh.clone(),
         spacing: Spacing::Auto,
@@ -1601,6 +1612,7 @@ pub fn layout(
             top: y0,
             bottom: 0.0,
             ascent: ascent.clone(),
+            descent: descent.clone(),
             body_w: pw,
             base_lh: base_lh.clone(),
             spacing: Spacing::Auto,

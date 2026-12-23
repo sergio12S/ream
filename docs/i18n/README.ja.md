@@ -55,7 +55,7 @@ Ream は単一の静的バイナリで `.docx` を PDF にレンダリングす�
 cargo build --release
 ```
 
-成果物は `target/release/ream`（Windows では `ream.exe`）。release プロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic=abort` を指定し、サイズは 737,792 B。
+成果物は `target/release/ream`（Windows では `ream.exe`）。release プロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic=abort` を指定し、サイズは 738,304 B。
 
 Rust stable、edition 2021。`scripts/cargo.ps1` は rustup の位置を補って引数を転送する。ツールチェーン環境を継承しないシェル向け。Windows でプロジェクトのパスに非 ASCII 文字が含まれる場合は `target-dir` を ASCII のみのパスへ向ける必要がある（さもないと lld のリンクに失敗する）。この設定はローカルの `.cargo/config.toml` に置き、追跡しない。
 
@@ -92,7 +92,7 @@ ream --version
 
 | 項目 | 目標 | 現在 |
 |---|---|---|
-| リリースバイナリ | ≤ 2 MB | 737,792 B |
+| リリースバイナリ | ≤ 2 MB | 738,304 B |
 | 14 ページ、12,572 グリフ、1 フォント | ≤ 60 ms | 40.0 ms |
 | 1 ページ、291 グリフ、5 フォント | — | 34.5 ms |
 | 1 ページ、画像2枚、59 グリフ | — | 28.6 ms |

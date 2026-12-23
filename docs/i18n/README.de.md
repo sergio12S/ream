@@ -55,7 +55,7 @@ Hyperlinks aus `w:hyperlink` werden zu Link-Anmerkungen über demselben Rechteck
 cargo build --release
 ```
 
-Das Binary liegt unter `target/release/ream` (unter Windows `ream.exe`). Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic=abort`; die Größe beträgt 737.792 B.
+Das Binary liegt unter `target/release/ream` (unter Windows `ream.exe`). Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic=abort`; die Größe beträgt 738.304 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` stellt den rustup-Pfad wieder her und reicht seine Argumente weiter, für Shells ohne geerbte Toolchain-Umgebung. Enthält der Projektpfad unter Windows Nicht-ASCII-Zeichen, muss `target-dir` auf einen ASCII-Pfad zeigen, sonst scheitert lld beim Linken; diese Einstellung gehört in eine lokale `.cargo/config.toml` und wird nicht versioniert.
 
@@ -92,7 +92,7 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 
 | Element | Ziel | Aktuell |
 |---|---|---|
-| Release-Binary | ≤ 2 MB | 737.792 B |
+| Release-Binary | ≤ 2 MB | 738.304 B |
 | 14 Seiten, 12.572 Glyphen, 1 Schrift | ≤ 60 ms | 40,0 ms |
 | 1 Seite, 291 Glyphen, 5 Schriften | — | 34,5 ms |
 | 1 Seite, zwei Bilder, 59 Glyphen | — | 28,6 ms |

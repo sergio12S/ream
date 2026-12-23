@@ -55,7 +55,7 @@ Los hipervínculos de `w:hyperlink` salen como anotaciones de enlace sobre el mi
 cargo build --release
 ```
 
-El binario queda en `target/release/ream` (`ream.exe` en Windows). El perfil release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic=abort`; el tamaño resultante es 737.792 B.
+El binario queda en `target/release/ream` (`ream.exe` en Windows). El perfil release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic=abort`; el tamaño resultante es 738.304 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restaura la ubicación de rustup y reenvía sus argumentos, para shells que no heredan el entorno del toolchain. En Windows, si la ruta del proyecto contiene caracteres no ASCII, hay que redirigir `target-dir` a una ruta ASCII o lld falla al enlazar; ese ajuste vive en un `.cargo/config.toml` local y no se versiona.
 
@@ -92,7 +92,7 @@ Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego 
 
 | Elemento | Objetivo | Actual |
 |---|---|---|
-| Binario de publicación | ≤ 2 MB | 737.792 B |
+| Binario de publicación | ≤ 2 MB | 738.304 B |
 | 14 páginas, 12.572 glifos, 1 fuente | ≤ 60 ms | 40,0 ms |
 | 1 página, 291 glifos, 5 fuentes | — | 34,5 ms |
 | 1 página, dos imágenes, 59 glifos | — | 28,6 ms |

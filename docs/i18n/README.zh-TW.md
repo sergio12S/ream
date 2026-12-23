@@ -55,7 +55,7 @@ Ream 以單一靜態執行檔把 `.docx` 算繪為 PDF。它自帶 ZIP 讀取、
 cargo build --release
 ```
 
-產物位於 `target/release/ream`（Windows 為 `ream.exe`）。release 設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic=abort`，目前大小為 737,792 B。
+產物位於 `target/release/ream`（Windows 為 `ream.exe`）。release 設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic=abort`，目前大小為 738,304 B。
 
 Rust stable、edition 2021。`scripts/cargo.ps1` 會補回 rustup 位置並轉發參數，供未繼承工具鏈環境的 shell 使用。Windows 上專案路徑含非 ASCII 字元時，須把 `target-dir` 指向純 ASCII 路徑，否則 lld 連結失敗；該設定寫在本機 `.cargo/config.toml`，不納入版本控制。
 
@@ -92,7 +92,7 @@ ream --version
 
 | 項目 | 目標 | 目前 |
 |---|---|---|
-| 發行檔 | ≤ 2 MB | 737,792 B |
+| 發行檔 | ≤ 2 MB | 738,304 B |
 | 14 頁、12,572 字形、1 種字型 | ≤ 60 ms | 40.0 ms |
 | 1 頁、291 字形、5 種字型 | — | 34.5 ms |
 | 1 頁、兩張圖片、59 字形 | — | 28.6 ms |
