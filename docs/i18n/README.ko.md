@@ -13,7 +13,7 @@ Office도, LibreOffice도, Chromium도, Skia도, Typst도 필요 없다.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#빌드)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#빌드)
-[![Binary](https://img.shields.io/badge/binary-711%20KB-success.svg)](#측정값)
+[![Binary](https://img.shields.io/badge/binary-712%20KB-success.svg)](#측정값)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#번역)
 
 [목차](#목차) · [빌드](#빌드) · [사용법](#사용법) · [폰트](#폰트) · [측정값](#측정값) · [알려진 차이](#알려진-차이) · [기여](#기여)
@@ -54,7 +54,7 @@ Ream은 단일 정적 바이너리로 `.docx`를 PDF로 렌더링한다. ZIP 읽
 cargo build --release
 ```
 
-산출물은 `target/release/ream`(Windows는 `ream.exe`). 릴리스 프로파일은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic=abort`를 사용하며 크기는 711,680 B.
+산출물은 `target/release/ream`(Windows는 `ream.exe`). 릴리스 프로파일은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic=abort`를 사용하며 크기는 712,704 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1`은 rustup 위치를 복원하고 인자를 전달한다. 툴체인 환경을 상속하지 않는 셸용이다. Windows에서 프로젝트 경로에 비 ASCII 문자가 있으면 `target-dir`을 ASCII 경로로 지정해야 한다. 그렇지 않으면 lld 링크가 실패한다. 이 설정은 로컬 `.cargo/config.toml`에 두며 추적하지 않는다.
 
@@ -90,8 +90,8 @@ ream --version
 
 | 항목 | 목표 | 현재 |
 |---|---|---|
-| 릴리스 바이너리 | ≤ 2 MB | 711,680 B |
-| 14 페이지, 12,572 글리프, 폰트 1종 | ≤ 60 ms | 36.2 ms |
+| 릴리스 바이너리 | ≤ 2 MB | 712,704 B |
+| 14 페이지, 12,572 글리프, 폰트 1종 | ≤ 60 ms | 48.3 ms |
 | 1 페이지, 291 글리프, 폰트 5종 | — | 34.5 ms |
 | 1 페이지, 이미지 2장, 59 글리프 | — | 28.6 ms |
 | 머리글/바닥글 포함 2 페이지, 1,110 글리프 | — | 18.4 ms |
@@ -99,8 +99,8 @@ ream --version
 | 1 페이지, 탭 정지, 344 글리프 | — | 28.1 ms |
 | 최대 상주 메모리 | ≤ 30 MB | 23.5 MB |
 | 출력, 중국어 14 페이지, 단일 서체 | ≤ 입력의 5배 + 120 KB | 38,160 B → 65,505 B |
-| Word 내보내기와 페이지 수 비교, 동일 폰트 | 일치율 ≥ 90 % | 표본 12/12, 페이지 겹침 100 %, 같은 페이지 문자 100.0 % |
-| 코퍼스, 공개 문서 128건 | — | 115건 변환, 13건은 잘못된 파일로 거부, 평균 45.9 ms |
+| Word 내보내기와 페이지 수 비교, 동일 폰트 | 일치율 ≥ 90 % | 표본 15/16, 페이지 겹침 100 %, 같은 페이지 문자 100.0 % |
+| 코퍼스, 공개 문서 128건 | — | 115건 변환, 13건은 잘못된 파일로 거부, 평균 48.1 ms |
 
 소요 시간은 폰트 로딩, 파싱, 배치, 서브셋, 작성을 포함하며 프로세스 생성은 제외한다. 콜드 스타트는 개발 장비에서 50–70 ms로, 대부분 보안 소프트웨어의 바이너리 검사이며 따로 측정한다.
 
@@ -125,9 +125,9 @@ ream --version
 
 | 영역 | 상태 |
 |---|---|
-| `bug65649`(구역 16, 표 21, 177 페이지) | 178 페이지, 1페이지 초과 |
+| `bug65649`(구역 16, 표 21, 177 페이지) | 176 페이지, 1페이지 부족 |
 | `cantSplit` | 행이 나뉘지 않는다. 코퍼스에 해당 행 5개 |
-| 표 텍스트 위치 | `tblInd`를 선언하지 않은 표에서 텍스트가 Word보다 5.4 pt 오른쪽에 놓인다 |
+| 표 행 높이 | 9 pt 텍스트에서 행마다 Word보다 0.5 pt 낮아, 표 뒤 문단이 한 페이지 앞당겨질 수 있다 |
 | 표 열 너비 | Word 해석 너비와 1–10 pt 차이 |
 | 머리글 기준선 | Word보다 0.2–2.6 pt 낮다 |
 | 머리글 안의 워터마크, 도형 | 생략 |

@@ -334,7 +334,7 @@ fn wrap_runs(
     let mut images: Vec<(f32, f32, f32, usize)> = Vec::new();
     let mut img_h = 0.0f32;
     let mut x = 0.0f32;
-    let mut size_max = default_pt;
+    let mut size_max = 0.0f32;
     let mut lh_max = 0.0f32;
     let mut pending_newline = false;
     // Nearest break opportunity in the line: glyph index and width there. Latin text breaks only at spaces or hyphens.
@@ -353,6 +353,8 @@ fn wrap_runs(
             .first()
             .map(|g| fonts.base_lh.get(g.slot as usize).copied().unwrap_or(1.0))
             .unwrap_or(1.0);
+        // Lines without sized text (blank cells, images only) fall back to the default size.
+        let size = if size > 0.0 { size } else { default_pt };
         out.push(RawLine {
             width: x,
             glyphs: std::mem::take(glyphs),
@@ -1151,6 +1153,19 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
     }
 }
 
+/// Word puts the table border one left cell margin outside the indent, which makes the
+/// first cell's text start at the margin plus `tblInd`; without `tblInd` that is the bare margin.
+fn table_offset(tbl: &Table) -> f32 {
+    let pad = tbl
+        .row_items
+        .first()
+        .and_then(|r| r.cells.first())
+        .and_then(|c| c.pad_lr)
+        .unwrap_or(tbl.cell_pad_lr);
+    tbl.indent.unwrap_or(0.0) - pad
+}
+
+/// Draws one row segment at the cursor, consuming the lines listed in `takes`.
 #[allow(clippy::too_many_arguments)]
 fn place_segment(
     ctx: &mut Ctx,
@@ -1163,6 +1178,7 @@ fn place_segment(
     respect_valign: bool,
 ) {
     let top = ctx.y;
+    let dx = table_offset(tbl);
     for (i, b) in boxes.iter().enumerate() {
         let take = takes[i];
         let taken_h: f32 = b.lines[cursors[i]..cursors[i] + take]
@@ -1189,7 +1205,7 @@ fn place_segment(
                         gid: g.gid,
                         ch: g.ch,
                         slot: g.slot,
-                        x: b.x + b.pad_lr + shift + g.x,
+                        x: b.x + dx + b.pad_lr + shift + g.x,
                         adv: g.adv,
                         size: g.size,
                         dec: g.dec,
@@ -1220,7 +1236,7 @@ fn place_segment(
         };
         if let Some(c) = b.shade {
             ctx.rects.push(Rect {
-                x: b.x,
+                x: b.x + dx,
                 y: top - seg_h,
                 w: b.w,
                 h: seg_h,
@@ -1230,7 +1246,7 @@ fn place_segment(
         }
         if lw > 0.0 {
             ctx.rects.push(Rect {
-                x: b.x,
+                x: b.x + dx,
                 y: top - seg_h,
                 w: b.w,
                 h: seg_h,

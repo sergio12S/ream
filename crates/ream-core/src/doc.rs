@@ -376,6 +376,13 @@ impl State {
                     }
                 }
             }
+            b"tblInd" => {
+                if let Some(t) = self.tbls.last_mut() {
+                    if attr(e, b"type").as_deref() != Some("pct") {
+                        t.table.indent = twips(e, b"w");
+                    }
+                }
+            }
             b"tblBorders" => {
                 if let Some(t) = self.tbls.last_mut() {
                     t.in_tbl_borders = true;

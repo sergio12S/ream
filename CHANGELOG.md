@@ -6,14 +6,14 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [0.1.0] - 2026-12-23
 
-First usable release, single binary of 710,144 B.
+First usable release, single binary of 712,704 B.
 
 ### Added
 
 - ZIP container and OOXML parsing: `document.xml`, the `styles.xml` inheritance chain, the `theme1.xml` font scheme, `sectPr` page parameters.
 - Text layout: glyph metrics, per-character font selection with separate CJK and Latin slots, word wrapping with line-break prohibition rules, pagination, paragraph alignment, space before and after, first-line and left indent.
 - Line spacing: single, multiple (`auto`), exact and at-least rules, plus `contextualSpacing` suppressing space before between paragraphs of one style.
-- Tables: three column-width sources, row and column merges, vertical alignment, row height from cell size and `tcMar`, rows sliced across pages, repeated header rows, shading, `cantSplit` rows kept whole.
+- Tables: three column-width sources, row and column merges, vertical alignment, row height from cell size and `tcMar`, rows sliced across pages, repeated header rows, shading, `cantSplit` rows kept whole, `tblInd` table indent honoured with the border hanging one cell margin left of the text.
 - Sections: per-section page parameters and header and footer slots, `continuous` flow, landscape pages.
 - Headers and footers: default, first and even slots driven by `titlePg` and `evenAndOddHeaders`, `PAGE` and `NUMPAGES` fields refilled per page, images inside header parts.
 - Character decoration: bold, italic, underline, strike-through; tab stops with four leader kinds.
@@ -31,12 +31,13 @@ First usable release, single binary of 710,144 B.
 
 - Line height is resolved per line from the tallest font the line holds, instead of once per paragraph from its first character, so a Latin-only line is shorter than a CJK line in the same paragraph.
 - Widow and orphan control follows `w:widowControl`: a paragraph never leaves a single line at the bottom or the top of a page.
+- Line height takes the font size of the run that owns the text, so a 9 pt run stays 9 pt in a document whose default is 10.5 pt.
 - Paragraphs and runs that name no style inherit the default paragraph style, so a document whose Normal style differs from `docDefaults` keeps Word's font size, line breaks and table-cell wrapping.
 - `cant_split_row_moves_whole` compares fragment heights with the row measured on its own page instead of with page numbers, so platform fonts no longer decide the result.
 - CI step names are English, and a push that only touches `**.md` or `docs/assets/**` no longer starts a build.
 
 ### Known limits
 
-- `bug65649` (16 sections, 21 tables, 177 pages) converts to 178 pages, one over Word.
+- `bug65649` (16 sections, 21 tables, 177 pages) converts to 176 pages, one under Word, because its 9 pt table rows stay 0.5 pt shorter than Word's per row.
 - Floating images and text wrapping, automatic Latin-CJK spacing, EMF/WMF/GIF images, watermarks and shapes inside headers and footers, and images inside tables are not handled.
 - VBA, encrypted documents and rendering revision marks as-is are out of scope.

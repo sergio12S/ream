@@ -34,7 +34,7 @@ Handwritten Chinese and Latin samples, each isolating one behaviour. `samples/wo
 | `zh-sections.docx` | Three sections: A4 portrait with 72 pt margins, A4 landscape with 40 pt, A4 portrait with 90 pt; each with its own header and footer |
 | `zh-sizecjk.docx` | Font sizes around the CJK size ladder, line height per size |
 | `zh-table.docx` | Three tables: fixed 4/5/6 cm column widths, a three-column merge, a 40-row table crossing pages |
-| `zh-table2.docx` | Cell shading `D9E2F3` on a repeating header row, `tcMar` overriding table padding |
+| `zh-table2.docx` | Cell shading `D9E2F3` on a repeating header row, `tcMar` overriding table padding, 9 pt cell runs under a 10.5 pt default |
 | `zh-tabs.docx` | Four tab sections: right-aligned dot leader for a table of contents, left-aligned two-column, default spacing with no tab stop defined, centred |
 | `zh-tblgap.docx` | Cell margins applied on one side only, row height against Word |
 | `latin/` | `zh-sizelatin.docx`, `zh-sizetbl.docx`, `zh-linerule.docx` in Times New Roman; excluded from the `--font msyh.ttc` comparison because the injected font would not match |
@@ -45,4 +45,4 @@ Handwritten Chinese and Latin samples, each isolating one behaviour. `samples/wo
 
 ## word-ref/
 
-Word export of the inputs above. `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font <same font as Word>` reports page count, page overlap and the share of characters landing on the same page. Samples without an export in `word-ref/` are verified by direct measurement of coordinates recorded in `docs/01-可行性基线.md` instead.
+Word export of all sixteen inputs. `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font <same font as Word>` reports page count, page overlap and the share of characters landing on the same page. `zh-table2` lands one page earlier than Word: its 9 pt table rows stay 0.5 pt shorter per row, and forty rows accumulate twenty points. The rest match page for page.

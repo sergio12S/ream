@@ -13,7 +13,7 @@ Kein Office. Kein LibreOffice. Kein Chromium. Kein Skia. Kein Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-711%20KB-success.svg)](#messungen)
+[![Binary](https://img.shields.io/badge/binary-712%20KB-success.svg)](#messungen)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#übersetzungen)
 
 [Inhalt](#inhalt) · [Build](#build) · [Nutzung](#nutzung) · [Schriften](#schriften) · [Messungen](#messungen) · [Bekannte Abweichungen](#bekannte-abweichungen) · [Mitwirken](#mitwirken)
@@ -99,7 +99,7 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 | 1 Seite, Tabstopps, 344 Glyphen | — | 28,1 ms |
 | Spitzen-Resident-Speicher | ≤ 30 MB | 23,5 MB |
 | Ausgabe, 14 Seiten Chinesisch, ein Schriftschnitt | ≤ 5× Eingabe + 120 KB | 65.505 B aus 38.160 B |
-| Seitenzahl gegen Word-Export, gleiche Schrift | ≥ 90 % Übereinstimmung | 12/12 Stichproben, 100 % Seitenüberlappung, 100,0 % der Zeichen auf derselben Seite |
+| Seitenzahl gegen Word-Export, gleiche Schrift | ≥ 90 % Übereinstimmung | 15/16 Stichproben, 100 % Seitenüberlappung, 100,0 % der Zeichen auf derselben Seite |
 | Korpus, 128 öffentliche Dokumente | — | 115 konvertiert, 13 als fehlerhaft abgelehnt, 47,5 ms im Mittel |
 
 Die Zeiten umfassen Schriftladen, Parsen, Layout, Subsetting und Schreiben, ohne Prozesserzeugung. Der Kaltstart liegt auf dem Entwicklungsrechner bei 50–70 ms, dominiert von der Sicherheitssoftware beim Scannen des Binaries, und wird getrennt berichtet.
@@ -125,9 +125,9 @@ Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit
 
 | Bereich | Stand |
 |---|---|
-| `bug65649` (16 Abschnitte, 21 Tabellen, 177 Seiten) | 178 Seiten, eine zu viel |
+| `bug65649` (16 Abschnitte, 21 Tabellen, 177 Seiten) | 176 Seiten, eine zu wenig |
 | `cantSplit` | Zeilen bleiben ganz; der Korpus enthält 5 solche Zeilen |
-| Texteinzug in Tabellen | 5,4 pt rechts von Word, wenn die Tabelle kein `tblInd` angibt |
+| Zeilenhöhe in Tabellen | bei 9 pt Text je Zeile 0,5 pt kürzer als Word, was einen Folgeabsatz eine Seite vorziehen kann |
 | Spaltenbreiten von Tabellen | 1–10 pt neben Words aufgelösten Breiten |
 | Kopfzeilen-Grundlinie | 0,2–2,6 pt unter der von Word |
 | Wasserzeichen, Formen in Kopfzeilen | übersprungen |

@@ -13,7 +13,7 @@ No Office. No LibreOffice. No Chromium. No Skia. No Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#build)
-[![Binary](https://img.shields.io/badge/binary-711%20KB-success.svg)](#measurements)
+[![Binary](https://img.shields.io/badge/binary-712%20KB-success.svg)](#measurements)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#translations)
 
 [Contents](#contents) · [Build](#build) · [Usage](#usage) · [Fonts](#fonts) · [Measurements](#measurements) · [Known gaps](#known-gaps) · [Contributing](#contributing)
@@ -54,7 +54,7 @@ Out of scope by design: VBA, encrypted packages, rendering revision marks as-is,
 cargo build --release
 ```
 
-The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 711,680 B.
+The binary lands at `target/release/ream` (`ream.exe` on Windows). The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic=abort`; the resulting size is 712,704 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restores the rustup location and forwards its arguments, for shells that do not inherit the toolchain environment. A Windows machine whose project path contains non-ASCII characters must redirect `target-dir` to an ASCII path or lld fails to link; that setting belongs in a local `.cargo/config.toml` and is not tracked.
 
@@ -90,8 +90,8 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 
 | Item | Target | Current |
 |---|---|---|
-| Release binary | ≤ 2 MB | 711,680 B |
-| 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 36.2 ms |
+| Release binary | ≤ 2 MB | 712,704 B |
+| 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 48.3 ms |
 | 1 page, 291 glyphs, 5 fonts | — | 34.5 ms |
 | 1 page, two images, 59 glyphs | — | 28.6 ms |
 | 2 pages with header and footer, 1,110 glyphs | — | 18.4 ms |
@@ -99,8 +99,8 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 | 1 page, tab stops, 344 glyphs | — | 28.1 ms |
 | Peak resident memory | ≤ 30 MB | 23.5 MB |
 | Output, 14 pages Chinese, one face | ≤ 5× input + 120 KB | 65,505 B from 38,160 B |
-| Page count against Word export, same font | ≥ 90 % agreement | 12/12 samples, 100 % page overlap, 100.0 % of characters on the same page |
-| Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 45.9 ms mean |
+| Page count against Word export, same font | ≥ 90 % agreement | 15/16 samples, 100 % page overlap, 100.0 % of characters on the same page |
+| Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 48.1 ms mean |
 
 Timings cover font loading, parsing, layout, subsetting and writing, without process creation. Cold start measures 50–70 ms on the development machine, dominated by security-software scanning of the binary, and is reported separately.
 
@@ -125,9 +125,9 @@ Table rows split at the page bottom by remaining space; rows with `exact` `trHei
 
 | Area | Status |
 |---|---|
-| `bug65649` (16 sections, 21 tables, 177 pages) | 178 pages, one over |
+| `bug65649` (16 sections, 21 tables, 177 pages) | 176 pages, one under |
 | `cantSplit` | rows stay whole; corpus contains 5 such rows |
-| Table text inset | 5.4 pt right of Word's when the table declares no `tblInd` |
+| Table row heights | 0.5 pt per row shorter than Word's with 9 pt text, enough to move a trailing paragraph one page early |
 | Table column widths | 1–10 pt off Word's resolved widths |
 | Header baseline | 0.2–2.6 pt below Word's |
 | Watermarks, shapes in headers | skipped |

@@ -185,6 +185,8 @@ pub struct Table {
     /// Cell left and right padding, in pt.
     pub cell_pad_lr: f32,
     pub cell_pad_tb: f32,
+    /// `tblInd`, in pt: how far the first cell's text sits right of the margin.
+    pub indent: Option<f32>,
 }
 
 #[derive(Debug, Clone, Default)]

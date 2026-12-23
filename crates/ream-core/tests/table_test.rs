@@ -163,9 +163,9 @@ fn layout_places_table_rows_and_borders() {
     assert_eq!(g, vec!['甲', '乙']);
     let g2: Vec<char> = page.lines[1].glyphs.iter().map(|x| x.ch).collect();
     assert_eq!(g2, vec!['丙', '丁']);
-    // The second column starts beyond the first column width
+    // The second column starts at its grid offset: cell padding hangs outside the border.
     let third = page.lines[1].glyphs.first().unwrap();
-    assert!(third.x > 200.0 && third.x < 230.0, "x {}", third.x);
+    assert!((third.x - 200.0).abs() < 1.0, "x {}", third.x);
 }
 
 #[test]
@@ -332,6 +332,32 @@ fn cant_split_row_moves_whole() {
             );
         }
     }
+}
+
+#[test]
+fn table_indent_shifts_cells_without_moving_border() {
+    let xml = body(
+        r#"<w:tbl><w:tblPr><w:tblInd w:w="2000" w:type="dxa"/></w:tblPr>
+        <w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>
+        <w:tr><w:tc><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#,
+    );
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let table = doc.tables().next().unwrap();
+    assert!((table.indent.unwrap() - 100.0).abs() < 0.1);
+    let Some((lo, _)) = lay(&doc) else {
+        return;
+    };
+    let page = &lo.pages[0];
+    let glyph = page.lines[0].glyphs.first().unwrap();
+    let frame = &page.rects[0];
+    // Text sits `tblInd` right of the margin; the border hangs one cell margin left of it.
+    assert!((glyph.x - 100.0).abs() < 1.0, "x {}", glyph.x);
+    assert!((frame.x + 5.4 - glyph.x).abs() < 1.0, "frame {}", frame.x);
 }
 
 #[test]
