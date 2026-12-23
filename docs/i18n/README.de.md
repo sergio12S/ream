@@ -156,20 +156,7 @@ Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit
 
 ## Übersetzungen
 
-| Sprache | Datei |
-|---|---|
-| English | `README.md` |
-| 简体中文 | `docs/i18n/README.zh-CN.md` |
-| 繁體中文 | `docs/i18n/README.zh-TW.md` |
-| 日本語 | `docs/i18n/README.ja.md` |
-| 한국어 | `docs/i18n/README.ko.md` |
-| Español | `docs/i18n/README.es.md` |
-| Français | `docs/i18n/README.fr.md` |
-| Deutsch | `docs/i18n/README.de.md` |
-| Русский | `docs/i18n/README.ru.md` |
-| Português (BR) | `docs/i18n/README.pt-BR.md` |
-
-Die README-Übersetzungen werden parallel zum englischen Text gepflegt. `CONTRIBUTING.md`, `CHANGELOG.md` und `SECURITY.md` gibt es nur auf Englisch und 简体中文; für weitere Sprachen bitte ein Issue öffnen.
+[English](README.md) · [简体中文](docs/i18n/README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Русский](docs/i18n/README.ru.md) · [Português (BR)](docs/i18n/README.pt-BR.md)
 
 ## Mitwirken
 
@@ -183,4 +170,3 @@ MIT OR Apache-2.0, nach Wahl. Volltexte in `LICENSE-MIT` und `LICENSE-APACHE`.
 
 [![Sternverlauf](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
 
-Die Kurve zeichnet [star-history.com](https://star-history.com/#tanlei888/ream&Date) aus den GitHub-Stern-Daten, bleibt also aktuell, ohne dass ein Bild im Repository liegt. `docs/assets/star-history.svg` ist eine Offline-Kopie, die `.github/workflows/star-history.yml` wöchentlich erneuert, für Leser, deren Netz den Dienst blockiert. Solange das Repository privat ist, kann der Dienst es nicht lesen und die Linie bleibt leer; sie beginnt mit der Veröffentlichung.

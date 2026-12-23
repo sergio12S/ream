@@ -156,20 +156,7 @@ Linhas de tabela se dividem no pé da página conforme o espaço restante; linha
 
 ## Traduções
 
-| Idioma | Arquivo |
-|---|---|
-| English | `README.md` |
-| 简体中文 | `docs/i18n/README.zh-CN.md` |
-| 繁體中文 | `docs/i18n/README.zh-TW.md` |
-| 日本語 | `docs/i18n/README.ja.md` |
-| 한국어 | `docs/i18n/README.ko.md` |
-| Español | `docs/i18n/README.es.md` |
-| Français | `docs/i18n/README.fr.md` |
-| Deutsch | `docs/i18n/README.de.md` |
-| Русский | `docs/i18n/README.ru.md` |
-| Português (BR) | `docs/i18n/README.pt-BR.md` |
-
-As traduções do README são mantidas junto do texto em inglês. `CONTRIBUTING.md`, `CHANGELOG.md` e `SECURITY.md` existem apenas em inglês e 简体中文; abra uma issue se precisar de outro idioma.
+[English](README.md) · [简体中文](docs/i18n/README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Русский](docs/i18n/README.ru.md) · [Português (BR)](docs/i18n/README.pt-BR.md)
 
 ## Contribuição
 
@@ -183,4 +170,3 @@ MIT OR Apache-2.0, à escolha. Textos completos em `LICENSE-MIT` e `LICENSE-APAC
 
 [![Histórico de estrelas](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
 
-A curva é desenhada pelo [star-history.com](https://star-history.com/#tanlei888/ream&Date) a partir dos dados de estrelas do GitHub, então fica sempre atual sem imagem no repositório. `docs/assets/star-history.svg` é uma cópia offline, renovada toda semana por `.github/workflows/star-history.yml`, para leitores cuja rede bloqueia o serviço. Enquanto o repositório for privado o serviço não consegue lê-lo e a linha fica vazia; ela começa na publicação.

@@ -156,20 +156,7 @@ ream --version
 
 ## 번역
 
-| 언어 | 파일 |
-|---|---|
-| English | `README.md` |
-| 简体中文 | `docs/i18n/README.zh-CN.md` |
-| 繁體中文 | `docs/i18n/README.zh-TW.md` |
-| 日本語 | `docs/i18n/README.ja.md` |
-| 한국어 | `docs/i18n/README.ko.md` |
-| Español | `docs/i18n/README.es.md` |
-| Français | `docs/i18n/README.fr.md` |
-| Deutsch | `docs/i18n/README.de.md` |
-| Русский | `docs/i18n/README.ru.md` |
-| Português (BR) | `docs/i18n/README.pt-BR.md` |
-
-각 언어 README는 영어판과 함께 유지한다. `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md`는 영어와 简体中文만 있으며 다른 언어가 필요하면 이슈를 남겨 달라.
+[English](README.md) · [简体中文](docs/i18n/README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Русский](docs/i18n/README.ru.md) · [Português (BR)](docs/i18n/README.pt-BR.md)
 
 ## 기여
 
@@ -183,4 +170,3 @@ MIT OR Apache-2.0, 둘 중 선택. 전문은 `LICENSE-MIT`와 `LICENSE-APACHE`.
 
 [![스타 기록](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
 
-곡선은 [star-history.com](https://star-history.com/#tanlei888/ream&Date)이 GitHub 스타 데이터로 그리므로 저장소에 이미지를 두지 않아도 항상 최신이다. `docs/assets/star-history.svg`는 오프라인 사본으로, `.github/workflows/star-history.yml`이 매주 갱신하며 서비스에 접근할 수 없는 독자를 위해 남겨 둔다. 저장소가 비공개인 동안은 서비스가 데이터를 읽지 못해 곡선이 비어 있고, 공개 후부터 그려진다.

@@ -156,20 +156,7 @@ ream --version
 
 ## Переводы
 
-| Язык | Файл |
-|---|---|
-| English | `README.md` |
-| 简体中文 | `docs/i18n/README.zh-CN.md` |
-| 繁體中文 | `docs/i18n/README.zh-TW.md` |
-| 日本語 | `docs/i18n/README.ja.md` |
-| 한국어 | `docs/i18n/README.ko.md` |
-| Español | `docs/i18n/README.es.md` |
-| Français | `docs/i18n/README.fr.md` |
-| Deutsch | `docs/i18n/README.de.md` |
-| Русский | `docs/i18n/README.ru.md` |
-| Português (BR) | `docs/i18n/README.pt-BR.md` |
-
-Переводы README ведутся вместе с английским текстом. `CONTRIBUTING.md`, `CHANGELOG.md` и `SECURITY.md` есть только на английском и 简体中文; если нужен другой язык, откройте issue.
+[English](README.md) · [简体中文](docs/i18n/README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Русский](docs/i18n/README.ru.md) · [Português (BR)](docs/i18n/README.pt-BR.md)
 
 ## Участие
 
@@ -183,4 +170,3 @@ MIT OR Apache-2.0, на выбор. Полные тексты в `LICENSE-MIT` �
 
 [![История звёзд](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
 
-Кривую рисует [star-history.com](https://star-history.com/#tanlei888/ream&Date) по данным о звёздах GitHub, поэтому она остаётся актуальной без файла в репозитории. `docs/assets/star-history.svg` — офлайн-копия, которую `.github/workflows/star-history.yml` обновляет каждую неделю, для читателей, чья сеть блокирует сервис. Пока репозиторий закрыт, сервис не может его прочитать и линия пуста; она начинается с момента публикации.

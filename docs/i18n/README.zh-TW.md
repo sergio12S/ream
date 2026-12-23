@@ -156,20 +156,7 @@ ream --version
 
 ## 多語版本
 
-| 語言 | 檔案 |
-|---|---|
-| English | `README.md` |
-| 简体中文 | `docs/i18n/README.zh-CN.md` |
-| 繁體中文 | `docs/i18n/README.zh-TW.md` |
-| 日本語 | `docs/i18n/README.ja.md` |
-| 한국어 | `docs/i18n/README.ko.md` |
-| Español | `docs/i18n/README.es.md` |
-| Français | `docs/i18n/README.fr.md` |
-| Deutsch | `docs/i18n/README.de.md` |
-| Русский | `docs/i18n/README.ru.md` |
-| Português (BR) | `docs/i18n/README.pt-BR.md` |
-
-各語言 README 與英文版同步維護。`CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md` 僅有英文與简体中文，需要其他語言請提 issue。
+[English](README.md) · [简体中文](docs/i18n/README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Русский](docs/i18n/README.ru.md) · [Português (BR)](docs/i18n/README.pt-BR.md)
 
 ## 參與
 
@@ -183,4 +170,3 @@ MIT OR Apache-2.0，兩者任選。全文見 `LICENSE-MIT` 與 `LICENSE-APACHE`�
 
 [![星標歷史](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
 
-曲線由 [star-history.com](https://star-history.com/#tanlei888/ream&Date) 依 GitHub 星標資料繪製，即時更新，儲存庫內無需存圖。`docs/assets/star-history.svg` 是離線副本，由 `.github/workflows/star-history.yml` 每週刷新，供連不上該服務的讀者使用。儲存庫為私有時服務讀不到資料，曲線為空；公開後開始有曲線。

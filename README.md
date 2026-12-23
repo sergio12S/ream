@@ -140,7 +140,6 @@ Table rows split at the page bottom by remaining space; rows with `exact` `trHei
 | Bidirectional text, complex shaping | characters keep the order the document gives; Arabic and Indic text is neither joined nor reordered |
 | TOC page text | `zh-toc` matches Word page for page; its eight page numbers and link targets agree, while dot leaders differ by one glyph per line |
 
-
 ## Repository layout
 
 | Path | Contents |
@@ -156,20 +155,7 @@ Table rows split at the page bottom by remaining space; rows with `exact` `trHei
 
 ## Translations
 
-| Language | File |
-|---|---|
-| English | `README.md` |
-| 简体中文 | `docs/i18n/README.zh-CN.md` |
-| 繁體中文 | `docs/i18n/README.zh-TW.md` |
-| 日本語 | `docs/i18n/README.ja.md` |
-| 한국어 | `docs/i18n/README.ko.md` |
-| Español | `docs/i18n/README.es.md` |
-| Français | `docs/i18n/README.fr.md` |
-| Deutsch | `docs/i18n/README.de.md` |
-| Русский | `docs/i18n/README.ru.md` |
-| Português (BR) | `docs/i18n/README.pt-BR.md` |
-
-README translations are maintained alongside the English text. `CONTRIBUTING.md`, `CHANGELOG.md` and `SECURITY.md` exist in English and 简体中文 only; open an issue if another language is needed.
+[English](README.md) · [简体中文](docs/i18n/README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Русский](docs/i18n/README.ru.md) · [Português (BR)](docs/i18n/README.pt-BR.md)
 
 ## Contributing
 
@@ -183,4 +169,3 @@ MIT OR Apache-2.0, at your option. Full texts in `LICENSE-MIT` and `LICENSE-APAC
 
 [![Star history chart](https://api.star-history.com/svg?repos=tanlei888/ream&type=Date)](https://star-history.com/#tanlei888/ream&Date)
 
-The curve is drawn by [star-history.com](https://star-history.com/#tanlei888/ream&Date) from GitHub star data, so it stays live without a file in the repository. `docs/assets/star-history.svg` keeps an offline copy, refreshed by `.github/workflows/star-history.yml` each week, for readers whose network blocks the service. While the repository is private the service cannot read it and the line stays empty; it starts at publication.
