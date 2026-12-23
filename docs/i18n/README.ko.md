@@ -143,6 +143,7 @@ Word는 문서가 선언하지 않은 서체를 쓸 수 있다(개발 장비에�
 | `samples/corpus` | 공개 Apache POI 코퍼스. `python scripts/fetch-corpus.py`로 받으며 추적하지 않는다 |
 | `scripts` | 회귀, 비교, 진단 스크립트 |
 | `docs` | 실현 가능성 기준값, 라운드별 측정, 설계 메모 |
+| `docs/i18n` | README 및 정책 문서의 언어별 번역 |
 | `docs/evidence` | 측정값이 참조하는 렌더링 이미지 |
 
 ## 번역

@@ -143,6 +143,7 @@ Word 可能使用文档未声明的字面（开发机上 `zh-10p` 声明宋体�
 | `samples/corpus` | 公开 Apache POI 语料，由 `python scripts/fetch-corpus.py` 拉取，不入库 |
 | `scripts` | 回归、比对与诊断脚本 |
 | `docs` | 可行性基线、每轮实测记录、设计说明 |
+| `docs/i18n` | README 与政策文档的各语言译本 |
 | `docs/evidence` | 实测引用的渲染图 |
 
 ## 多语言版本

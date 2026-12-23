@@ -143,6 +143,7 @@ O Word pode usar uma face que o documento não declara (na máquina de desenvolv
 | `samples/corpus` | Corpus público do Apache POI, obtido com `python scripts/fetch-corpus.py`, não versionado |
 | `scripts` | Scripts de regressão, comparação e diagnóstico |
 | `docs` | Linha de base de viabilidade, medições por rodada, notas de projeto |
+| `docs/i18n` | Traduções do README e dos documentos de política, um arquivo por idioma |
 | `docs/evidence` | Imagens renderizadas referenciadas pelas medições |
 
 ## Traduções

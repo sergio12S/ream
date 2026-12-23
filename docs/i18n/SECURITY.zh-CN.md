@@ -1,6 +1,6 @@
 # 安全策略
 
-[English](SECURITY.md) | **简体中文**
+[English](../../SECURITY.md) | **简体中文**
 
 ## 报告方式
 

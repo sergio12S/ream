@@ -143,6 +143,7 @@ Word は文書が宣言していない書体を使うことがある（開発機
 | `samples/corpus` | 公開 Apache POI コーパス。`python scripts/fetch-corpus.py` で取得し、追跡しない |
 | `scripts` | 回帰、比較、診断スクリプト |
 | `docs` | 実現性の基準値、各ラウンドの計測、設計メモ |
+| `docs/i18n` | README とポリシー文書の各言語訳 |
 | `docs/evidence` | 計測値が参照するレンダリング画像 |
 
 ## 翻訳

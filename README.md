@@ -143,6 +143,7 @@ Word may use a face the document does not declare (on the development machine `z
 | `samples/corpus` | Public Apache POI corpus, fetched by `python scripts/fetch-corpus.py`, untracked |
 | `scripts` | Regression, comparison and diagnostic scripts |
 | `docs` | Feasibility baseline, per-round measurements, design notes |
+| `docs/i18n` | README and policy-document translations, one file per language |
 | `docs/evidence` | Rendered images referenced by the measurements |
 
 ## Translations

@@ -143,6 +143,7 @@ Word kann einen Schriftschnitt nutzen, den das Dokument nicht angibt (auf dem En
 | `samples/corpus` | Öffentlicher Apache-POI-Korpus, geladen über `python scripts/fetch-corpus.py`, nicht versioniert |
 | `scripts` | Regressions-, Vergleichs- und Diagnoseskripte |
 | `docs` | Machbarkeitsbasis, Messungen je Runde, Entwurfsnotizen |
+| `docs/i18n` | Übersetzungen von README und Richtlinien, eine Datei je Sprache |
 | `docs/evidence` | Gerenderte Bilder, auf die die Messungen verweisen |
 
 ## Übersetzungen

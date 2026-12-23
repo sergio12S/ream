@@ -1,6 +1,6 @@
 # Changelog
 
-**English** | [简体中文](CHANGELOG.zh-CN.md)
+**English** | [简体中文](docs/i18n/CHANGELOG.zh-CN.md)
 
 Format follows Keep a Changelog; versions follow semantic versioning.
 
@@ -24,7 +24,7 @@ First usable release, single binary of 709,120 B.
 ### Documentation
 
 - README in ten languages: `README.md` at the root, nine translations in `docs/i18n/`. Each file carries the language switcher, the same section order and the same tables.
-- `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` in English and 简体中文.
+- `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` in English; their 简体中文 mirrors live in `docs/i18n/`, which keeps the repository root to English documents only.
 - Star history chart: the README embeds the live chart from `api.star-history.com`, and `scripts/star-history.py` keeps `docs/assets/star-history.svg` as an offline copy, refreshed weekly by a workflow.
 
 ### Changed

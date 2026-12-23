@@ -143,6 +143,7 @@ Word puede usar un estilo que el documento no declara (en la máquina de desarro
 | `samples/corpus` | Corpus público de Apache POI, obtenido con `python scripts/fetch-corpus.py`, no versionado |
 | `scripts` | Scripts de regresión, comparación y diagnóstico |
 | `docs` | Línea base de viabilidad, mediciones por ronda, notas de diseño |
+| `docs/i18n` | Traducciones del README y de los documentos de política, un archivo por idioma |
 | `docs/evidence` | Imágenes renderizadas a las que remiten las mediciones |
 
 ## Traducciones

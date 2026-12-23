@@ -143,6 +143,7 @@ Word peut utiliser une fonte que le document ne déclare pas (sur la machine de 
 | `samples/corpus` | Corpus public Apache POI, récupéré par `python scripts/fetch-corpus.py`, non suivi |
 | `scripts` | Scripts de régression, de comparaison et de diagnostic |
 | `docs` | Base de faisabilité, mesures par tour, notes de conception |
+| `docs/i18n` | Traductions du README et des documents de politique, un fichier par langue |
 | `docs/evidence` | Images rendues citées par les mesures |
 
 ## Traductions

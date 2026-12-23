@@ -1,6 +1,6 @@
 # Contributing
 
-**English** | [简体中文](CONTRIBUTING.zh-CN.md)
+**English** | [简体中文](docs/i18n/CONTRIBUTING.zh-CN.md)
 
 ## Environment
 
@@ -52,7 +52,7 @@ python scripts/paginate-compare.py samples/manual --font <the font Word used>
 
 ## Documentation
 
-English is the canonical text. `README.md` stays in the repository root, and its nine translations live in `docs/i18n/`; a change to a section means the same edit in every file, keeping the section order and the tables identical. `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` exist in English and 简体中文 at the root, and both versions change together.
+English is the canonical text, and nothing else sits in the repository root. `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` stay there in English; every translation, including the 简体中文 mirrors of those four policy documents, lives in `docs/i18n/` and reaches its English original through `../../`. A change to a section means the same edit in every file, keeping the section order and the tables identical.
 
 ## Star history chart
 

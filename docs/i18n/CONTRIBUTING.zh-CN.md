@@ -1,6 +1,6 @@
 # 贡献指南
 
-[English](CONTRIBUTING.md) | **简体中文**
+[English](../../CONTRIBUTING.md) | **简体中文**
 
 ## 环境
 
@@ -52,7 +52,7 @@ python scripts/paginate-compare.py samples/manual --font <与 Word 相同的字�
 
 ## 文档
 
-英文是基准文本。`README.md` 留在根目录，九个译本放在 `docs/i18n/`；改动某一节时所有版本同步修改，章节顺序与表格结构保持一致。`CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md` 各有英文与简体中文两版，都在根目录，两版同时修改。
+英文是基准文本，根目录不放英文以外的文档。`README.md`、`CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md` 以英文留在根目录，所有译本都在 `docs/i18n/`，四份政策文档的简体中文镜像也在那里，用 `../../` 指回英文原件。改动某一节时所有版本同步修改，章节顺序与表格结构保持一致。
 
 ## 星标历史图
 
