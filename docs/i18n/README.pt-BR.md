@@ -93,7 +93,7 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 | Item | Meta | Atual |
 |---|---|---|
 | Binário de release | ≤ 2 MB | 731.648 B |
-| 14 páginas, 12.572 glifos, 1 fonte | ≤ 60 ms | 50,5 ms |
+| 14 páginas, 12.572 glifos, 1 fonte | ≤ 60 ms | 40,0 ms |
 | 1 página, 291 glifos, 5 fontes | — | 34,5 ms |
 | 1 página, duas imagens, 59 glifos | — | 28,6 ms |
 | 2 páginas com cabeçalho e rodapé, 1.110 glifos | — | 18,4 ms |
@@ -101,8 +101,8 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 | 1 página, tabulações, 344 glifos | — | 28,1 ms |
 | Memória residente de pico | ≤ 30 MB | 23,5 MB |
 | Saída, 14 páginas em chinês, uma face | ≤ 5× a entrada + 120 KB | 65.505 B de 38.160 B |
-| Contagem de páginas contra exportação do Word, mesma fonte | ≥ 90 % de concordância | 16/18 amostras, 100 % de sobreposição de páginas, 100,0 % dos caracteres na mesma página |
-| Corpus, 128 documentos públicos | — | 115 convertidos, 13 rejeitados por malformação, 51,3 ms em média |
+| Contagem de páginas contra exportação do Word, mesma fonte | ≥ 90 % de concordância | 17/18 amostras, 99 % de sobreposição de páginas, 99,3 % dos caracteres na mesma página |
+| Corpus, 128 documentos públicos | — | 115 convertidos, 13 rejeitados por malformação, 55,5 ms em média |
 
 Os tempos cobrem carregamento de fontes, análise, composição, subsetting e escrita, sem criação de processo. A partida a frio mede 50–70 ms na máquina de desenvolvimento, dominada pela varredura antivírus do binário, e é reportada à parte.
 
@@ -117,7 +117,7 @@ A altura de linha depende apenas das métricas da fonte e de `w:spacing`.
 | Mínimo (`atLeast`) | o maior entre o valor em pontos e o espaçamento simples |
 | Exato (`exact`) | o valor em pontos |
 
-`docGrid` com `type="lines"` arredonda todo espaçamento automático para o próximo múltiplo inteiro de `linePitch`, somente no espaçamento simples: um espaçamento múltiplo mantém a altura natural. Medido contra o Word: 11 pt de SimSun numa grade de 18 pt avança 18 pt, 10,5 pt de Microsoft YaHei em 15,6 pt avança 31,2 pt. `exact` e `atLeast` anulam a grade.
+`docGrid` com `type="lines"` arredonda a linha para o próximo múltiplo inteiro de `linePitch`. Um espaçamento múltiplo fica entre dois candidatos, a grade multiplicada pelo fator e a altura escalada arredondada para cima, e o Word fica com o menor. Medido contra o Word: 11 pt de SimSun em 18 pt avança 18 pt, 27 pt em 1,5 e 36 pt em dobro; 10,5 pt de Microsoft YaHei em 15,55 pt ocupa duas grades com qualquer dos três fatores. `exact` e `atLeast` anulam a grade.
 
 Cada linha usa a altura da maior fonte que contém, então uma linha só com latim é mais baixa que uma linha CJK do mesmo parágrafo. O controle de viúvas e órfãs mantém duas linhas do parágrafo de cada lado da quebra de página.
 
@@ -135,7 +135,7 @@ Linhas de tabela se dividem no pé da página conforme o espaço restante; linha
 | Marcas d'água e formas em cabeçalhos | ignoradas |
 | Espaçamento automático latino–CJK | não implementado |
 | Texto bidirecional, modelagem complexa | os caracteres mantêm a ordem do documento; árabe e escritas índicas não são ligados nem reordenados |
-| `docGrid` com espaçamento múltiplo | as linhas se ajustam à grade, mas `line=278` do modelo padrão ainda pagina mais solto que o Word (`zh-toc` 6 páginas contra 7) |
+| Texto da página de sumário | `zh-toc` agora coincide página a página com o Word e os oito destinos de link também; os pontilhados e o deslocamento vertical dos títulos mantêm a coincidência de texto em 98,3 % |
 
 O Word pode usar uma face que o documento não declara (na máquina de desenvolvimento, `zh-10p` declara SimSun enquanto o Word desenha com Microsoft YaHei); uma face diferente altera necessariamente a contagem de páginas, então as comparações fixam uma só fonte.
 

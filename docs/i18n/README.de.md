@@ -93,7 +93,7 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 | Element | Ziel | Aktuell |
 |---|---|---|
 | Release-Binary | ≤ 2 MB | 731.648 B |
-| 14 Seiten, 12.572 Glyphen, 1 Schrift | ≤ 60 ms | 50,5 ms |
+| 14 Seiten, 12.572 Glyphen, 1 Schrift | ≤ 60 ms | 40,0 ms |
 | 1 Seite, 291 Glyphen, 5 Schriften | — | 34,5 ms |
 | 1 Seite, zwei Bilder, 59 Glyphen | — | 28,6 ms |
 | 2 Seiten mit Kopf- und Fußzeile, 1.110 Glyphen | — | 18,4 ms |
@@ -101,8 +101,8 @@ Die Schriftnamen stammen aus dem Dokument: `rFonts` in `styles.xml`, danach `fon
 | 1 Seite, Tabstopps, 344 Glyphen | — | 28,1 ms |
 | Spitzen-Resident-Speicher | ≤ 30 MB | 23,5 MB |
 | Ausgabe, 14 Seiten Chinesisch, ein Schriftschnitt | ≤ 5× Eingabe + 120 KB | 65.505 B aus 38.160 B |
-| Seitenzahl gegen Word-Export, gleiche Schrift | ≥ 90 % Übereinstimmung | 16/18 Stichproben, 100 % Seitenüberlappung, 100,0 % der Zeichen auf derselben Seite |
-| Korpus, 128 öffentliche Dokumente | — | 115 konvertiert, 13 als fehlerhaft abgelehnt, 51,3 ms im Mittel |
+| Seitenzahl gegen Word-Export, gleiche Schrift | ≥ 90 % Übereinstimmung | 17/18 Stichproben, 99 % Seitenüberlappung, 99,3 % der Zeichen auf derselben Seite |
+| Korpus, 128 öffentliche Dokumente | — | 115 konvertiert, 13 als fehlerhaft abgelehnt, 55,5 ms im Mittel |
 
 Die Zeiten umfassen Schriftladen, Parsen, Layout, Subsetting und Schreiben, ohne Prozesserzeugung. Der Kaltstart liegt auf dem Entwicklungsrechner bei 50–70 ms, dominiert von der Sicherheitssoftware beim Scannen des Binaries, und wird getrennt berichtet.
 
@@ -117,7 +117,7 @@ Die Zeilenhöhe hängt nur von Schriftmetriken und `w:spacing` ab.
 | Mindestens (`atLeast`) | der größere Wert aus Punktzahl und einfachem Abstand |
 | Exakt (`exact`) | die Punktzahl |
 
-`docGrid` mit `type="lines"` rundet jeden automatischen Zeilenabstand auf das nächste ganze Vielfache von `linePitch` auf, nur bei einfachem Zeilenabstand: ein Mehrfachabstand behält seine natürliche Höhe. Gegen Word gemessen: 11 pt SimSun in einem 18-pt-Raster rückt 18 pt vor, 10,5 pt Microsoft YaHei in 15,6 pt rückt 31,2 pt vor. `exact` und `atLeast` heben das Raster auf.
+`docGrid` mit `type="lines"` rundet die Zeile auf das nächste ganze Vielfache von `linePitch` auf. Ein Mehrfachabstand liegt zwischen zwei Kandidaten, dem Raster mal Faktor und der skalierten Höhe aufgerundet, und Word nimmt den kleineren. Gegen Word gemessen: 11 pt SimSun in 18 pt rückt 18 pt vor, 27 pt bei 1,5 und 36 pt bei doppelt; 10,5 pt Microsoft YaHei in 15,55 pt belegt bei allen drei Faktoren zwei Raster. `exact` und `atLeast` heben das Raster auf.
 
 Jede Zeile übernimmt die Höhe der größten Schrift, die sie enthält; eine rein lateinische Zeile ist daher niedriger als eine CJK-Zeile im selben Absatz. Hurenkind- und Schusterjungenkontrolle hält zwei Zeilen des Absatzes beiderseits eines Seitenumbruchs zusammen.
 
@@ -135,7 +135,7 @@ Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit
 | Wasserzeichen, Formen in Kopfzeilen | übersprungen |
 | Automatischer Latin-CJK-Abstand | nicht umgesetzt |
 | Bidirektionaler Text, komplexe Formung | Zeichen behalten die Reihenfolge des Dokuments; Arabisch und indische Schriften werden nicht verbunden oder umsortiert |
-| `docGrid` mit Mehrfachabstand | Zeilen richten sich am Raster aus, doch `line=278` der Standardvorlage setzt noch lockerer als Word (`zh-toc` 6 Seiten gegen 7) |
+| Text der Verzeichnisseite | `zh-toc` stimmt jetzt Seite für Seite mit Word überein und alle acht Linkziele ebenso; Punktlinien und die Höhenlage der Überschriften lassen die Textübereinstimmung bei 98,3 % |
 
 Word kann einen Schriftschnitt nutzen, den das Dokument nicht angibt (auf dem Entwicklungsrechner deklariert `zh-10p` SimSun, während Word mit Microsoft YaHei setzt); ein anderer Schnitt ändert zwangsläufig die Seitenzahl, daher fixieren Vergleiche eine Schrift.
 

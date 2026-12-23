@@ -716,11 +716,18 @@ struct Ctx {
 impl Ctx {
     fn line_h(&self, size: f32, slot: usize) -> f32 {
         let font_lh = size * self.base_lh.get(slot).copied().unwrap_or(1.0);
+        self.spaced(font_lh)
+    }
+
+    /// Line height for a natural text height, honouring the grid and the spacing rule.
+    ///
+    /// A multiple sits between two runs: the grid pitch scaled by the factor, and the
+    /// scaled text height rounded up to whole pitches. Word takes the smaller of the two,
+    /// which on a one-pitch line gives 1.5 x pitch and on a two-pitch line keeps two.
+    fn spaced(&self, font_lh: f32) -> f32 {
         match self.spacing {
             Spacing::Auto => self.snap(font_lh),
-            // A multiple spacing keeps its natural height: documents that inherit `line=278`
-            // from the default template match Word only without snapping.
-            Spacing::Multiple(m) => font_lh * m,
+            Spacing::Multiple(m) => (self.snap(font_lh) * m).min(self.snap(font_lh * m)),
             // Exact and at-least heights override the grid, as in Word.
             Spacing::Fixed(h) => h,
         }
@@ -785,11 +792,7 @@ impl Ctx {
             font_lh = size * self.base_lh.get(fallback_slot).copied().unwrap_or(1.0);
             ascent = size * self.ascent.get(fallback_slot).copied().unwrap_or(0.75);
         }
-        let lh = match self.spacing {
-            Spacing::Auto => self.snap(font_lh),
-            Spacing::Multiple(m) => font_lh * m,
-            Spacing::Fixed(h) => h,
-        };
+        let lh = self.spaced(font_lh);
         // Image lines grow to the image height: neither grid snapping nor fixed spacing may squeeze them to one text line.
         let lh = if img_h > 0.0 {
             lh.max(ascent.max(img_h) + size * 0.2)

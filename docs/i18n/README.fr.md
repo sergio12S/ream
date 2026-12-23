@@ -93,7 +93,7 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 | Élément | Cible | Actuel |
 |---|---|---|
 | Binaire de publication | ≤ 2 Mo | 731 648 o |
-| 14 pages, 12 572 glyphes, 1 police | ≤ 60 ms | 50,5 ms |
+| 14 pages, 12 572 glyphes, 1 police | ≤ 60 ms | 40,0 ms |
 | 1 page, 291 glyphes, 5 polices | — | 34,5 ms |
 | 1 page, deux images, 59 glyphes | — | 28,6 ms |
 | 2 pages avec en-tête et pied, 1 110 glyphes | — | 18,4 ms |
@@ -101,8 +101,8 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 | 1 page, tabulations, 344 glyphes | — | 28,1 ms |
 | Mémoire résidente maximale | ≤ 30 Mo | 23,5 Mo |
 | Sortie, 14 pages en chinois, une fonte | ≤ 5× l'entrée + 120 Ko | 65 505 o pour 38 160 o |
-| Nombre de pages face à l'export Word, même police | ≥ 90 % de concordance | 16/18 échantillons, 100 % de recouvrement des pages, 100,0 % des caractères sur la même page |
-| Corpus, 128 documents publics | — | 115 convertis, 13 rejetés comme malformés, 51,3 ms en moyenne |
+| Nombre de pages face à l'export Word, même police | ≥ 90 % de concordance | 17/18 échantillons, 99 % de recouvrement des pages, 99,3 % des caractères sur la même page |
+| Corpus, 128 documents publics | — | 115 convertis, 13 rejetés comme malformés, 55,5 ms en moyenne |
 
 Les durées couvrent le chargement des polices, l'analyse, la composition, le sous-ensemble et l'écriture, sans création de processus. Le démarrage à froid mesure 50–70 ms sur la machine de développement, dominé par l'analyse antivirus du binaire, et est rapporté à part.
 
@@ -117,7 +117,7 @@ La hauteur de ligne ne dépend que des métriques de police et de `w:spacing`.
 | Au moins (`atLeast`) | la plus grande valeur entre les points et l'interligne simple |
 | Exact (`exact`) | la valeur en points |
 
-`docGrid` avec `type="lines"` arrondit chaque interligne automatique au multiple entier suivant de `linePitch`, pour l'interligne simple seulement : un interligne multiple garde sa hauteur naturelle. Mesuré face à Word : 11 pt de SimSun dans une grille de 18 pt avance de 18 pt, 10,5 pt de Microsoft YaHei dans 15,6 pt avance de 31,2 pt. `exact` et `atLeast` neutralisent la grille.
+`docGrid` avec `type="lines"` arrondit la ligne au multiple entier suivant de `linePitch`. Un interligne multiple se situe entre deux candidats, la grille multipliée par le facteur et la hauteur mise à l'échelle puis arrondie au pas supérieur, et Word retient le plus petit. Mesuré face à Word : 11 pt de SimSun dans 18 pt avance de 18 pt, 27 pt à 1,5 et 36 pt au double ; 10,5 pt de Microsoft YaHei dans 15,55 pt occupe deux pas quel que soit le facteur. `exact` et `atLeast` neutralisent la grille.
 
 Chaque ligne prend la hauteur de la police la plus grande qu'elle contient : une ligne purement latine est donc plus basse qu'une ligne CJK du même paragraphe. Le contrôle des veuves et orphelines conserve deux lignes du paragraphe de part et d'autre d'un saut de page.
 
@@ -135,7 +135,7 @@ Les lignes de tableau se découpent en bas de page selon l'espace restant ; les 
 | Filigranes et formes dans les en-têtes | ignorés |
 | Espacement automatique latin–CJK | non implémenté |
 | Texte bidirectionnel, façonnage complexe | les caractères gardent l'ordre du document ; l'arabe et les écritures indiennes ne sont ni liés ni réordonnés |
-| `docGrid` avec interligne multiple | les lignes s'alignent sur la grille, mais `line=278` du modèle par défaut pagine encore plus large que Word (`zh-toc` 6 pages contre 7) |
+| Texte de la page de sommaire | `zh-toc` correspond désormais page pour page avec Word et ses huit destinations de lien aussi ; les points de suite et le décalage vertical des titres laissent la concordance de texte à 98,3 % |
 
 Word peut utiliser une fonte que le document ne déclare pas (sur la machine de développement, `zh-10p` déclare SimSun alors que Word compose avec Microsoft YaHei) ; une fonte différente change nécessairement le nombre de pages, aussi les comparaisons fixent une seule police.
 

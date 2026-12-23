@@ -93,7 +93,7 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 | Item | Target | Current |
 |---|---|---|
 | Release binary | ≤ 2 MB | 731,648 B |
-| 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 50.5 ms |
+| 14 pages, 12,572 glyphs, 1 font | ≤ 60 ms | 40.0 ms |
 | 1 page, 291 glyphs, 5 fonts | — | 34.5 ms |
 | 1 page, two images, 59 glyphs | — | 28.6 ms |
 | 2 pages with header and footer, 1,110 glyphs | — | 18.4 ms |
@@ -101,8 +101,8 @@ Font names come from the document: `rFonts` in `styles.xml`, then the `fontSchem
 | 1 page, tab stops, 344 glyphs | — | 28.1 ms |
 | Peak resident memory | ≤ 30 MB | 23.5 MB |
 | Output, 14 pages Chinese, one face | ≤ 5× input + 120 KB | 65,505 B from 38,160 B |
-| Page count against Word export, same font | ≥ 90 % agreement | 16/18 samples, 100 % page overlap, 100.0 % of characters on the same page |
-| Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 51.3 ms mean |
+| Page count against Word export, same font | ≥ 90 % agreement | 17/18 samples, 99 % page overlap, 99.3 % of characters on the same page |
+| Corpus, 128 public documents | — | 115 convert, 13 rejected as malformed, 55.5 ms mean |
 
 Timings cover font loading, parsing, layout, subsetting and writing, without process creation. Cold start measures 50–70 ms on the development machine, dominated by security-software scanning of the binary, and is reported separately.
 
@@ -117,7 +117,7 @@ Line height depends only on font metrics and `w:spacing`.
 | At least (`atLeast`) | larger of the point value and single spacing |
 | Exact (`exact`) | the point value |
 
-`docGrid` with `type="lines"` rounds single-spaced lines up to the next whole `linePitch`; a multiple spacing keeps its natural height. Measured against Word: 11 pt SimSun in an 18 pt grid advances 18 pt, 10.5 pt Microsoft YaHei in a 15.6 pt grid advances 31.2 pt. `exact` and `atLeast` override the grid.
+`docGrid` with `type="lines"` rounds a line up to the next whole `linePitch`. A multiple spacing lands between two runs, the pitch scaled by the factor and the scaled text height rounded up to whole pitches, and Word keeps the smaller. Measured against Word: 11 pt SimSun in an 18 pt grid advances 18 pt, 27 pt at 1.5 spacing, 36 pt at double; 10.5 pt Microsoft YaHei in a 15.55 pt grid takes two pitches at all three factors. `exact` and `atLeast` override the grid.
 
 Each line takes the height of the tallest font it holds, so a Latin-only line is shorter than a CJK line inside the same paragraph. Widow and orphan control keeps two lines of a paragraph on each side of a page break.
 
@@ -135,7 +135,7 @@ Table rows split at the page bottom by remaining space; rows with `exact` `trHei
 | Watermarks, shapes in headers | skipped |
 | Automatic Latin–CJK spacing | not implemented |
 | Bidirectional text, complex shaping | characters keep the order the document gives; Arabic and Indic text is neither joined nor reordered |
-| `docGrid` with multiple spacing | lines snap to the grid, yet `line=278` on the default template still lays out looser than Word (`zh-toc` 6 pages against 7) |
+| TOC page text | `zh-toc` now matches Word page for page and all eight link destinations agree; dot leaders and heading offsets keep the text match at 98.3 % |
 
 Word may use a face the document does not declare (on the development machine `zh-10p` declares SimSun while Word renders Microsoft YaHei); a different face necessarily changes the page count, so comparisons pin one font.
 

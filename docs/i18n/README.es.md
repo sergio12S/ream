@@ -93,7 +93,7 @@ Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego 
 | Elemento | Objetivo | Actual |
 |---|---|---|
 | Binario de publicación | ≤ 2 MB | 731.648 B |
-| 14 páginas, 12.572 glifos, 1 fuente | ≤ 60 ms | 50,5 ms |
+| 14 páginas, 12.572 glifos, 1 fuente | ≤ 60 ms | 40,0 ms |
 | 1 página, 291 glifos, 5 fuentes | — | 34,5 ms |
 | 1 página, dos imágenes, 59 glifos | — | 28,6 ms |
 | 2 páginas con encabezado y pie, 1.110 glifos | — | 18,4 ms |
@@ -101,8 +101,8 @@ Los nombres de fuente provienen del documento: `rFonts` en `styles.xml` y luego 
 | 1 página, tabulaciones, 344 glifos | — | 28,1 ms |
 | Memoria residente máxima | ≤ 30 MB | 23,5 MB |
 | Salida, 14 páginas en chino, un estilo | ≤ 5× la entrada + 120 KB | 65.505 B desde 38.160 B |
-| Recuento de páginas frente a la exportación de Word, misma fuente | ≥ 90 % de coincidencia | 16/18 muestras, 100 % de solapamiento de páginas, 100,0 % de caracteres en la misma página |
-| Corpus, 128 documentos públicos | — | 115 convertidos, 13 rechazados por malformados, 51,3 ms de media |
+| Recuento de páginas frente a la exportación de Word, misma fuente | ≥ 90 % de coincidencia | 17/18 muestras, 99 % de solapamiento de páginas, 99,3 % de caracteres en la misma página |
+| Corpus, 128 documentos públicos | — | 115 convertidos, 13 rechazados por malformados, 55,5 ms de media |
 
 Los tiempos cubren carga de fuentes, análisis, composición, subsetting y escritura, sin creación de proceso. El arranque en frío mide 50–70 ms en la máquina de desarrollo, dominado por el escaneo de seguridad del binario, y se informa aparte.
 
@@ -117,7 +117,7 @@ La altura de línea depende solo de las métricas de la fuente y de `w:spacing`.
 | Mínimo (`atLeast`) | el mayor entre el valor en puntos y el espaciado sencillo |
 | Exacto (`exact`) | el valor en puntos |
 
-`docGrid` con `type="lines"` redondea cada interlineado automático al siguiente múltiplo entero de `linePitch`, solo en el interlineado sencillo: un interlineado múltiplo conserva su altura natural. Medido contra Word: 11 pt de SimSun en una cuadrícula de 18 pt avanza 18 pt, 10,5 pt de Microsoft YaHei en 15,6 pt avanza 31,2 pt. `exact` y `atLeast` anulan la cuadrícula.
+`docGrid` con `type="lines"` redondea la línea al siguiente múltiplo entero de `linePitch`. Un interlineado múltiplo queda entre dos candidatos, la cuadrícula multiplicada por el factor y la altura escalada redondeada hacia arriba, y Word se queda con el menor. Medido contra Word: 11 pt de SimSun en 18 pt avanza 18 pt, 27 pt con 1,5 y 36 pt con doble; 10,5 pt de Microsoft YaHei en 15,55 pt ocupa dos cuadrículas con cualquiera de los tres factores. `exact` y `atLeast` anulan la cuadrícula.
 
 Cada línea toma la altura de la fuente más grande que contiene, así que una línea solo latina es más baja que una línea CJK del mismo párrafo. El control de viudas y huérfanas mantiene dos líneas del párrafo a cada lado de un salto de página.
 
@@ -135,7 +135,7 @@ Las filas de tabla se dividen en el pie de página según el espacio restante; l
 | Marcas de agua y formas en encabezados | omitidas |
 | Espaciado automático latino–CJK | no implementado |
 | Texto bidireccional, conformado complejo | los caracteres conservan el orden del documento; el árabe y las escrituras índicas no se unen ni se reordenan |
-| `docGrid` con interlineado múltiplo | las líneas se ajustan a la cuadrícula, pero `line=278` de la plantilla predeterminada aún compagina más suelto que Word (`zh-toc` 6 páginas frente a 7) |
+| Texto de la página de índice | `zh-toc` ya coincide página por página con Word y sus ocho destinos de enlace también; los puntos guía y el desplazamiento de los títulos dejan la coincidencia de texto en 98,3 % |
 
 Word puede usar un estilo que el documento no declara (en la máquina de desarrollo `zh-10p` declara SimSun mientras Word dibuja con Microsoft YaHei); un estilo distinto cambia necesariamente el recuento de páginas, así que las comparaciones fijan una sola fuente.
 

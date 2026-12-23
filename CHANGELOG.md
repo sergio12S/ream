@@ -20,7 +20,7 @@ First usable release, single binary of 731,648 B.
 - Inline images: JPEG embedded as `DCTDecode`, PNG decoded and recompressed, alpha through `SMask`, scaled proportionally from `wp:extent`.
 - Hyperlinks: `w:hyperlink` runs resolved through `document.xml.rels` and emitted as PDF link annotations, with parentheses in the URI escaped.
 - In-document links: `w:hyperlink/@w:anchor` resolves to the page that holds the bookmark, written as a PDF `Dest` pointing at the top of that page's text area; a target whose bookmark is missing produces no annotation.
-- Line grid: `docGrid type="lines"` rounds single-spaced lines up to the next whole `linePitch`, so an 11 pt Songti line in an 18 pt grid advances 18 pt as in Word.
+- Line grid: `docGrid type="lines"` rounds a line up to the next whole `linePitch`. For a multiple spacing Word keeps the smaller of the pitch times the factor and the scaled text height rounded up, which an 11 pt Songti line in an 18 pt grid reproduces at 18, 27 and 36 pt.
 - Font fallback: characters no chosen face can draw are taken from script-specific system families (Hangul, Thai, Devanagari, Hebrew, Arabic, symbols), read only when the document needs them; a face that covers nothing is discarded.
 - In-house font subsetting and PDF 1.7 output, fonts loaded on demand and embedded per subset. TrueType and CFF outlines both supported; cubic CFF curves become quadratics, so output is always TrueType and Linux and macOS system fonts are never embedded whole.
 - Command line: `convert`, `parse`, `--font`, `--size`, `--single`, the `REAM_FONT` environment variable, `--help`, `--version`.
@@ -45,5 +45,5 @@ First usable release, single binary of 731,648 B.
 - `bug65649` (16 sections, 21 tables, 177 pages) converts to 176 pages, one under Word, because its 9 pt table rows stay 0.5 pt shorter than Word's per row.
 - Floating images and text wrapping, automatic Latin-CJK spacing, EMF/WMF/GIF images, watermarks and shapes inside headers and footers, and images inside tables are not handled.
 - VBA, encrypted documents and rendering revision marks as-is are out of scope.
-- Grid snapping covers single-spaced lines only. A paragraph that inherits a multiple such as `line=278` from the default template keeps its natural height, so `zh-toc` paginates one page tighter than Word.
+- The table of contents page of `zh-toc` still matches only 98.3 % of its text: dot leaders and heading offsets differ, although the page sequence and all eight link targets agree.
 - Bidirectional layout and complex shaping are absent: characters keep the order the document gives them, so Arabic and Indic text is neither joined nor reordered.
