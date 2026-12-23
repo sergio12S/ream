@@ -13,7 +13,7 @@
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#建置)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#建置)
-[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#實測)
+[![Binary](https://img.shields.io/badge/binary-747%20KB-success.svg)](#實測)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#多語版本)
 
 [目錄](#目錄) · [建置](#建置) · [用法](#用法) · [字型](#字型) · [實測](#實測) · [已知落差](#已知落差) · [參與](#參與)
@@ -55,7 +55,7 @@ Ream 以單一靜態執行檔把 `.docx` 算繪為 PDF。它自帶 ZIP 讀取、
 cargo build --release
 ```
 
-產物位於 `target/release/ream`（Windows 為 `ream.exe`）。release 設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic=abort`，目前大小為 741,888 B。
+產物位於 `target/release/ream`（Windows 為 `ream.exe`）。release 設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic=abort`，目前大小為 764,928 B。
 
 Rust stable、edition 2021。`scripts/cargo.ps1` 會補回 rustup 位置並轉發參數，供未繼承工具鏈環境的 shell 使用。Windows 上專案路徑含非 ASCII 字元時，須把 `target-dir` 指向純 ASCII 路徑，否則 lld 連結失敗；該設定寫在本機 `.cargo/config.toml`，不納入版本控制。
 
@@ -96,7 +96,7 @@ ream --version
 
 | 項目 | 目標 | 目前 |
 |---|---|---|
-| 發行檔 | ≤ 2 MB | 741,888 B |
+| 發行檔 | ≤ 2 MB | 764,928 B |
 | 14 頁、12,572 字形、3 種字型 | ≤ 60 ms | 49.0 ms |
 | 1 頁、291 字形、5 種字型 | — | 34.5 ms |
 | 1 頁、兩張圖片、59 字形 | — | 28.6 ms |
@@ -105,8 +105,9 @@ ream --version
 | 1 頁、定位點、344 字形 | — | 28.1 ms |
 | 峰值常駐記憶體 | ≤ 30 MB | 23.5 MB |
 | 輸出，14 頁中文、單一字面 | ≤ 5× 輸入 + 120 KB | 65,505 B / 輸入 38,160 B |
-| 與 Word 匯出比對頁數，同字型 | 一致率 ≥ 90 % | 18/18 樣本，頁面重疊 99 %，字元同頁 99.3 % |
+| 與 Word 匯出比對頁數，同字型 | 一致率 ≥ 90 % | 18/18 樣本，頁面重疊 99 %，字元同頁 98.1 % |
 | 語料，128 份公開文件 | — | 115 份轉換成功，13 份判定為畸形，平均 55.5 ms |
+| 語料頁數（15 份附 Word 對照 PDF 的文件） | — | 15/15 與 Word 一致 |
 
 耗時含字型載入、解析、排版、子集化與輸出，不含程序建立。冷啟動在開發機為 50–70 ms，主要耗於安全軟體掃描執行檔，另行統計。
 
@@ -127,11 +128,14 @@ ream --version
 
 表格列依頁底剩餘空間分割；`trHeight` 為 `exact` 或帶 `cantSplit` 的列整列換頁，列高超過整頁時仍分割。
 
+表格儲存格內的段落行距同樣遵循 `w:spacing` 規則。`tcBorders` 支援逐邊寬度（含 `nil`）；文字在左右框線內側面以內換行。跨列垂直合併（`w:vMerge`）按合併組分配列高，合併列之間不畫內部橫線。
+
 ## 已知落差
 
 | 範圍 | 狀態 |
 |---|---|
-| `bug65649`（16 節、21 表、177 頁） | 178 頁，多 1 頁 |
+| `bug65649`（16 節、21 表） | 總頁數與 Word 一致（177 頁）；第 6 節標題落在第 87 頁（Word 為第 88 頁） |
+| 表格內註腳 | 儲存格內的註腳引用尚未接入頁面註腳區；`bug65649` 中 6 條註腳有 5 條與 Word 同頁 |
 | `cantSplit` | 整列換頁；語料含 5 個此類列 |
 | 表格列高 | 計入內側橫線，列距 15.92 pt，Word 為 15.94 pt |
 | 表格欄寬 | 與 Word 解析寬度差 1–10 pt |

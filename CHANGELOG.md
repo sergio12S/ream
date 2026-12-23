@@ -4,6 +4,30 @@
 
 Format follows Keep a Changelog; versions follow semantic versioning.
 
+## [Unreleased]
+
+The release binary is 764,928 B (still below the 2 MB target).
+
+### Added
+
+- Per-cell borders (`w:tcBorders`) with `nil` support, drawn edge by edge; cell text wraps inside the inner faces of the left and right borders, and `atLeast` row heights include the drawn bottom border for explicitly bordered rows.
+- Multi-row vertical merges (`w:vMerge`): restart and continuation cells share group row heights and omit internal horizontal rules in explicitly bordered tables, with vertical alignment applied across the merged span.
+- Line spacing rules (`w:spacing` with `auto`, multiple, `exact` and `atLeast`) now apply to paragraphs inside table cells as well as body paragraphs.
+- Footnotes from `word/footnotes.xml` are laid out at the bottom of the page of their reference; references inside table cells do not yet join the page footnote area.
+
+### Changed
+
+- Empty paragraphs take their line height from the paragraph mark (`w:pPr/w:rPr`) rather than the document default font.
+- Justified text adjusts space widths, right indents apply per paragraph, and table cell padding and table indent use independent left and right values.
+
+### Fixed
+
+- Narrow table columns now wrap Cyrillic words at the same character as Word once border widths are deducted from the wrap width.
+
+### Documentation
+
+- README measurements, pagination model and known gaps updated in all ten languages to reflect corpus page-count parity (15/15) and 177/177 pages on `bug65649`.
+
 ## [0.1.0] - 2026-12-23
 
 First usable release, single binary of 741,888 B.

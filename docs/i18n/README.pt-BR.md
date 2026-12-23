@@ -13,7 +13,7 @@ Sem Office. Sem LibreOffice. Sem Chromium. Sem Skia. Sem Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilação)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilação)
-[![Binary](https://img.shields.io/badge/binary-738%20KB-success.svg)](#medições)
+[![Binary](https://img.shields.io/badge/binary-747%20KB-success.svg)](#medições)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traduções)
 
 [Sumário](#sumário) · [Compilação](#compilação) · [Uso](#uso) · [Fontes](#fontes) · [Medições](#medições) · [Diferenças conhecidas](#diferenças-conhecidas) · [Contribuição](#contribuição)
@@ -55,7 +55,7 @@ Hiperlinks de `w:hyperlink` saem como anotações de link sobre o mesmo retângu
 cargo build --release
 ```
 
-O binário fica em `target/release/ream` (`ream.exe` no Windows). O perfil de release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` e `panic=abort`; o tamanho resultante é 738.304 B.
+O binário fica em `target/release/ream` (`ream.exe` no Windows). O perfil de release usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` e `panic=abort`; o tamanho resultante é 764.928 B.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` restaura o local do rustup e repassa seus argumentos, para shells que não herdam o ambiente do toolchain. No Windows, se o caminho do projeto tiver caracteres não ASCII, é preciso apontar `target-dir` para um caminho ASCII, senão o lld falha ao ligar; esse ajuste fica em um `.cargo/config.toml` local e não é versionado.
 
@@ -96,7 +96,7 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 
 | Item | Meta | Atual |
 |---|---|---|
-| Binário de release | ≤ 2 MB | 738.304 B |
+| Binário de release | ≤ 2 MB | 764.928 B |
 | 14 páginas, 12.572 glifos, 3 fontes | ≤ 60 ms | 49,0 ms |
 | 1 página, 291 glifos, 5 fontes | — | 34,5 ms |
 | 1 página, duas imagens, 59 glifos | — | 28,6 ms |
@@ -105,8 +105,9 @@ Os nomes de fonte vêm do documento: `rFonts` em `styles.xml` e depois o `fontSc
 | 1 página, tabulações, 344 glifos | — | 28,1 ms |
 | Memória residente de pico | ≤ 30 MB | 23,5 MB |
 | Saída, 14 páginas em chinês, uma face | ≤ 5× a entrada + 120 KB | 65.505 B de 38.160 B |
-| Contagem de páginas contra exportação do Word, mesma fonte | ≥ 90 % de concordância | 18/18 amostras, 99 % de sobreposição de páginas, 99,3 % dos caracteres na mesma página |
+| Contagem de páginas contra exportação do Word, mesma fonte | ≥ 90 % de concordância | 18/18 amostras, 99 % de sobreposição de páginas, 98,1 % dos caracteres na mesma página |
 | Corpus, 128 documentos públicos | — | 115 convertidos, 13 rejeitados por malformação, 55,5 ms em média |
+| Contagem de páginas do corpus (15 documentos com PDF de referência do Word) | — | 15/15 coincidem com o Word |
 
 Os tempos cobrem carregamento de fontes, análise, composição, subsetting e escrita, sem criação de processo. A partida a frio mede 50–70 ms na máquina de desenvolvimento, dominada pela varredura antivírus do binário, e é reportada à parte.
 
@@ -127,11 +128,14 @@ Cada linha usa a altura da maior fonte que contém, então uma linha só com lat
 
 Linhas de tabela se dividem no pé da página conforme o espaço restante; linhas com `trHeight` `exact` ou `cantSplit` passam inteiras, a menos que a linha seja mais alta que uma página.
 
+Dentro das células de tabela, o espaçamento entre linhas segue as mesmas regras de `w:spacing`. `tcBorders` define larguras por borda, incluindo `nil`, e o texto quebra dentro das faces internas das bordas esquerda e direita. Mesclagens verticais de várias linhas (`w:vMerge`) compartilham as alturas de linha do grupo e omitem as linhas horizontais internas entre as linhas mescladas.
+
 ## Diferenças conhecidas
 
 | Área | Estado |
 |---|---|
-| `bug65649` (16 seções, 21 tabelas, 177 páginas) | 178 páginas, uma a mais |
+| `bug65649` (16 seções, 21 tabelas) | a contagem de páginas coincide com o Word (177); o título da seção 6 cai na página 87 em vez da página 88 do Word |
+| Notas de rodapé em tabelas | referências de nota de rodapé em células ainda não são ligadas à área de notas da página; 5 de 6 notas em `bug65649` caem nas mesmas páginas do Word |
 | `cantSplit` | as linhas permanecem inteiras; o corpus tem 5 linhas assim |
 | Alturas de linha | régua interna contada, passo de 15,92 pt contra 15,94 pt do Word |
 | Largura das colunas de tabela | 1–10 pt de diferença das larguras resolvidas pelo Word |

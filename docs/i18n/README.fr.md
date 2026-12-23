@@ -13,7 +13,7 @@ Sans Office. Sans LibreOffice. Sans Chromium. Sans Skia. Sans Typst.
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-dea584.svg)](https://doc.rust-lang.org/edition-guide/rust-2021/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#compilation)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#compilation)
-[![Binary](https://img.shields.io/badge/binary-724%20KB-success.svg)](#mesures)
+[![Binary](https://img.shields.io/badge/binary-747%20KB-success.svg)](#mesures)
 [![Translations](https://img.shields.io/badge/translations-10-blueviolet.svg)](#traductions)
 
 [Sommaire](#sommaire) · [Compilation](#compilation) · [Utilisation](#utilisation) · [Polices](#polices) · [Mesures](#mesures) · [Écarts connus](#écarts-connus) · [Contribution](#contribution)
@@ -55,7 +55,7 @@ Les hyperliens de `w:hyperlink` deviennent des annotations de lien sur le même 
 cargo build --release
 ```
 
-Le binaire apparaît dans `target/release/ream` (`ream.exe` sous Windows). Le profil release applique `opt-level="z"`, LTO, `codegen-units=1`, `strip` et `panic=abort` ; la taille obtenue est de 741 888 o.
+Le binaire apparaît dans `target/release/ream` (`ream.exe` sous Windows). Le profil release applique `opt-level="z"`, LTO, `codegen-units=1`, `strip` et `panic=abort` ; la taille obtenue est de 764 928 o.
 
 Rust stable, edition 2021. `scripts/cargo.ps1` rétablit l'emplacement de rustup et transmet ses arguments, pour les shells qui n'héritent pas de l'environnement de la chaîne d'outils. Sous Windows, si le chemin du projet contient des caractères non ASCII, il faut rediriger `target-dir` vers un chemin ASCII, sinon lld échoue à l'édition de liens ; ce réglage vit dans un `.cargo/config.toml` local et n'est pas suivi.
 
@@ -96,7 +96,7 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 
 | Élément | Cible | Actuel |
 |---|---|---|
-| Binaire de publication | ≤ 2 Mo | 741 888 o |
+| Binaire de publication | ≤ 2 Mo | 764 928 o |
 | 14 pages, 12 572 glyphes, 3 polices | ≤ 60 ms | 49,0 ms |
 | 1 page, 291 glyphes, 5 polices | — | 34,5 ms |
 | 1 page, deux images, 59 glyphes | — | 28,6 ms |
@@ -105,8 +105,9 @@ Les noms de police viennent du document : `rFonts` dans `styles.xml`, puis le `f
 | 1 page, tabulations, 344 glyphes | — | 28,1 ms |
 | Mémoire résidente maximale | ≤ 30 Mo | 23,5 Mo |
 | Sortie, 14 pages en chinois, une fonte | ≤ 5× l'entrée + 120 Ko | 65 505 o pour 38 160 o |
-| Nombre de pages face à l'export Word, même police | ≥ 90 % de concordance | 18/18 échantillons, 99 % de recouvrement des pages, 99,3 % des caractères sur la même page |
+| Nombre de pages face à l'export Word, même police | ≥ 90 % de concordance | 18/18 échantillons, 99 % de recouvrement des pages, 98,1 % des caractères sur la même page |
 | Corpus, 128 documents publics | — | 115 convertis, 13 rejetés comme malformés, 55,5 ms en moyenne |
+| Pagination du corpus (15 documents avec PDF de référence Word) | — | 15/15 identiques à Word |
 
 Les durées couvrent le chargement des polices, l'analyse, la composition, le sous-ensemble et l'écriture, sans création de processus. Le démarrage à froid mesure 50–70 ms sur la machine de développement, dominé par l'analyse antivirus du binaire, et est rapporté à part.
 
@@ -127,11 +128,14 @@ Chaque ligne prend la hauteur de la police la plus grande qu'elle contient : une
 
 Les lignes de tableau se découpent en bas de page selon l'espace restant ; les lignes avec `trHeight` `exact` ou `cantSplit` passent entières, sauf si la ligne dépasse une page.
 
+Dans les cellules de tableau, l'interligne suit les mêmes règles `w:spacing`. `tcBorders` définit l'épaisseur de chaque bord, y compris `nil`, et le texte s'enroule à l'intérieur des faces internes des bordures gauche et droite. Les fusions verticales sur plusieurs lignes (`w:vMerge`) partagent les hauteurs de lignes du groupe et n'affichent pas les filets horizontaux internes entre les lignes fusionnées.
+
 ## Écarts connus
 
 | Domaine | État |
 |---|---|
-| `bug65649` (16 sections, 21 tableaux, 177 pages) | 178 pages, une de trop |
+| `bug65649` (16 sections, 21 tableaux) | le nombre de pages correspond à Word (177) ; le titre de la section 6 tombe page 87 au lieu de la page 88 de Word |
+| Notes de bas de page dans les tableaux | les appels de notes dans les cellules ne sont pas encore rattachés à la zone de notes de la page ; 5 des 6 notes de `bug65649` tombent sur les mêmes pages que dans Word |
 | `cantSplit` | les lignes restent entières ; le corpus en contient 5 |
 | Hauteurs de ligne | filet intérieur compté, pas de 15,92 pt contre 15,94 pt chez Word |
 | Largeur des colonnes de tableau | 1–10 pt d'écart avec les largeurs résolues par Word |
