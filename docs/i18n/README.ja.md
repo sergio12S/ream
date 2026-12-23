@@ -1,6 +1,6 @@
-[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
-
 <div align="center">
+
+[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
 
 # Ream
 
@@ -139,7 +139,6 @@ ream --version
 | ヘッダー内の透かし、図形 | 省略 |
 | 双方向テキスト、複雑な字形 | 文字は文書の順序のまま。アラビア語とインド系文字は連結も並べ替えもない |
 | 目次ページの文字 | `zh-toc` は Word とページ単位で一致し、8 件のページ番号とリンク先も揃う。リーダー線は 1 行あたり 1 字形だけ差が残る |
-
 
 ## リポジトリ構成
 

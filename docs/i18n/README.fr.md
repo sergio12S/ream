@@ -1,6 +1,6 @@
-[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | **Français** | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
-
 <div align="center">
+
+[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | **Français** | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
 
 # Ream
 
@@ -139,7 +139,6 @@ Les lignes de tableau se découpent en bas de page selon l'espace restant ; les 
 | Filigranes et formes dans les en-têtes | ignorés |
 | Texte bidirectionnel, façonnage complexe | les caractères gardent l'ordre du document ; l'arabe et les écritures indiennes ne sont ni liés ni réordonnés |
 | Texte de la page de sommaire | `zh-toc` correspond page pour page avec Word ; ses huit numéros de page et destinations de lien aussi, mais les points de suite diffèrent d'un glyphe par ligne |
-
 
 ## Structure du dépôt
 

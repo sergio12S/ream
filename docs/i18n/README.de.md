@@ -1,6 +1,6 @@
-[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | **Deutsch** | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
-
 <div align="center">
+
+[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | **Deutsch** | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
 
 # Ream
 
@@ -139,7 +139,6 @@ Tabellenzeilen werden am Seitenende nach verbleibendem Platz geteilt; Zeilen mit
 | Wasserzeichen, Formen in Kopfzeilen | übersprungen |
 | Bidirektionaler Text, komplexe Formung | Zeichen behalten die Reihenfolge des Dokuments; Arabisch und indische Schriften werden nicht verbunden oder umsortiert |
 | Text der Verzeichnisseite | `zh-toc` stimmt Seite für Seite mit Word überein, ebenso seine acht Seitenzahlen und Linkziele; die Punktlinien weichen je Zeile um ein Zeichen ab |
-
 
 ## Repository-Aufbau
 

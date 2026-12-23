@@ -1,6 +1,6 @@
-[English](../../README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
-
 <div align="center">
+
+[English](../../README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
 
 # Ream
 
@@ -139,7 +139,6 @@ ream --version
 | 頁首中的浮水印、圖形 | 略過 |
 | 雙向文字、複雜字形 | 字元保持文件給出的順序；阿拉伯文與印度諸文不做連寫與重排 |
 | 目錄頁文字 | `zh-toc` 與 Word 逐頁對齊，八條頁碼與跳轉目標一致；點線每行仍差一個字形 |
-
 
 ## 儲存庫結構
 

@@ -1,6 +1,6 @@
-[English](../../README.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
-
 <div align="center">
+
+[English](../../README.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
 
 # Ream
 
@@ -139,7 +139,6 @@ ream --version
 | 页眉中的水印、形状 | 跳过 |
 | 双向文本、复杂字形 | 字符保持文档给出的顺序；阿拉伯文与印度诸文不做连写与重排 |
 | 目录页文字 | `zh-toc` 与 Word 逐页对齐，八条页码与跳转目标一致；点线每行仍差一个字形 |
-
 
 ## 仓库结构
 

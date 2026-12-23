@@ -1,6 +1,6 @@
-[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어** | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
-
 <div align="center">
+
+[English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어** | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
 
 # Ream
 
@@ -139,7 +139,6 @@ ream --version
 | 머리글 안의 워터마크, 도형 | 생략 |
 | 양방향 텍스트, 복잡한 형태 | 문자는 문서가 준 순서를 유지한다. 아랍어와 인도계 문자는 연결이나 재배열을 하지 않는다 |
 | 목차 페이지 글자 | `zh-toc`은 Word와 쪽 단위로 일치하고 8개의 페이지 번호와 링크 대상도 같다. 점선은 줄마다 한 글자만큼 차이가 남는다 |
-
 
 ## 저장소 구조
 
