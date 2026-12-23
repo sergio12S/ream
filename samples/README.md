@@ -1,25 +1,48 @@
-# 语料说明
+# Test samples
 
-`corpus/` 下的 128 份 docx 取自 Apache POI 公开测试集 `apache/poi:test-data/document`（分支 `trunk`），下载日期 2026-12-23，筛选条件为后缀 `.docx` 且体积小于 1.2 MB。
+Two groups: a public corpus for broad parsing coverage, and handwritten samples that pair a `.docx` with a Word-exported PDF for measurement.
 
-用途仅为解析与排版回归测试，不随项目分发。其中 13 份是 fuzzer 产物或截断文件，用于验证畸形输入的错误处理。
+## corpus/
 
-| 类别 | 数量 |
+`samples/corpus/` holds 128 `.docx` files taken from the public Apache POI test set `apache/poi:test-data/document` (branch `trunk`), fetched on 2026-12-23. Selection: `.docx` extension, size under 1.2 MB. 13 of them are fuzzer output or truncated packages, kept to exercise error handling on malformed input.
+
+| Kind | Count |
 |---|---|
-| 正常文档 | 115 |
-| 畸形文件（clusterfuzz、truncated） | 13 |
+| Regular document | 115 |
+| Malformed (clusterfuzz, truncated) | 13 |
 
-覆盖内容：多节、页眉页脚、嵌套表格、图片、图表、多语言字体、样式继承、编号与覆盖。
+Coverage: multiple sections, headers and footers, nested tables, images, charts, multi-script fonts, style inheritance, numbering and overrides.
+
+The corpus is untracked; `python scripts/fetch-corpus.py` rebuilds it from `samples/corpus.txt`. Files are used for regression only and are not redistributed with the project.
 
 ## manual/
 
-自造的中文回归样本，用于逐版比对渲染结果，不依赖外部语料。
+Handwritten Chinese and Latin samples, each isolating one behaviour. `samples/word-ref/manual/` holds the Word export of the same input, produced with the font the engine is told to use; comparison scripts read that PDF, so reference and engine must share one font or page counts differ for font reasons rather than engine reasons.
 
-| 文件 | 用途 |
+| File | Behaviour under test |
 |---|---|
-| `zh-sample.docx` | 10 段 898 字，标题 18pt 居中、正文 10.5pt，A4；覆盖断行、禁则、中西文混排、分页点 |
-| `zh-10p.docx` | 由 `zh-sample` 段落重复拼接成的 10 页文档，用于测 10 页档位的耗时与体积 |
-| `src/` | `zh-sample.docx` 的 XML 源，改字后用 `Compress-Archive` 打包改名为 `.docx` 即可重建 |
+| `zh-sample.docx` | 10 paragraphs, 898 characters, 18 pt centred heading over 10.5 pt body text, A4; line breaking, kinsoku rules, mixed Latin and CJK runs, page breaks |
+| `zh-10p.docx` | `zh-sample` paragraphs repeated into a 10-page document; time and output size at that length |
+| `zh-deco.docx` | Regular, bold, italic, underline, strike and bold-italic-underline combined, six cases checked one by one |
+| `zh-first-even.docx` | Three pages with `titlePg` and `evenAndOddHeaders` both on: default, first-page and even-page header and footer pairs |
+| `zh-grid.docx` | `docGrid` with `linePitch` 360 twips (18 pt), Songti 11 pt; baseline snapping per line |
+| `zh-grid-none.docx` | The same text without a grid, as the control for `docGrid` snapping |
+| `zh-header.docx` | Header text, and the page-number field in the footer |
+| `zh-header-logo.docx` | 120×40 transparent PNG placed at 42 pt width in the header, text following it |
+| `zh-image.docx` | 240×160 PNG with alpha at 6 cm width, 320×200 JPEG at 8 cm width |
+| `zh-mixed.docx` | 22 pt heiti heading, 10.5 pt Songti body at 1.5 line spacing, a Latin-only paragraph, mixed runs inside a paragraph, kaiti italic |
+| `zh-sections.docx` | Three sections: A4 portrait with 72 pt margins, A4 landscape with 40 pt, A4 portrait with 90 pt; each with its own header and footer |
+| `zh-sizecjk.docx` | Font sizes around the CJK size ladder, line height per size |
+| `zh-table.docx` | Three tables: fixed 4/5/6 cm column widths, a three-column merge, a 40-row table crossing pages |
+| `zh-table2.docx` | Cell shading `D9E2F3` on a repeating header row, `tcMar` overriding table padding |
+| `zh-tabs.docx` | Four tab sections: right-aligned dot leader for a table of contents, left-aligned two-column, default spacing with no tab stop defined, centred |
+| `zh-tblgap.docx` | Cell margins applied on one side only, row height against Word |
+| `latin/` | `zh-sizelatin.docx`, `zh-sizetbl.docx`, `zh-linerule.docx` in Times New Roman; excluded from the `--font msyh.ttc` comparison because the injected font would not match |
 
-`zh-sample.pdf` 与 `zh-10p.pdf` 是当前版本的输出，可作为回归基准。
+`src/` holds the XML source of `zh-sample.docx`: edit it, repack the archive and rename it to `.docx` to rebuild. `_img-alpha.png`, `_img-photo.jpg` and `_logo.png` are the images those samples embed.
 
+`zh-sample.pdf`, `zh-10p.pdf`, `zh-deco.pdf` and `zh-table.pdf` next to the inputs are engine output captured when those samples were added, kept for visual inspection. The comparison baseline is the Word export in `word-ref/`, never the engine output.
+
+## word-ref/
+
+Word export of the inputs above. `python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual --font <same font as Word>` reports page count, page overlap and the share of characters landing on the same page. Samples without an export in `word-ref/` are verified by direct measurement of coordinates recorded in `docs/01-可行性基线.md` instead.

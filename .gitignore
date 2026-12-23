@@ -17,3 +17,6 @@ __pycache__/
 # CONTRIBUTING 的步骤本地重建，不入库
 /samples/corpus/
 /samples/word-ref/corpus/
+
+# 打包 docx 时的临时副本
+*.tmp
