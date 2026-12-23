@@ -18,6 +18,10 @@ fn converts_sample_to_pdf() {
 
     let bytes = std::fs::read(&out).expect("read pdf");
     assert!(bytes.starts_with(b"%PDF-1.7"), "header {:?}", &bytes[..8]);
-    assert!(bytes.ends_with(b"%%EOF\n"), "trailer {:?}", &bytes[bytes.len() - 8..]);
+    assert!(
+        bytes.ends_with(b"%%EOF\n"),
+        "trailer {:?}",
+        &bytes[bytes.len() - 8..]
+    );
     let _ = std::fs::remove_file(&out);
 }
