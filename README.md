@@ -1,5 +1,8 @@
 # Ream
 
+[![ci](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg)](https://github.com/tanlei888/ream/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#许可)
+
 把 `.docx` 渲染成 `.pdf` 的单二进制引擎。不依赖 Office、LibreOffice、Chromium、Skia 或 Typst，可执行文件控制在 2 MB 以内。
 
 ```
