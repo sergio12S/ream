@@ -369,13 +369,7 @@ pub fn convert(
     let mut subsets: Vec<pdf::Subset> = Vec::with_capacity(set.len());
     for (k, gids) in used.iter().enumerate() {
         let out = match set.face(k) {
-            Some(face) => match subset::subset(&face, face.units_per_em(), gids) {
-                Some((b, m)) => (b, m),
-                None => (
-                    set.data(k).to_vec(),
-                    gids.iter().map(|g| (*g, *g)).collect(),
-                ),
-            },
+            Some(face) => subset::subset(&face, face.units_per_em(), gids),
             None => (Vec::new(), BTreeMap::new()),
         };
         st.font_bytes += out.0.len();

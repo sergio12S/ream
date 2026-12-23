@@ -21,6 +21,12 @@ cargo test --release --all
 
 三项在 CI 上都是阻断条件，另有 2 MB 的可执行文件上限。PowerShell 下可用 `scripts/cargo.ps1` 透传同样的参数。
 
+测试默认取系统里第一个可用的中文字体。要专门验证 CFF 轮廓（Linux/macOS 常见的那种），用 `REAM_TEST_FONT` 指定一个 OTF：
+
+```
+REAM_TEST_FONT=/path/to/NotoSansCJKsc-Regular.otf cargo test --release
+```
+
 ## 语料与对照基线
 
 `samples/corpus` 与 `samples/word-ref/corpus` 不入库：前者是 Apache POI 的公开测试集，体积约 4.7 MB；后者由 Word 导出，同一份 docx 在不同字体环境下结果不同。

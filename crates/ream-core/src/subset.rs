@@ -13,15 +13,16 @@ struct Pt {
 struct Builder {
     contours: Vec<Vec<Pt>>,
     cur: Vec<Pt>,
-    cubics: bool,
+    /// 三次曲线转二次时的容差，单位为字体单位。
+    tol: f32,
 }
 
 impl Builder {
-    fn new() -> Self {
+    fn new(tol: f32) -> Self {
         Builder {
             contours: Vec::new(),
             cur: Vec::new(),
-            cubics: false,
+            tol,
         }
     }
 
@@ -30,6 +31,69 @@ impl Builder {
         if !self.cur.is_empty() {
             self.contours.push(std::mem::take(&mut self.cur));
         }
+    }
+
+    fn last_on(&self) -> Option<(f32, f32)> {
+        self.cur.iter().rev().find(|p| p.on).map(|p| (p.x, p.y))
+    }
+
+    /// 三次曲线按 0.5 递归细分，每段用一条二次曲线拟合，误差在容差内即落表。
+    /// CFF 轮廓只有三次曲线，TrueType 的 glyf 只能存二次曲线，故需要这一步。
+    fn cubic(&mut self, p0: (f32, f32), c1: (f32, f32), c2: (f32, f32), p3: (f32, f32), depth: u8) {
+        let mid = (
+            (p0.0 + 3.0 * c1.0 + 3.0 * c2.0 + p3.0) / 8.0,
+            (p0.1 + 3.0 * c1.1 + 3.0 * c2.1 + p3.1) / 8.0,
+        );
+        let q = (
+            2.0 * mid.0 - 0.5 * (p0.0 + p3.0),
+            2.0 * mid.1 - 0.5 * (p0.1 + p3.1),
+        );
+
+        if depth >= 5 || self.flat_enough(p0, c1, c2, p3, q) {
+            self.cur.push(Pt {
+                x: q.0,
+                y: q.1,
+                on: false,
+            });
+            return;
+        }
+
+        let a = ((p0.0 + c1.0) / 2.0, (p0.1 + c1.1) / 2.0);
+        let b = ((c1.0 + c2.0) / 2.0, (c1.1 + c2.1) / 2.0);
+        let cc = ((c2.0 + p3.0) / 2.0, (c2.1 + p3.1) / 2.0);
+        let d = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+        let e = ((b.0 + cc.0) / 2.0, (b.1 + cc.1) / 2.0);
+        let f = ((d.0 + e.0) / 2.0, (d.1 + e.1) / 2.0);
+        self.cubic(p0, a, d, f, depth + 1);
+        self.cubic(f, e, cc, p3, depth + 1);
+    }
+
+    /// 在 t=1/4 与 t=3/4 处比较三次曲线与拟合的二次曲线。
+    fn flat_enough(
+        &self,
+        p0: (f32, f32),
+        c1: (f32, f32),
+        c2: (f32, f32),
+        p3: (f32, f32),
+        q: (f32, f32),
+    ) -> bool {
+        for t in [0.25f32, 0.75] {
+            let u = 1.0 - t;
+            let cx = u * u * u * p0.0
+                + 3.0 * u * u * t * c1.0
+                + 3.0 * u * t * t * c2.0
+                + t * t * t * p3.0;
+            let cy = u * u * u * p0.1
+                + 3.0 * u * u * t * c1.1
+                + 3.0 * u * t * t * c2.1
+                + t * t * t * p3.1;
+            let qx = u * u * p0.0 + 2.0 * u * t * q.0 + t * t * p3.0;
+            let qy = u * u * p0.1 + 2.0 * u * t * q.1 + t * t * p3.1;
+            if (cx - qx).abs() > self.tol || (cy - qy).abs() > self.tol {
+                return false;
+            }
+        }
+        true
     }
 }
 
@@ -51,8 +115,13 @@ impl OutlineBuilder for Builder {
         });
         self.cur.push(Pt { x, y, on: true });
     }
-    fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {
-        self.cubics = true;
+    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+        let Some(p0) = self.last_on() else {
+            self.cur.push(Pt { x, y, on: true });
+            return;
+        };
+        self.cubic(p0, (x1, y1), (x2, y2), (x, y), 0);
+        self.cur.push(Pt { x, y, on: true });
     }
     fn close(&mut self) {}
 }
@@ -167,11 +236,8 @@ fn build_glyph(contours: &[Vec<Pt>]) -> (Vec<u8>, i16, i16, i16, i16, u16, u16) 
 }
 
 /// 生成只含所需字形的 TrueType 字体。返回字体字节与旧 gid 到新 gid 的映射。
-pub fn subset(
-    face: &Face<'_>,
-    upem: u16,
-    used: &BTreeSet<u16>,
-) -> Option<(Vec<u8>, BTreeMap<u16, u16>)> {
+/// CFF 轮廓的三次曲线在这里转成二次，输出统一是 TrueType。
+pub fn subset(face: &Face<'_>, upem: u16, used: &BTreeSet<u16>) -> (Vec<u8>, BTreeMap<u16, u16>) {
     let old_gids: Vec<u16> = {
         let mut v: Vec<u16> = used.iter().copied().filter(|g| *g != 0).collect();
         v.sort_unstable();
@@ -205,13 +271,10 @@ pub fn subset(
     loca.extend_from_slice(&be32(0));
 
     for g in &old_gids {
-        let mut b = Builder::new();
+        let mut b = Builder::new(upem as f32 * 0.002);
         // 无轮廓字形（空格等）返回 None，按空字形处理。
         face.outline_glyph(GlyphId(*g), &mut b);
         b.flush();
-        if b.cubics {
-            return None;
-        }
         let (data, xmin, ymin, xmax, ymax, contours, points) = build_glyph(&b.contours);
 
         if !data.is_empty() {
@@ -379,5 +442,5 @@ pub fn subset(
         out[head_off + 8..head_off + 12].copy_from_slice(&be32(adjust));
     }
 
-    Some((out, map))
+    (out, map)
 }

@@ -4,7 +4,7 @@
 
 ## [0.1.0] - 2026-12-23
 
-首个可用版本，单二进制 714,240 B。
+首个可用版本，单二进制 709,120 B。
 
 ### 新增
 
@@ -16,7 +16,7 @@
 - 页眉页脚：default / first / even 三槽，`titlePg`、`evenAndOddHeaders`，`PAGE`、`NUMPAGES` 域重填，页眉图片。
 - 字符装饰：粗体、斜体、下划线、删除线；制表位与前导符。
 - 内联图片：JPEG 直嵌 `DCTDecode`、PNG 重压、alpha 通道走 `SMask`，按 `wp:extent` 等比缩放。
-- 自研 TrueType 子集化与 PDF 1.7 输出，字体按需加载、按子集内嵌。
+- 自研字体子集化与 PDF 1.7 输出，字体按需加载、按子集内嵌。TrueType 与 CFF 轮廓都支持，CFF 的三次曲线转二次后统一输出 TrueType，Linux 与 macOS 的系统字体不会整份内嵌。
 - 命令行：`convert`、`parse`，`--font`、`--size`、`--single`，`REAM_FONT` 环境变量，`--help`、`--version`。
 
 ### 已知限制
