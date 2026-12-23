@@ -1,0 +1,17 @@
+* text=auto eol=lf
+
+*.rs text eol=lf
+*.toml text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.py text eol=lf
+*.ps1 text eol=crlf
+
+*.docx binary
+*.docm binary
+*.pdf binary
+*.png binary
+*.ttf binary
+*.ttc binary
+*.otf binary

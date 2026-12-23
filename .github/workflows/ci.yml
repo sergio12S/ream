@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: 安装中文字体
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
+
+      - name: 格式
+        run: cargo fmt --all -- --check
+
+      - name: lint
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: 单元与集成测试
+        run: cargo test --release --all
+
+      - name: 构建
+        run: cargo build --release
+
+      - name: 可执行文件不超过 2 MB
+        shell: bash
+        run: |
+          exe=target/release/ream
+          [ "$RUNNER_OS" = "Windows" ] && exe=target/release/ream.exe
+          size=$(wc -c < "$exe")
+          echo "size=$size bytes"
+          test "$size" -le 2097152

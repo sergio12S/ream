@@ -1,0 +1,552 @@
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::Path;
+
+use crate::font::FontSet;
+use crate::layout::{Layout, DEC_BOLD, DEC_ITALIC, DEC_STRIKE, DEC_UNDERLINE};
+
+struct Writer {
+    buf: Vec<u8>,
+    offsets: BTreeMap<usize, usize>,
+}
+
+impl Writer {
+    fn new() -> Self {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n");
+        Writer {
+            buf,
+            offsets: BTreeMap::new(),
+        }
+    }
+
+    fn begin(&mut self, n: usize) {
+        self.offsets.insert(n, self.buf.len());
+        self.buf
+            .extend_from_slice(format!("{} 0 obj\n", n).as_bytes());
+    }
+
+    fn end(&mut self) {
+        self.buf.extend_from_slice(b"endobj\n");
+    }
+
+    fn raw(&mut self, s: &str) {
+        self.buf.extend_from_slice(s.as_bytes());
+    }
+
+    fn finish(mut self) -> Vec<u8> {
+        let xref_at = self.buf.len();
+        let n = self.offsets.keys().copied().max().unwrap_or(0) + 1;
+        let mut x = format!("xref\n0 {}\n0000000000 65535 f \n", n);
+        for i in 1..n {
+            let off = self.offsets.get(&i).copied().unwrap_or(0);
+            if off == 0 {
+                x.push_str("0000000000 00000 f \n");
+            } else {
+                x.push_str(&format!("{:010} 00000 n \n", off));
+            }
+        }
+        x.push_str(&format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n",
+            n, xref_at
+        ));
+        self.buf.extend_from_slice(x.as_bytes());
+        self.buf
+    }
+}
+
+fn utf16_hex(c: char) -> String {
+    let mut units = [0u16; 2];
+    let u = c.encode_utf16(&mut units);
+    let mut s = String::new();
+    for v in u.iter() {
+        s.push_str(&format!("{:04X}", v));
+    }
+    s
+}
+
+/// 一套字体的子集数据与字形重编号表，下标与 `FontSet` 的槽一致。
+pub type Subset = (Vec<u8>, BTreeMap<u16, u16>);
+
+enum Payload {
+    /// JPEG 直接以 DCTDecode 嵌入，不解码。
+    Jpeg {
+        w: u32,
+        h: u32,
+        gray: bool,
+        data: Vec<u8>,
+    },
+    /// 解码后的 8 位像素，RGB 与可选的 alpha 平面分开写。
+    Raw {
+        w: u32,
+        h: u32,
+        data: Vec<u8>,
+        alpha: Option<Vec<u8>>,
+        smask: Option<usize>,
+    },
+}
+
+pub fn write_pdf(
+    layout: &Layout,
+    set: &FontSet,
+    subsets: &[Subset],
+    media: &[crate::image::Media],
+    out: &Path,
+) -> std::io::Result<usize> {
+    let n_pages = layout.pages.len();
+    let n_slots = subsets.len();
+    let first_page = 3usize;
+    let first_content = first_page + n_pages;
+    // 每套字体占 5 个对象：Type0、CIDFont、FontDescriptor、FontFile2、ToUnicode。
+    let first_font = first_content + n_pages;
+    let obj_type0 = |k: usize| first_font + k * 5;
+
+    let mut widths: Vec<BTreeMap<u16, i32>> = vec![BTreeMap::new(); n_slots];
+    let mut to_unicode: Vec<BTreeMap<u16, char>> = vec![BTreeMap::new(); n_slots];
+    for page in &layout.pages {
+        for line in &page.lines {
+            for g in &line.glyphs {
+                let k = g.slot as usize;
+                if k >= subsets.len() {
+                    continue;
+                }
+                let map = &subsets[k].1;
+                let new = match map.get(&g.gid) {
+                    Some(v) => *v,
+                    None => continue,
+                };
+                if !widths[k].contains_key(&new) {
+                    let upem = match set.face(k) {
+                        Some(f) => f.units_per_em() as f32,
+                        None => 1000.0,
+                    };
+                    let w = match set.face(k) {
+                        Some(f) => {
+                            f.glyph_hor_advance(ttf_parser::GlyphId(g.gid)).unwrap_or(0) as f32
+                                * 1000.0
+                                / upem
+                        }
+                        None => 0.0,
+                    };
+                    widths[k].insert(new, w.round() as i32);
+                }
+                to_unicode[k].entry(new).or_insert(g.ch);
+            }
+        }
+    }
+
+    let mut w = Writer::new();
+
+    w.begin(1);
+    w.raw("<< /Type /Catalog /Pages 2 0 R >>\n");
+    w.end();
+
+    w.begin(2);
+    let kids: Vec<String> = (0..n_pages)
+        .map(|i| format!("{} 0 R", first_page + i))
+        .collect();
+    w.raw(&format!(
+        "<< /Type /Pages /Kids [{}] /Count {} >>\n",
+        kids.join(" "),
+        n_pages
+    ));
+    w.end();
+
+    let font_res: String = (0..n_slots)
+        .map(|k| format!("/F{} {} 0 R ", k + 1, obj_type0(k)))
+        .collect();
+
+    // 图片对象排在全部字体对象之后，只为被页面引用的媒体分配对象号。
+    let mut used: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
+    for p in &layout.pages {
+        for im in &p.images {
+            used.insert(im.id);
+        }
+    }
+    let mut img_obj: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut payload: BTreeMap<usize, Payload> = BTreeMap::new();
+    let mut next_obj = first_font + n_slots * 5;
+    for id in used {
+        let Some(m) = media.get(id) else { continue };
+        match m.kind {
+            crate::image::Kind::Jpeg => {
+                let Some((w, h, c)) = crate::image::jpeg_info(&m.bytes) else {
+                    continue;
+                };
+                if c != 1 && c != 3 {
+                    continue;
+                }
+                img_obj.insert(id, next_obj);
+                next_obj += 1;
+                payload.insert(
+                    id,
+                    Payload::Jpeg {
+                        w,
+                        h,
+                        gray: c == 1,
+                        data: m.bytes.clone(),
+                    },
+                );
+            }
+            crate::image::Kind::Png => {
+                let Some(d) = crate::image::png_decode(&m.bytes) else {
+                    continue;
+                };
+                let (rgb, alpha) = if d.channels == 4 {
+                    let n = d.pixels.len() / 4;
+                    let mut rgb = Vec::with_capacity(n * 3);
+                    let mut a = Vec::with_capacity(n);
+                    for px in d.pixels.as_chunks::<4>().0 {
+                        rgb.extend_from_slice(&px[..3]);
+                        a.push(px[3]);
+                    }
+                    (rgb, Some(a))
+                } else {
+                    (d.pixels, None)
+                };
+                img_obj.insert(id, next_obj);
+                next_obj += 1;
+                let smask = if alpha.is_some() {
+                    let s = next_obj;
+                    next_obj += 1;
+                    Some(s)
+                } else {
+                    None
+                };
+                payload.insert(
+                    id,
+                    Payload::Raw {
+                        w: d.w,
+                        h: d.h,
+                        data: rgb,
+                        alpha,
+                        smask,
+                    },
+                );
+            }
+        }
+    }
+
+    for (i, page) in layout.pages.iter().enumerate() {
+        let mut xres = String::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for im in &page.images {
+            if let Some(&obj) = img_obj.get(&im.id) {
+                if seen.insert(im.id) {
+                    xres.push_str(&format!("/Im{} {} 0 R ", im.id, obj));
+                }
+            }
+        }
+        let xobj = if xres.is_empty() {
+            String::new()
+        } else {
+            format!("/XObject << {}>> ", xres)
+        };
+        w.begin(first_page + i);
+        w.raw(&format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << {}>> {}>> /Contents {} 0 R >>\n",
+            page.setup.width,
+            page.setup.height,
+            font_res,
+            xobj,
+            first_content + i
+        ));
+        w.end();
+        let mut cs = String::new();
+        for im in &page.images {
+            if img_obj.contains_key(&im.id) {
+                cs.push_str(&format!(
+                    "q {:.2} 0 0 {:.2} {:.2} {:.2} cm /Im{} Do Q\n",
+                    im.w,
+                    im.h,
+                    page.setup.margin_left + im.x,
+                    im.y,
+                    im.id
+                ));
+            }
+        }
+        // 底纹先填、边框后描，两者都压在文字之下。
+        if page.rects.iter().any(|r| r.fill.is_some()) {
+            cs.push_str("q\n");
+            for r in &page.rects {
+                if let Some(c) = r.fill {
+                    let (rr, gg, bb) = ((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
+                    cs.push_str(&format!(
+                        "{:.3} {:.3} {:.3} rg {:.2} {:.2} {:.2} {:.2} re f\n",
+                        rr as f32 / 255.0,
+                        gg as f32 / 255.0,
+                        bb as f32 / 255.0,
+                        page.setup.margin_left + r.x,
+                        r.y,
+                        r.w,
+                        r.h
+                    ));
+                }
+            }
+            cs.push_str("Q\n");
+        }
+        if page.rects.iter().any(|r| r.lw > 0.0) {
+            cs.push_str("q 0 G\n");
+            for r in &page.rects {
+                if r.lw <= 0.0 {
+                    continue;
+                }
+                cs.push_str(&format!(
+                    "{:.2} w {:.2} {:.2} {:.2} {:.2} re S\n",
+                    r.lw,
+                    page.setup.margin_left + r.x,
+                    r.y,
+                    r.w,
+                    r.h
+                ));
+            }
+            cs.push_str("Q\n");
+        }
+        let mut decos: Vec<(f32, f32, f32, f32)> = Vec::new();
+        cs.push_str("BT\n");
+        for line in &page.lines {
+            if line.glyphs.is_empty() {
+                continue;
+            }
+            let mut i = 0;
+            let g = &line.glyphs;
+            while i < g.len() {
+                let size = g[i].size;
+                let dec = g[i].dec;
+                let slot = g[i].slot;
+                let start = i;
+                while i < g.len() && g[i].size == size && g[i].dec == dec && g[i].slot == slot {
+                    i += 1;
+                }
+                let seg = &g[start..i];
+                let map = match subsets.get(slot as usize) {
+                    Some(s) => &s.1,
+                    None => continue,
+                };
+                let wk = &widths[slot as usize];
+                let mut tj = String::from("[");
+                let mut prev: Option<(f32, f32)> = None;
+                let mut n = 0;
+                for gl in seg {
+                    let Some(&gid) = map.get(&gl.gid) else {
+                        continue;
+                    };
+                    if let Some((px, padv)) = prev {
+                        // 布局位置与字体前进量的差额靠 TJ 位移补齐，制表位跳空即由此表达。
+                        let adj = -(gl.x - (px + padv)) * 1000.0 / size;
+                        if adj.abs() >= 0.5 {
+                            tj.push_str(&format!("{:.1} ", adj));
+                        }
+                    }
+                    tj.push_str(&format!("<{:04X}> ", gid));
+                    let adv = wk.get(&gid).copied().unwrap_or(0) as f32 / 1000.0 * size;
+                    prev = Some((gl.x, adv));
+                    n += 1;
+                }
+                if n == 0 {
+                    continue;
+                }
+                tj.push_str("] TJ\n");
+                let bold = dec & DEC_BOLD != 0;
+                let shear = if dec & DEC_ITALIC != 0 { 0.21 } else { 0.0 };
+                let x0 = page.setup.margin_left + seg[0].x;
+                cs.push_str(&format!("/F{} {:.2} Tf\n", slot + 1, size));
+                cs.push_str(&format!("{} Tr\n", if bold { 2 } else { 0 }));
+                if bold {
+                    cs.push_str(&format!("{:.2} w\n", (size / 28.0).max(0.25)));
+                }
+                cs.push_str(&format!(
+                    "1 0 {:.3} 1 {:.2} {:.2} Tm\n{}",
+                    shear, x0, line.baseline, tj
+                ));
+                let tail = &seg[seg.len() - 1];
+                let x1 = page.setup.margin_left + tail.x + tail.adv;
+                let lw = (size * 0.06).max(0.4);
+                if dec & DEC_UNDERLINE != 0 {
+                    decos.push((x0, x1, line.baseline - size * 0.13, lw));
+                }
+                if dec & DEC_STRIKE != 0 {
+                    decos.push((x0, x1, line.baseline + size * 0.26, lw));
+                }
+            }
+        }
+        cs.push_str("0 Tr\nET\n");
+        if !decos.is_empty() {
+            cs.push_str("q 0 G\n");
+            for (x0, x1, y, lw) in &decos {
+                cs.push_str(&format!(
+                    "{:.2} w {:.2} {:.2} m {:.2} {:.2} l S\n",
+                    lw, x0, y, x1, y
+                ));
+            }
+            cs.push_str("Q\n");
+        }
+        w.begin(first_content + i);
+        let packed = miniz_oxide::deflate::compress_to_vec_zlib(cs.as_bytes(), 6);
+        w.raw(&format!(
+            "<< /Length {} /Filter /FlateDecode >>\nstream\n",
+            packed.len()
+        ));
+        w.buf.extend_from_slice(&packed);
+        w.raw("\nendstream\n");
+        w.end();
+    }
+
+    for k in 0..n_slots {
+        let base = format!("/ReamFont{}", k);
+        let t0 = obj_type0(k);
+
+        w.begin(t0);
+        w.raw(&format!(
+            "<< /Type /Font /Subtype /Type0 /BaseFont {} /Encoding /Identity-H /DescendantFonts [{} 0 R] /ToUnicode {} 0 R >>\n",
+            base,
+            t0 + 1,
+            t0 + 4
+        ));
+        w.end();
+
+        w.begin(t0 + 1);
+        w.raw(&format!(
+            "<< /Type /Font /Subtype /CIDFontType2 /BaseFont {} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {} 0 R /DW 1000 /W [ ",
+            base,
+            t0 + 2
+        ));
+        for (gid, width) in &widths[k] {
+            w.raw(&format!("{} [{}] ", gid, width));
+        }
+        w.raw("] >>\n");
+        w.end();
+
+        let face = match set.face(k) {
+            Some(f) => f,
+            None => {
+                // 无法解析的槽不会被引用，占位以保证对象号连续。
+                w.begin(t0 + 2);
+                w.raw("<< /Type /FontDescriptor /FontName /ReamFont /Flags 4 /FontBBox [0 0 0 0] /ItalicAngle 0 /Ascent 0 /Descent 0 /CapHeight 0 /StemV 80 >>\n");
+                w.end();
+                w.begin(t0 + 3);
+                w.raw("<< /Length 0 >>\nstream\n\nendstream\n");
+                w.end();
+                w.begin(t0 + 4);
+                w.raw("<< /Length 0 >>\nstream\n\nendstream\n");
+                w.end();
+                continue;
+            }
+        };
+        let upem = face.units_per_em() as f32;
+        let s = 1000.0 / upem;
+        let bbox = face.global_bounding_box();
+        w.begin(t0 + 2);
+        w.raw(&format!(
+            "<< /Type /FontDescriptor /FontName {} /Flags 4 /FontBBox [{} {} {} {}] /ItalicAngle 0 /Ascent {} /Descent {} /CapHeight {} /StemV 80 /FontFile2 {} 0 R >>\n",
+            base,
+            (bbox.x_min as f32 * s).round(),
+            (bbox.y_min as f32 * s).round(),
+            (bbox.x_max as f32 * s).round(),
+            (bbox.y_max as f32 * s).round(),
+            (face.ascender() as f32 * s).round(),
+            (face.descender() as f32 * s).round(),
+            (face.capital_height().unwrap_or(face.ascender()) as f32 * s).round(),
+            t0 + 3
+        ));
+        w.end();
+
+        let data = &subsets[k].0;
+        w.begin(t0 + 3);
+        let packed_font = miniz_oxide::deflate::compress_to_vec_zlib(data, 6);
+        w.raw(&format!(
+            "<< /Length {} /Length1 {} /Filter /FlateDecode >>\nstream\n",
+            packed_font.len(),
+            data.len()
+        ));
+        w.buf.extend_from_slice(&packed_font);
+        w.raw("\nendstream\n");
+        w.end();
+
+        let mut cmap = String::new();
+        cmap.push_str(
+            "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
+             /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
+             /CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n\
+             1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
+        );
+        cmap.push_str(&format!("{} beginbfchar\n", to_unicode[k].len()));
+        for (gid, ch) in &to_unicode[k] {
+            cmap.push_str(&format!("<{:04X}> <{}>\n", gid, utf16_hex(*ch)));
+        }
+        cmap.push_str(
+            "endbfchar\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n",
+        );
+
+        w.begin(t0 + 4);
+        w.raw(&format!("<< /Length {} >>\nstream\n", cmap.len()));
+        w.raw(&cmap);
+        w.raw("endstream\n");
+        w.end();
+    }
+
+    for (id, p) in &payload {
+        let obj = match img_obj.get(id) {
+            Some(v) => *v,
+            None => continue,
+        };
+        match p {
+            Payload::Jpeg {
+                w: jw,
+                h: jh,
+                gray,
+                data,
+            } => {
+                let cs = if *gray { "/DeviceGray" } else { "/DeviceRGB" };
+                w.begin(obj);
+                w.raw(&format!(
+                    "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace {} /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
+                    jw,
+                    jh,
+                    cs,
+                    data.len()
+                ));
+                w.buf.extend_from_slice(data);
+                w.raw("\nendstream\n");
+                w.end();
+            }
+            Payload::Raw {
+                w: iw,
+                h: ih,
+                data,
+                alpha,
+                smask,
+            } => {
+                let packed = miniz_oxide::deflate::compress_to_vec_zlib(data, 6);
+                let sm = match smask {
+                    Some(s) => format!(" /SMask {} 0 R", s),
+                    None => String::new(),
+                };
+                w.begin(obj);
+                w.raw(&format!(
+                    "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode{} /Length {} >>\nstream\n",
+                    iw, ih, sm, packed.len()
+                ));
+                w.buf.extend_from_slice(&packed);
+                w.raw("\nendstream\n");
+                w.end();
+                if let (Some(s), Some(a)) = (smask, alpha) {
+                    let pa = miniz_oxide::deflate::compress_to_vec_zlib(a, 6);
+                    w.begin(*s);
+                    w.raw(&format!(
+                        "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>\nstream\n",
+                        iw, ih, pa.len()
+                    ));
+                    w.buf.extend_from_slice(&pa);
+                    w.raw("\nendstream\n");
+                    w.end();
+                }
+            }
+        }
+    }
+
+    let bytes = w.finish();
+    let mut f = std::fs::File::create(out)?;
+    f.write_all(&bytes)?;
+    Ok(bytes.len())
+}

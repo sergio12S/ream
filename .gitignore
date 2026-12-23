@@ -1,0 +1,19 @@
+# 构建产物
+/target/
+
+# 本机构建配置：target-dir 指向纯 ASCII 路径，避免中文路径下 lld 链接失败
+/.cargo/
+
+# pip 的配置占位
+/.pip.conf
+
+# 回归脚本产物
+/.cmp/
+/.corpus-out/
+__pycache__/
+*.pyc
+
+# 语料与 Word 基线 PDF：体积大、随上游漂移，按 scripts/fetch-corpus.py 与
+# CONTRIBUTING 的步骤本地重建，不入库
+/samples/corpus/
+/samples/word-ref/corpus/
