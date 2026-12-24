@@ -28,15 +28,16 @@ jobs:
             target: x86_64-pc-windows-msvc
             asset: ream-windows-x86_64
             archive: zip
-          - os: macos-14
+          - os: macos-latest
             target: aarch64-apple-darwin
             asset: ream-macos-aarch64
             archive: tar.gz
-          - os: macos-14
+          - os: macos-latest
             target: x86_64-apple-darwin
             asset: ream-macos-x86_64
             archive: tar.gz
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -54,6 +55,8 @@ jobs:
 
       - name: Install musl toolchain and CJK fonts
         if: runner.os == 'Linux'
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get update
           sudo apt-get install -y musl-tools fonts-noto-cjk
@@ -64,9 +67,19 @@ jobs:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
 
       - name: Smoke test native binary
-        if: runner.os != 'macOS' || matrix.target == 'aarch64-apple-darwin'
         shell: bash
         run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            arch=$(uname -m)
+            if [ "$arch" = "arm64" ] && [ "${{ matrix.target }}" != "aarch64-apple-darwin" ]; then
+              echo "cross-compiled target on arm64 host; native smoke runs on aarch64 leg"
+              exit 0
+            fi
+            if [ "$arch" != "arm64" ] && [ "${{ matrix.target }}" != "x86_64-apple-darwin" ]; then
+              echo "cross-compiled target on $arch host; native smoke runs on x86_64 leg"
+              exit 0
+            fi
+          fi
           bin="target/${{ matrix.target }}/release/ream"
           if [ "$RUNNER_OS" = "Windows" ]; then bin="${bin}.exe"; fi
           "$bin" --version
@@ -87,11 +100,19 @@ jobs:
           test "$size" -le 2097152
           if [ "$RUNNER_OS" = "Linux" ]; then
             file "$bin"
-            file "$bin" | grep -q "statically linked"
+            file "$bin" | grep -Eq "statically linked|static-pie linked"
+            if readelf -l "$bin" | grep -q "INTERP"; then
+              echo "unexpected INTERP segment: binary is dynamically linked"
+              exit 1
+            fi
           fi
           if [ "$RUNNER_OS" = "macOS" ]; then
             file "$bin"
-            file "$bin" | grep -q "Mach-O"
+            if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
+              file "$bin" | grep -q "arm64"
+            else
+              file "$bin" | grep -q "x86_64"
+            fi
           fi
 
       - name: Package tar.gz
@@ -125,6 +146,7 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
         with:
