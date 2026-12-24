@@ -3322,6 +3322,38 @@ pub fn layout(
         (0, 0),
         &doc.sections,
     );
+    // Document-end endnotes continue the body flow: separator paragraph and rule, then notes in
+    // reference order, so page breaks and space-after margins follow ordinary paragraph rules.
+    if !doc.endnotes.is_empty() {
+        if !doc.endnote_sep.is_empty() {
+            layout_blocks(
+                &mut ctx,
+                &doc.endnote_sep,
+                &fonts,
+                default_pt,
+                (0, 0),
+                &doc.sections,
+            );
+            if let Some(base) = ctx.lines.last().map(|l| l.baseline) {
+                ctx.rects.push(Rect {
+                    x: 0.0,
+                    y: base + 2.4 - 0.36,
+                    w: NOTE_SEP_WIDTH.min(ctx.body_w),
+                    h: 0.72,
+                    lw: 0.0,
+                    fill: Some(0),
+                });
+            }
+        }
+        layout_blocks(
+            &mut ctx,
+            &doc.endnotes,
+            &fonts,
+            default_pt,
+            (0, 0),
+            &doc.sections,
+        );
+    }
 
     let links = std::mem::take(&mut ctx.links);
     let anchors = std::mem::take(&mut ctx.anchors);

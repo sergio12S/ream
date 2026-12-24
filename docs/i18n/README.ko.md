@@ -35,7 +35,7 @@ Ream은 **877,056 B(856.5 KiB)** 크기의 단일 스트립 릴리스 바이너�
 | 표 | 표 스타일 `pPr` 간격 캐스케이드, `tblLook`으로 선택되는 `tblStylePr` 조건부 문자 서식과 셀 음영(`wholeTable`, 행/열 밴드, 첫/마지막 행과 열, 네 모서리 셀), `gridSpan`, `vMerge`, `nil`을 포함한 가장자리별 `tcBorders`, `tcMar`/`tblCellMar`, `trHeight`(`atLeast`/`exact`), `cantSplit`, `tblHeader` 머리글 행 반복.표 `tblInd` 위치는 `settings.xml`의 `compatibilityMode` 규칙을 사용하며(15 이상은 외곽 테두리 기준, 14 이하는 첫 셀 텍스트 기준), `w:tblPr/w:jc` 수평 정렬(`left`, `center`, `right`)을 지원합니다. |
 | 목록과 번호 매기기 | `word/numbering.xml`의 `abstractNum`/`num` 수준, `lvlOverride` 병합, `w:numPr` 레이블 템플릿, 들여쓰기와 `suff` 구분자. `decimal`, `decimalZero`, 대소문자 `Letter`, 대소문자 `Roman`, `ordinal` 형식을 지원합니다. |
 | 간격과 페이지 나눔 | `w:spacing` `auto`/`atLeast`/`exact`, `docGrid`(`type="lines"`) 행 간격 스냅, 미말이띄기·고아행 제어, `w:keepNext`·`w:keepLines` 페이지 유지, 같은 페이지 인접 문단 사이 `max(after, before)`, 왼쪽/중앙/오른쪽/양쪽 맞춤, 탭과 점선 리더. |
-| 머리글·바닥글과 필드 | 기본·첫 페이지·짝수/홀수 페이지 머리글과 바닥글(`titlePg`, `evenAndOddHeaders`), 본문이나 표 셀에서 참조된 각주를 참조 페이지 하단에 배치, `PAGE`·`NUMPAGES`·`PAGEREF` 필드. |
+| 머리글·바닥글과 필드 | 기본·첫 페이지·짝수/홀수 페이지 머리글과 바닥글(`titlePg`, `evenAndOddHeaders`), 본문이나 표 셀에서 참조된 각주를 참조 페이지 하단에 배치, 문서 끝의 미주 영역(`endnotes.xml`, `endnotePr` 번호 형식과 시작값 지원), `PAGE`·`NUMPAGES`·`PAGEREF` 필드. |
 | 이미지 | JPEG는 디코딩하지 않고 DCTDecode로 바로 임베드하며, 8비트 비인터레이스 PNG(RGB/RGBA)는 디코딩해 임베드한다. |
 | PDF 출력 | FlateDecode 압축 콘텐츠 스트림을 사용하는 PDF 1.7. 실제로 글자를 그리는 서체 하나당 Type0 CID 서브셋 1개를 생성하고(`glyf` 윤곽, CFF는 TrueType 2차 곡선으로 변환) PostScript `BaseFont` 이름과 6글자 서브셋 접두사를 기록하며 URI·앵커 링크 주석을 지원합니다. |
 
@@ -285,7 +285,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 영역 | 현황 |
 |---|---|
 | `bug65649` 페이지 경계 | 6개 섹션 제목이 모두 Word와 같은 페이지(22, 35, 53, 70, 78, 88)에 위치하고, 177페이지 중 99페이지가 Word와 페이지별 문자열 100% 일치를 보입니다. 장비 사양표 6개 페이지(148, 155, 156, 170–172페이지)에서는 폭이 좁은 설명 열의 단어 줄바꿈 위치가 Word와 달라 일부 행이 한 줄만큼 어긋납니다. |
-| 미주(Endnote) | 미주 참조(`w:endnoteReference`)와 `word/endnotes.xml`은 문서 끝의 미주 영역으로 렌더링되지 않습니다(`endnotes.docx`에서 미주 번호와 본문이 생략됨). |
+| 미주(Endnote) | 문서 끝 미주(`docEnd`)는 본문 마지막 블록 뒤의 본문 흐름에 첫 참조 순서로 배치되며, `endnotePr` 번호 형식(기본 `lowerRoman`)과 시작값(기본 `1`)을 사용하고 구분 문단과 너비 144 pt·두께 0.72 pt 선을 두고 미주 단락을 이어 배치합니다. `endnotes.docx`에서는 Word와 Ream 모두 1페이지를 출력하고 단어 Dice가 100%입니다. 마지막 본문 줄 기준선에 대한 미주 첫 줄의 상대 위치는 Word와 0.07 pt 차이, 선 위치는 0.00 pt 차이입니다. 섹션 끝 배치(`sectEnd`)와 페이지 넘김 시 이어지는 페이지의 계속 구분선은 모델링하지 않습니다. |
 | 자리 표시자 콘텐츠 컨트롤(`w:sdt`) | `w:showingPlcHdr`가 지정된 컨트롤은 저장된 `sdtContent` run을 그대로 그립니다. `55966`에서 Word GUI로 PDF를 저장하면 `<w:br/>`를 포함하고 `PlaceholderText` 스타일이 없는 두 번째 컨트롤 안에 이전 컨트롤의 텍스트가 반복되고 줄 바꿈이 빠집니다(1/1쪽 일치, 문자 일치율 90.98%). |
 | 표 열 너비 | 고정 너비 수기 표(`zh-table`, `zh-table2`)의 세로 테두리는 Word와 0.15 pt 이내로 일치합니다. 호환 모드별 `tblInd`와 `w:jc` 배치로 `bug65649` 100쪽 테두리 편차는 0.18–0.33 pt, 중앙 정렬 표의 바깥 테두리 편차는 0.12 pt 이하입니다. 내용 기반 자동 열 너비(`tblLayout="auto"`)는 모델링되지 않아 열 너비는 `tblGrid`와 `tcW`에서 정해지며, `tblGrid`가 없으면 `tblW`(또는 본문 너비)를 균등 분할합니다. |
 | 바닥글 기준선 | 바닥글의 마지막 줄 상자 바닥은 `pgMar.footer`에 정렬됩니다. Word와의 기준선 차이(페이지 상단에서 아래로 y 차이, Ream 빼기 Word)는 `zh-header`와 `zh-header-logo` −0.19 pt, `zh-sections` −0.13~−0.15 pt, `zh-first-even` −0.09 pt입니다. |

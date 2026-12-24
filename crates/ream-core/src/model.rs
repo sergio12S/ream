@@ -399,6 +399,12 @@ pub struct Doc {
     pub note_order: Vec<u32>,
     /// Font size of the Normal style, in pt, which sizes the separator line and its slot.
     pub note_sep_size: f32,
+    /// Endnote ids in order of first reference in the body.
+    pub endnote_order: Vec<u32>,
+    /// Endnote text blocks in first-reference order, placed at the end of the document flow.
+    pub endnotes: Vec<Block>,
+    /// Separator paragraphs preceding `endnotes` when non-empty.
+    pub endnote_sep: Vec<Block>,
 }
 
 impl Doc {

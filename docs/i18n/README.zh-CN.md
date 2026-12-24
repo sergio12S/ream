@@ -35,7 +35,7 @@ Ream 以 **877,056 B（856.5 KiB）** 的单个精简二进制将 `.docx` 转换
 | 表格 | 表格样式 `pPr` 间距级联、按 `tblLook` 选取的 `tblStylePr` 条件字符格式与单元格底纹（`wholeTable`、行/列条带、首末行与首末列、四角单元格），以及 `gridSpan`、`vMerge`、含 `nil` 的逐边 `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit` 与 `tblHeader` 跨页重复表头。表格 `tblInd` 定位按 `settings.xml` 的 `compatibilityMode` 区分基准（15 及以后相对外框，14 及更早相对首格文字），并支持 `w:tblPr/w:jc` 水平对齐（`left`、`center`、`right`）。 |
 | 列表与编号 | `word/numbering.xml` 的 `abstractNum`/`num` 级别、`lvlOverride` 合并、`w:numPr` 标签模板、缩进与 `suff` 分隔符；支持 `decimal`、`decimalZero`、大小写 `Letter`、大小写 `Roman` 与 `ordinal` 格式。 |
 | 间距与分页 | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）网格吸附、孤行控制、`w:keepNext` 与 `w:keepLines` 分页、同页相邻段落 `max(after, before)`、左/中/右/两端对齐、制表位与点前导。 |
-| 页眉页脚与域 | 默认、首页、奇偶页页眉页脚（`titlePg`、`evenAndOddHeaders`），正文或表格单元格内引用的脚注排在引用页底部，以及 `PAGE`、`NUMPAGES`、`PAGEREF` 域。 |
+| 页眉页脚与域 | 默认、首页、奇偶页页眉页脚（`titlePg`、`evenAndOddHeaders`），正文或表格单元格内引用的脚注排在引用页底部，文档末尾的尾注区（`endnotes.xml`，支持 `endnotePr` 编号格式与起始值），以及 `PAGE`、`NUMPAGES`、`PAGEREF` 域。 |
 | 图像 | JPEG 不经解码直接以 DCTDecode 嵌入；8 位非隔行 PNG（RGB/RGBA）解码后嵌入。 |
 | PDF 输出 | PDF 1.7，FlateDecode 压缩内容流，每个实际绘制的字形面生成独立 Type0 CID 子集（`glyf` 轮廓，CFF 转 TrueType 二次曲线），写入 PostScript `BaseFont` 名与 6 字母子集前缀，附 URI 与锚点链接注释。 |
 
@@ -285,7 +285,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 范围 | 现状 |
 |---|---|
 | `bug65649` 分页相位 | 全部 6 个分节标题均落在 Word 的对应页（22、35、53、70、78、88），177 页中有 99 页与 Word 的逐页文字重合率达 100%。在 6 页设备规格表（第 148、155、156、170–172 页）上，窄说明列的单词折行位置与 Word 不同，使部分行相对 Word 偏移一行。 |
-| 尾注 | 尾注引用（`w:endnoteReference`）与 `word/endnotes.xml` 暂不渲染为文档末尾的尾注区（`endnotes.docx` 中尾注标号与尾注正文被省略）。 |
+| 尾注 | 文档末尾尾注（`docEnd`）在正文流末尾按正文首次引用顺序排版，采用 `endnotePr` 编号格式（默认 `lowerRoman`）与起始值（默认 `1`），前置分隔段落与宽 144 pt、厚 0.72 pt 的分隔线，尾注段落按普通正文流排布。`endnotes.docx` 实测 Word 与 Ream 均输出 1 页且词级 Dice 为 100%；尾注首行相对最后正文行基线的偏移与 Word 相差 0.07 pt，分隔线位置相差 0.00 pt。暂未区分建模节末位置（`sectEnd`）以及跨页续排页上的续排分隔线。 |
 | 占位内容控件（`w:sdt`） | 带 `w:showingPlcHdr` 的控件按存储的 `sdtContent` run 渲染。在 `55966` 上，Word GUI 导出 PDF 时会在第二个控件（含 `<w:br/>` 且无 `PlaceholderText` 字符样式）内重复前一个控件的文本并丢掉换行，而不是绘制存储的第二行文本（1/1 页数一致，字符重合率 90.98%）。 |
 | 表格列宽 | 固定列宽手工表（`zh-table`、`zh-table2`）竖向边框与 Word 偏差在 0.15 pt 以内；按兼容模式处理的 `tblInd` 与 `w:jc` 对齐使 `bug65649` 第 100 页边框偏差为 0.18–0.33 pt、居中表外框偏差不超过 0.12 pt。尚未实现按内容自适应列宽（`tblLayout="auto"`）：列宽取自 `tblGrid` 与 `tcW`，缺少 `tblGrid` 时在 `tblW`（或版心宽度）内等分。 |
 | 页脚基线 | 页脚末行线盒底对齐 `pgMar.footer`；与 Word 的页脚基线差（页顶向下 y 差，Ream 减 Word）为：`zh-header` 与 `zh-header-logo` −0.19 pt，`zh-sections` −0.13 至 −0.15 pt，`zh-first-even` −0.09 pt。 |

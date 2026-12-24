@@ -6,6 +6,10 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Document-end endnotes (`crates/ream-core/src/doc.rs`, `lib.rs`, `model.rs`, `layout.rs`, `tests/endnote_pos.rs`): inline `w:endnoteReference` renders a superscript mark (`w:vertAlign` from `EndnoteReference` style or default superscript) and never enters the page-bottom footnote queue. Document `settings.xml` `w:endnotePr` `w:numFmt` (default `lowerRoman`) and `w:numStart` (default `1`) format marks; body references and `w:endnoteRef` inside `word/endnotes.xml` follow order of first body reference, skipping separator notes and unreferenced endnotes. Endnote text blocks flow after the document body through ordinary paragraph layout (honouring page breaks and `after`/`before` spacing alongside page-bottom footnotes), preceded by the separator paragraph from `endnotes.xml` (or a 240-auto paragraph fallback) and a 144 pt by 0.72 pt rule 2.4 pt above the separator baseline. On `endnotes.docx` both Word and Ream output 1 page with 100% word Dice; relative to the last body baseline the endnote text baseline differs by 0.07 pt from Word and the rule position by 0.00 pt. Covered by four new integration tests (`inline_endnote_marks_are_superscript_without_page_notes`, `endnote_section_orders_notes_draws_rule_and_skips_orphans`, `endnote_number_formats_and_starts_apply`, `endnotes_move_to_next_page_when_rule_cannot_fit`, 99 tests total).
+
 ### Fixed
 
 - Table pagination and row slicing (`crates/ream-core/src/layout.rs`, `doc.rs`, `model.rs`):

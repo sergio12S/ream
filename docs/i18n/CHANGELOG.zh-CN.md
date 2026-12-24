@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 尾注支持（`crates/ream-core/src/doc.rs`、`lib.rs`、`model.rs`、`layout.rs`、`tests/endnote_pos.rs`）：正文 `w:endnoteReference` 渲染为上标标号（继承 `EndnoteReference` 样式的 `w:vertAlign`，缺省按上标处理），不进入页底脚注队列；按 `settings.xml` 中 `w:endnotePr` 的 `w:numFmt`（默认 `lowerRoman`）与 `w:numStart`（默认 `1`）格式化编号。正文标号与 `word/endnotes.xml` 内的 `w:endnoteRef` 均按正文首次引用顺序编号（跳过 separator 类型与未被正文引用的尾注）。尾注正文块在文档正文流之后走普通段落排版（与页底脚注共存时遵循分页和段前/段后间距），前置 `endnotes.xml` 中 separator 段落（缺失时回退为单倍 240 自动行距段落）以及位于分隔段基线上方 2.4 pt、宽 144 pt、厚 0.72 pt 的分隔线。`endnotes.docx` 实测 Word 与 Ream 均输出 1 页、词级 Dice 100%；相对最后正文行基线的尾注首行偏移与 Word 相差 0.07 pt，分隔线位置偏移相差 0.00 pt。新增 `inline_endnote_marks_are_superscript_without_page_notes`、`endnote_section_orders_notes_draws_rule_and_skips_orphans`、`endnote_number_formats_and_starts_apply`、`endnotes_move_to_next_page_when_rule_cannot_fit` 四个集成测试（测试总数 99 项）。
+
 ### 修复
 
 - 表格分页与行切片（`crates/ream-core/src/layout.rs`、`doc.rs`、`model.rs`）：

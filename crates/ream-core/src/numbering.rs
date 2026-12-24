@@ -559,7 +559,7 @@ fn expand_template(raw: &str, vals: &[i32; 9], num_id: u32, numbering: &Numberin
     out
 }
 
-fn format_num(n: i32, fmt: &str) -> String {
+pub(crate) fn format_num(n: i32, fmt: &str) -> String {
     match fmt {
         "decimalZero" => format!("{n:02}"),
         "lowerLetter" => letter_seq(n, false),

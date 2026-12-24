@@ -4,9 +4,9 @@ use quick_xml::events::{BytesStart, Event};
 
 use crate::model::{
     Align, Block, Border, Cell, Doc, Format, Image, Leader, LineRule, PageSetup, Paragraph, Row,
-    Run, Section, TabAlign, TabStop, Table, VAlign,
+    Run, Section, TabAlign, TabStop, Table, VAlign, Vert,
 };
-use crate::numbering::{NumState, Numbering};
+use crate::numbering::{format_num, NumState, Numbering};
 use crate::styles::{apply_rpr, StyleTable};
 use crate::theme::Theme;
 use crate::xml::{attr, attr_bool, parse_color, reader, unescape};
@@ -304,6 +304,14 @@ struct State {
     note_map: HashMap<u32, u32>,
     /// Footnote ids in order of first reference.
     note_order: Vec<u32>,
+    /// Endnote id to index in `endnote_order`, assigned in order of first reference.
+    endnote_map: HashMap<u32, u32>,
+    /// Endnote ids in order of first reference.
+    endnote_order: Vec<u32>,
+    /// `w:numFmt` and `w:numStart` from document `w:endnotePr`.
+    end_num: EndnoteNum,
+    /// Formatted mark for `w:endnoteRef`, set while reading one `w:endnote` body.
+    cur_endnote_mark: Option<String>,
 }
 
 impl State {
@@ -345,6 +353,10 @@ impl State {
             cur_note: None,
             note_map: HashMap::new(),
             note_order: Vec::new(),
+            endnote_map: HashMap::new(),
+            endnote_order: Vec::new(),
+            end_num: EndnoteNum::default(),
+            cur_endnote_mark: None,
         }
     }
 
@@ -356,6 +368,17 @@ impl State {
         let n = self.note_order.len() as u32 + 1;
         self.note_map.insert(id, n);
         self.note_order.push(id);
+        n
+    }
+
+    /// Index (1-based) of an endnote id in first-reference order.
+    fn endnote_number(&mut self, id: u32) -> u32 {
+        if let Some(n) = self.endnote_map.get(&id) {
+            return *n;
+        }
+        let n = self.endnote_order.len() as u32 + 1;
+        self.endnote_map.insert(id, n);
+        self.endnote_order.push(id);
         n
     }
 
@@ -644,6 +667,32 @@ impl State {
                 if let Some(n) = self.cur_note {
                     if let Some(rb) = self.run.as_mut() {
                         rb.text.push_str(&n.to_string());
+                    }
+                }
+            }
+            b"endnoteReference" => {
+                // Endnote marks are superscript text at document end, never page-bottom notes.
+                if let Some(id) = attr(e, b"id").and_then(|v| v.parse::<u32>().ok()) {
+                    if id > 0 {
+                        let idx = self.endnote_number(id);
+                        let mark = format_num(
+                            (self.end_num.start + idx.saturating_sub(1)).max(1) as i32,
+                            &self.end_num.fmt,
+                        );
+                        if let Some(rb) = self.run.as_mut() {
+                            rb.text.push_str(&mark);
+                            rb.fmt.vert.get_or_insert(Vert::Superscript);
+                            rb.run_rpr.vert.get_or_insert(Vert::Superscript);
+                        }
+                    }
+                }
+            }
+            b"endnoteRef" => {
+                if let Some(mark) = &self.cur_endnote_mark {
+                    if let Some(rb) = self.run.as_mut() {
+                        rb.text.push_str(mark);
+                        rb.fmt.vert.get_or_insert(Vert::Superscript);
+                        rb.run_rpr.vert.get_or_insert(Vert::Superscript);
                     }
                 }
             }
@@ -1299,6 +1348,28 @@ impl State {
     }
 }
 
+/// Endnote numbering format (`w:numFmt`, default `lowerRoman`) and start (`w:numStart`, default 1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EndnoteNum {
+    pub fmt: String,
+    pub start: u32,
+}
+
+impl EndnoteNum {
+    pub fn new(fmt: &str, start: u32) -> Self {
+        Self {
+            fmt: fmt.to_string(),
+            start,
+        }
+    }
+}
+
+impl Default for EndnoteNum {
+    fn default() -> Self {
+        Self::new("lowerRoman", 1)
+    }
+}
+
 pub fn parse_document(
     xml: &str,
     styles: &StyleTable,
@@ -1328,8 +1399,30 @@ pub fn parse_document_full(
     links: &HashMap<String, String>,
     numbering: Option<Numbering>,
 ) -> Doc {
+    parse_document_with_endnotes(
+        xml,
+        styles,
+        theme,
+        media,
+        links,
+        numbering,
+        &EndnoteNum::default(),
+    )
+}
+
+/// Same parse with `w:endnotePr` numbering format and start value applied to endnote marks.
+pub fn parse_document_with_endnotes(
+    xml: &str,
+    styles: &StyleTable,
+    theme: &Theme,
+    media: &HashMap<String, usize>,
+    links: &HashMap<String, String>,
+    numbering: Option<Numbering>,
+    end_num: &EndnoteNum,
+) -> Doc {
     let mut st = State::new(theme, media, links);
     st.num_state = numbering.map(NumState::new);
+    st.end_num = end_num.clone();
     let mut body_open = false;
     let mut r = reader(xml);
     while let Ok(ev) = r.read_event() {
@@ -1404,6 +1497,9 @@ pub fn parse_document_full(
         footnotes: HashMap::new(),
         note_order: st.note_order,
         note_sep_size: 0.0,
+        endnote_order: st.endnote_order,
+        endnotes: Vec::new(),
+        endnote_sep: Vec::new(),
     }
 }
 
@@ -1470,4 +1566,105 @@ pub fn parse_footnotes(
         }
     }
     out
+}
+
+/// Separator paragraphs and endnote text blocks of `word/endnotes.xml`, placed in order of body
+/// reference (`ids`) after the document body. Separator notes supply the leading rule paragraph;
+/// endnotes not referenced in the body are omitted, as in footnotes. Returns `(endnote_sep, endnotes)`.
+pub fn parse_endnotes(
+    xml: &str,
+    styles: &StyleTable,
+    theme: &Theme,
+    media: &HashMap<String, usize>,
+    links: &HashMap<String, String>,
+    ids: &[u32],
+    end_num: &EndnoteNum,
+) -> (Vec<Block>, Vec<Block>) {
+    let num_for_id: HashMap<u32, String> = ids
+        .iter()
+        .enumerate()
+        .map(|(i, &id)| {
+            (
+                id,
+                format_num((end_num.start + i as u32).max(1) as i32, &end_num.fmt),
+            )
+        })
+        .collect();
+    let mut st = State::new(theme, media, links);
+    st.end_num = end_num.clone();
+    let mut by_id: HashMap<u32, Vec<Block>> = HashMap::new();
+    let mut sep_blocks: Vec<Block> = Vec::new();
+    let mut cur: Option<u32> = None;
+    let mut is_sep = false;
+    let mut r = reader(xml);
+    while let Ok(ev) = r.read_event() {
+        match ev {
+            Event::Start(e) => {
+                let name = e.local_name().as_ref().to_vec();
+                if name == b"endnote" {
+                    let id = attr(&e, b"id").and_then(|v| v.parse::<u32>().ok());
+                    let type_name = attr(&e, b"type");
+                    is_sep = type_name.as_deref() == Some("separator");
+                    let skip = type_name.is_some_and(|v| !v.is_empty() && v != "normal");
+                    cur = if is_sep || skip {
+                        None
+                    } else {
+                        id.filter(|id| num_for_id.contains_key(id))
+                    };
+                    st.blocks.clear();
+                    st.cur_endnote_mark = id.and_then(|id| num_for_id.get(&id).cloned());
+                }
+                st.open(&name, &e, styles);
+            }
+            Event::Empty(e) => {
+                let name = e.local_name().as_ref().to_vec();
+                st.open(&name, &e, styles);
+                st.close(&name, styles);
+            }
+            Event::Text(t) => {
+                if st.in_t || st.in_instr {
+                    let s = unescape(&String::from_utf8_lossy(t.as_ref()));
+                    st.push_text(&s);
+                }
+            }
+            Event::CData(t) => {
+                if st.in_t || st.in_instr {
+                    let s = String::from_utf8_lossy(t.as_ref()).into_owned();
+                    st.push_text(&s);
+                }
+            }
+            Event::End(e) => {
+                let name = local_end(e.name().as_ref());
+                if name == b"endnote" {
+                    if is_sep {
+                        sep_blocks = std::mem::take(&mut st.blocks);
+                    } else if let Some(id) = cur.take() {
+                        by_id.insert(id, std::mem::take(&mut st.blocks));
+                    } else {
+                        st.blocks.clear();
+                    }
+                    st.cur_endnote_mark = None;
+                    continue;
+                }
+                st.close(&name, styles);
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    let mut notes = Vec::new();
+    for id in ids {
+        if let Some(bs) = by_id.remove(id) {
+            notes.extend(bs);
+        }
+    }
+    if notes.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    if !sep_blocks.is_empty() {
+        return (sep_blocks, notes);
+    }
+    let default_sep = r#"<w:body xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:p></w:body>"#;
+    let sep = parse_document(default_sep, styles, theme, media).blocks;
+    (sep, notes)
 }

@@ -35,7 +35,7 @@ Ream は **877,056 B（856.5 KiB）** の単一ストリップ済みバイナリ
 | 表 | 表スタイル `pPr` の間隔カスケード、`tblLook` に基づく `tblStylePr` の条件付き文字書式とセル塗りつぶし（`wholeTable`、行・列バンド、先頭・末尾の行と列、四隅セル）、および `gridSpan`、`vMerge`、`nil` を含む辺ごとの `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit`、`tblHeader` による見出し行の繰り返し。表の `tblInd` 位置は `settings.xml` の `compatibilityMode` に従い（15 以降は外枠基準、14 以前は先頭セル文字基準）、`w:tblPr/w:jc` による水平配置（`left`、`center`、`right`）に対応しています。 |
 | リストと番号付け | `word/numbering.xml` の `abstractNum`/`num` レベル、`lvlOverride` のマージ、`w:numPr` のラベルテンプレート、インデント、`suff` 区切り。`decimal`、`decimalZero`、大小文字 `Letter`、大小文字 `Roman`、`ordinal` 書式に対応。 |
 | 間隔と改ページ | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）のピッチ吸着、禁則・ウィドウオーファン制御、`w:keepNext` と `w:keepLines` のページ制御、同ページ隣接段落の `max(after, before)`、左・中央・右・両端揃え、タブとドットリーダー。 |
-| ヘッダー・フッターとフィールド | 既定・最初のページ・偶数/奇数ページのヘッダーとフッター（`titlePg`、`evenAndOddHeaders`）、本文または表のセル内から参照される脚注を参照ページの下部に配置、`PAGE`・`NUMPAGES`・`PAGEREF` フィールド。 |
+| ヘッダー・フッターとフィールド | 既定・最初のページ・偶数/奇数ページのヘッダーとフッター（`titlePg`、`evenAndOddHeaders`）、本文または表のセル内から参照される脚注を参照ページの下部に配置、文書末尾の末尾脚注領域（`endnotes.xml`、`endnotePr` の番号形式と開始値に対応）、`PAGE`・`NUMPAGES`・`PAGEREF` フィールド。 |
 | 画像 | JPEG は DCTDecode でデコードせずそのまま埋め込み。8 ビット非インターレース PNG（RGB/RGBA）はデコードして埋め込み。 |
 | PDF 出力 | FlateDecode 圧縮コンテンツストリームを持つ PDF 1.7。実際に文字を描画した書体ごとに Type0 CID サブセットを 1 つ生成し（`glyf` 輪郭、CFF は TrueType 二次曲線へ変換）、PostScript `BaseFont` 名と 6 文字のサブセット接頭辞を記録。URI・内部アンカーリンク注釈に対応。 |
 
@@ -285,7 +285,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 項目 | 状況 |
 |---|---|
 | `bug65649` の改ページ位置 | 6 つすべてのセクション見出しが Word と同じページ（22、35、53、70、78、88）にあり、177 ページ中 99 ページでページごとの文字列が Word と 100% 一致します。設備仕様表の 6 ページ（148、155、156、170–172 ページ）では、幅の狭い説明列での折り返し位置が Word と異なり、一部の行が 1 行分ずれます。 |
-| 末尾脚注（エンドノート） | 末尾脚注の参照（`w:endnoteReference`）と `word/endnotes.xml` は文書末尾のエンドノート領域として描画されません（`endnotes.docx` では末尾脚注の番号と本文が省略されます）。 |
+| 末尾脚注（エンドノート） | 文書末尾の末尾脚注（`docEnd`）は、本文末尾の後ろに本文での初出参照順で流れ配置され、`endnotePr` の番号形式（既定 `lowerRoman`）と開始値（既定 `1`）を使い、区切り段落と幅 144 pt・太さ 0.72 pt の罫線を伴います。`endnotes.docx` では Word と Ream がともに 1 ページで単語単位 Dice 100% を出力します。末尾脚注の先頭行の、最後の本文行ベースラインからの相対位置は Word との差が 0.07 pt、罫線位置の差は 0.00 pt です。セクション末尾配置（`sectEnd`）と、ページを跨いで続くページの継続罫線は未モデル化です。 |
 | プレースホルダーコンテンツコントロール（`w:sdt`） | `w:showingPlcHdr` が付いたコントロールは保存された `sdtContent` の run を描画します。`55966` では、Word の GUI からの PDF エクスポート時に、`<w:br/>` を含み `PlaceholderText` スタイルを持たない 2 つ目のコントロール内で直前のコントロールの文字列が繰り返され、改行が省略されます（1/1 ページ一致、文字重複率 90.98%）。 |
 | 表の列幅 | 固定列幅の手作り表（`zh-table`、`zh-table2`）では縦罫線位置が Word と 0.15 pt 以内です。互換モードに応じた `tblInd` と `w:jc` 配置により、`bug65649` 100 ページ目の罫線差は 0.18–0.33 pt、中央揃え表の外枠差は 0.12 pt 以内です。内容に応じた自動列幅調整（`tblLayout="auto"`）は未モデル化で、列幅は `tblGrid` と `tcW` から決まり、`tblGrid` がない場合は `tblW`（または本文幅）を均等分割します。 |
 | フッターのベースライン | フッターの最終行ボックス下端は `pgMar.footer` に配置されます。Word との基線差（ページ上端から下向きの y 差、Ream 引く Word）は、`zh-header` と `zh-header-logo` が −0.19 pt、`zh-sections` が −0.13～−0.15 pt、`zh-first-even` が −0.09 pt です。 |
