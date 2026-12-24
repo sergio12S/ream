@@ -1658,3 +1658,78 @@ fn cell_wrap_inset_zero_for_autofit_dxa_tables() {
         "fixed cell must subtract 3pt half-border inset and wrap"
     );
 }
+
+#[test]
+fn row_split_widow_keeps_cell_paragraph_together() {
+    // Remaining height on page 1 fits 3 x 12.5pt lines of col 2, which lands one line into the
+    // third paragraph (`OrphanStart ...`). widowControl moves that partial paragraph to page 2
+    // so page 1 keeps only the first two complete one-line paragraphs of col 2.
+    let long_p2 = "OrphanStart lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua";
+    let ppr_al =
+        r#"<w:pPr><w:spacing w:line="250" w:lineRule="atLeast"/><w:widowControl/></w:pPr>"#;
+    let tbl = format!(
+        r#"<w:tbl><w:tblPr><w:tblW w:w="10000" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="7000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="4820" w:hRule="exact"/></w:trPr><w:tc><w:p><w:r><w:t>filler</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>filler2</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>c1a</w:t></w:r></w:p><w:p><w:r><w:t>c1b</w:t></w:r></w:p></w:tc><w:tc><w:p>{ppr_al}<w:r><w:t>AlphaP0</w:t></w:r></w:p><w:p>{ppr_al}<w:r><w:t>BetaP1</w:t></w:r></w:p><w:p>{ppr_al}<w:r><w:t>{long_p2}</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr><w:pgSz w:w="11906" w:h="6000"/><w:pgMar w:top="200" w:right="200" w:bottom="200" w:left="200" w:header="0" w:footer="0"/></w:sectPr>"#
+    );
+    let doc = parse_document(
+        &body(&tbl),
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let Some((lo, _)) = lay(&doc) else {
+        return;
+    };
+    assert_eq!(lo.pages.len(), 2, "row must split across two pages");
+    let page_text = |idx: usize| -> String {
+        lo.pages[idx]
+            .lines
+            .iter()
+            .flat_map(|l| l.glyphs.iter().map(|g| g.ch))
+            .collect::<String>()
+    };
+    let p1 = page_text(0);
+    let p2 = page_text(1);
+    assert!(
+        p1.contains("AlphaP0") && p1.contains("BetaP1"),
+        "page 1 keeps p0 and p1: {p1}"
+    );
+    assert!(
+        !p1.contains("OrphanStart"),
+        "page 1 must not orphan the first line of the 3rd paragraph: {p1}"
+    );
+    assert!(
+        p1.contains("c1b") && p2.contains("OrphanStart"),
+        "page 1 keeps both c1 lines and page 2 starts with the whole paragraph: p1={p1} p2={p2}"
+    );
+}
+
+#[test]
+fn row_split_budget_respects_atleast_line_band_floor() {
+    // Remaining budget is 23.5pt: two default-spaced 10pt lines (~23pt together) would squeeze
+    // in on their own, but a sibling cell with atLeast 12.5pt sets a 12.5pt line band floor.
+    let tbl = r#"<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="5120" w:hRule="exact"/></w:trPr><w:tc><w:p><w:r><w:t>filler</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>filler2</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>FirstLine</w:t></w:r></w:p><w:p><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>SecondLine</w:t></w:r></w:p></w:tc><w:tc><w:p><w:pPr><w:spacing w:line="250" w:lineRule="atLeast"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>OtherCol</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr><w:pgSz w:w="11906" w:h="6000"/><w:pgMar w:top="200" w:right="200" w:bottom="200" w:left="200" w:header="0" w:footer="0"/></w:sectPr>"#;
+    let doc = parse_document(
+        &body(tbl),
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let Some((lo, _)) = lay(&doc) else {
+        return;
+    };
+    assert_eq!(lo.pages.len(), 2, "row must split across two pages");
+    let page_text = |idx: usize| -> String {
+        lo.pages[idx]
+            .lines
+            .iter()
+            .flat_map(|l| l.glyphs.iter().map(|g| g.ch))
+            .collect::<String>()
+    };
+    let p1 = page_text(0);
+    let p2 = page_text(1);
+    assert!(p1.contains("FirstLine"), "first line fits on page 1: {p1}");
+    assert!(
+        !p1.contains("SecondLine") && p2.contains("SecondLine"),
+        "second line must move to page 2 under the atLeast line band floor: p1={p1} p2={p2}"
+    );
+}

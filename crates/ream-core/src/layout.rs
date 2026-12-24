@@ -2936,6 +2936,24 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 let pad = pad_tb * 2.0;
                 let mut takes = vec![0usize; boxes.len()];
                 let mut heights = vec![0.0f32; boxes.len()];
+                // An explicit `atLeast` line spacing in a non-vm cell sets a minimum line-band
+                // height for the row slice budget (images or oversized glyph metrics do not).
+                let atleast_floor = boxes
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, b)| !b.vm_group && cursors[*i] < b.lines.len())
+                    .fold(0.0f32, |a, (i, b)| match b.lines[cursors[i]].rule {
+                        crate::model::LineRule::AtLeast(pt) => a.max(pt),
+                        _ => a,
+                    });
+                let line_step = |cl: &CellLine| {
+                    let lh = if matches!(cl.rule, crate::model::LineRule::Exact(_)) {
+                        cl.raw.lh
+                    } else {
+                        cl.raw.lh.max(atleast_floor)
+                    };
+                    cl.gap_before + lh
+                };
                 // A slice brings the footnotes referenced by its lines; reserve that area and
                 // re-trim the line counts until the reserved area and the line set agree.
                 let mut slice_area = ctx.fn_area(&[]);
@@ -2955,7 +2973,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         let mut h = 0.0f32;
                         while cursor + takes[i] < b.lines.len() {
                             let cl = &b.lines[cursor + takes[i]];
-                            let step = cl.gap_before + cl.raw.lh;
+                            let step = line_step(cl);
                             if h + step > budget + 0.01 {
                                 break;
                             }
@@ -2966,25 +2984,27 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         if takes[i] > 0 && cursor + takes[i] < b.lines.len() {
                             let idx = cursor + takes[i];
                             if !b.lines[idx].para_start && b.lines[idx].widow {
+                                // Count lines of the split paragraph itself (not the whole cell):
+                                // an orphan (<2 lines of that paragraph on this page) or widow (<2 on
+                                // the next) is resolved by moving that paragraph's partial lines
+                                // onto the next page, which lands on a paragraph start.
+                                let mut ps = idx;
+                                while ps > cursor && !b.lines[ps].para_start {
+                                    ps -= 1;
+                                }
                                 let mut p_end = idx;
                                 while p_end < b.lines.len() && !b.lines[p_end].para_start {
                                     p_end += 1;
                                 }
-                                let on_page = takes[i];
-                                let on_next = p_end - idx;
-                                let mut keep = on_page;
-                                if on_next == 1 {
-                                    keep -= 1;
-                                }
-                                if keep == 1 {
-                                    keep = 0;
-                                }
-                                if keep < on_page {
-                                    takes[i] = keep;
-                                    h = b.lines[cursor..cursor + keep]
-                                        .iter()
-                                        .map(|cl| cl.gap_before + cl.raw.lh)
-                                        .sum();
+                                if idx - ps < 2 || p_end - idx < 2 {
+                                    let keep = ps - cursor;
+                                    if keep < takes[i] {
+                                        takes[i] = keep;
+                                        h = b.lines[cursor..cursor + keep]
+                                            .iter()
+                                            .map(&line_step)
+                                            .sum();
+                                    }
                                 }
                             }
                         }
