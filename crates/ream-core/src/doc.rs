@@ -7,7 +7,7 @@ use crate::model::{
     Paragraph, Row, Run, Section, TabAlign, TabStop, Table, VAlign,
 };
 use crate::numbering::{format_num, NumState, Numbering};
-use crate::styles::{apply_rpr, StyleTable};
+use crate::styles::{apply_rpr, StyleKind, StyleTable};
 use crate::theme::Theme;
 use crate::xml::{attr, attr_bool, parse_color, reader, unescape};
 
@@ -410,61 +410,67 @@ impl State {
             b"pPr" => self.in_ppr = true,
             b"pStyle" => {
                 if let Some(v) = attr(e, b"val") {
-                    let pf = styles.resolve_para(&v);
-                    let s_only = styles.style_only_para(&v);
                     if let Some(pb) = self.para.as_mut() {
-                        pb.fmt = styles.resolve(&v);
-                        pb.style_id = Some(v);
-                        if let Some(x) = pf.before {
-                            pb.before = x;
-                        }
-                        if let Some(x) = pf.after {
-                            pb.after = x;
-                        }
-                        if s_only.before.is_some() {
-                            pb.before_explicit = true;
-                        }
-                        if s_only.after.is_some() {
-                            pb.after_explicit = true;
-                        }
-                        if let Some(x) = s_only.line_rule {
-                            pb.line_rule = x;
-                            pb.line_explicit = true;
-                        }
-                        if let Some(x) = pf.snap_to_grid {
-                            pb.snap_to_grid = x;
-                        }
-                        if let Some(x) = pf.first_indent {
-                            pb.first_indent = x;
-                            pb.first_set = true;
-                        }
-                        if let Some(x) = pf.left_indent {
-                            pb.left_indent = x;
-                            pb.left_set = true;
-                        }
-                        if pf.num_id.is_some() {
-                            pb.num_id = pf.num_id;
-                        }
-                        if pf.num_ilvl.is_some() {
-                            pb.num_ilvl = pf.num_ilvl;
-                        }
-                        if let Some(x) = pf.right_indent {
-                            pb.right_indent = x;
-                        }
-                        if let Some(x) = pf.align {
-                            pb.align = x;
-                        }
-                        if let Some(x) = pf.contextual {
-                            pb.contextual = x;
-                        }
-                        // `resolve_para` already folds docDefaults and the basedOn chain; a style not
-                        // based on the default paragraph style must not inherit its widowControl.
-                        pb.widow = pf.widow.unwrap_or(true);
-                        if let Some(x) = pf.keep_next {
-                            pb.keep_next = x;
-                        }
-                        if let Some(x) = pf.keep_lines {
-                            pb.keep_lines = x;
+                        pb.style_id = Some(v.clone());
+                    }
+                    // An undefined or non-paragraph `pStyle` falls back to the default paragraph style,
+                    // which is already seeded in `pb` at paragraph open.
+                    if styles.kind_of(&v) == Some(StyleKind::Paragraph) {
+                        let pf = styles.resolve_para(&v);
+                        let s_only = styles.style_only_para(&v);
+                        if let Some(pb) = self.para.as_mut() {
+                            pb.fmt = styles.resolve(&v);
+                            if let Some(x) = pf.before {
+                                pb.before = x;
+                            }
+                            if let Some(x) = pf.after {
+                                pb.after = x;
+                            }
+                            if s_only.before.is_some() {
+                                pb.before_explicit = true;
+                            }
+                            if s_only.after.is_some() {
+                                pb.after_explicit = true;
+                            }
+                            if let Some(x) = s_only.line_rule {
+                                pb.line_rule = x;
+                                pb.line_explicit = true;
+                            }
+                            if let Some(x) = pf.snap_to_grid {
+                                pb.snap_to_grid = x;
+                            }
+                            if let Some(x) = pf.first_indent {
+                                pb.first_indent = x;
+                                pb.first_set = true;
+                            }
+                            if let Some(x) = pf.left_indent {
+                                pb.left_indent = x;
+                                pb.left_set = true;
+                            }
+                            if pf.num_id.is_some() {
+                                pb.num_id = pf.num_id;
+                            }
+                            if pf.num_ilvl.is_some() {
+                                pb.num_ilvl = pf.num_ilvl;
+                            }
+                            if let Some(x) = pf.right_indent {
+                                pb.right_indent = x;
+                            }
+                            if let Some(x) = pf.align {
+                                pb.align = x;
+                            }
+                            if let Some(x) = pf.contextual {
+                                pb.contextual = x;
+                            }
+                            // `resolve_para` already folds docDefaults and the basedOn chain; a style not
+                            // based on the default paragraph style must not inherit its widowControl.
+                            pb.widow = pf.widow.unwrap_or(true);
+                            if let Some(x) = pf.keep_next {
+                                pb.keep_next = x;
+                            }
+                            if let Some(x) = pf.keep_lines {
+                                pb.keep_lines = x;
+                            }
                         }
                     }
                 }

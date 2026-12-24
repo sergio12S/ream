@@ -41,6 +41,8 @@ pub struct StyleTable {
     pub default_char: Option<String>,
     /// Style with `type="table" default="1"`.
     pub default_table: Option<String>,
+    /// Whether `docDefaults` declares a `pPrDefault` block.
+    pub has_ppr_default: bool,
 }
 
 impl StyleTable {
@@ -92,6 +94,31 @@ impl StyleTable {
             out.overlay(&f);
         }
         out
+    }
+
+    /// Fill spacing and font-size defaults that Word supplies when `docDefaults` omits them.
+    pub fn apply_word_builtin_defaults(&mut self) {
+        if self.para_defaults.before.is_none() {
+            self.para_defaults.before = Some(0.0);
+        }
+        if self.has_ppr_default {
+            if self.para_defaults.after.is_none() {
+                self.para_defaults.after = Some(0.0);
+            }
+            if self.para_defaults.line_rule.is_none() {
+                self.para_defaults.line_rule = Some(LineRule::Multiple(1.0));
+            }
+        } else {
+            if self.para_defaults.after.is_none() {
+                self.para_defaults.after = Some(8.0);
+            }
+            if self.para_defaults.line_rule.is_none() {
+                self.para_defaults.line_rule = Some(LineRule::Multiple(278.0 / 240.0));
+            }
+        }
+        if self.defaults.size_hp.is_none() {
+            self.defaults.size_hp = Some(22);
+        }
     }
 
     pub fn kind_of(&self, id: &str) -> Option<StyleKind> {
@@ -331,7 +358,10 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
     }
     match name {
         b"rPrDefault" => ctx.in_defaults = true,
-        b"pPrDefault" => ctx.in_ppr = true,
+        b"pPrDefault" => {
+            table.has_ppr_default = true;
+            ctx.in_ppr = true;
+        }
         b"pPr" => {
             ctx.in_ppr = true;
             ctx.in_numpr = false;
@@ -490,6 +520,7 @@ pub fn parse_styles(xml: &str, theme: &Theme) -> StyleTable {
             _ => {}
         }
     }
+    table.apply_word_builtin_defaults();
     table
 }
 

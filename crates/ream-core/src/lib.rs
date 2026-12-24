@@ -233,7 +233,11 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
             theme.hans = east_asian_is_chinese(&s);
             styles::parse_styles(&s, &theme)
         }
-        _ => styles::StyleTable::default(),
+        _ => {
+            let mut s = styles::StyleTable::default();
+            s.apply_word_builtin_defaults();
+            s
+        }
     };
     // Default tab interval: take `defaultTabStop` from `settings.xml`, else 720 twips.
     // `evenAndOddHeaders` lives in the same file, so this pass reads both.
