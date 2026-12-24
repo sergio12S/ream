@@ -62,9 +62,9 @@ fn run_glyph_metrics(
 pub const WORD_LINE_HEADROOM: f32 = 1.298;
 
 /// Minimum word-space ratio a justified line may squeeze to so that one more word fits on it.
-const JUSTIFY_MIN_SPACE: f32 = 0.75;
+const JUSTIFY_MIN_SPACE: f32 = 0.70;
 /// Largest line-width overrun fraction that slight space compression may absorb before wrapping.
-const JUSTIFY_MAX_SQUEEZE_REL: f32 = 0.014;
+const JUSTIFY_MAX_SQUEEZE_REL: f32 = 0.018;
 
 pub const DEC_BOLD: u8 = 1;
 pub const DEC_ITALIC: u8 = 2;
@@ -1341,6 +1341,8 @@ impl Ctx {
         });
     }
 
+    /// A body line fits when it leaves room either for all page notes or for the note prefix
+    /// that keeps at least one line of each referenced note on the page.
     /// A body line fits when it leaves room either for all page notes or for the note prefix
     /// that keeps at least one line of each referenced note on the page.
     fn body_line_fits(&self, y: f32, edge: f32, area: f32, min_area: f32) -> bool {

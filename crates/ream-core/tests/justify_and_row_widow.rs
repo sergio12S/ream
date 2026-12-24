@@ -77,6 +77,47 @@ fn justified_squeezes_small_word_overhang_into_one_line() {
 }
 
 #[test]
+fn justified_squeezes_moderate_overhang_within_new_band() {
+    let text = "alpha beta gamma delta epsilon zeta endword";
+    let wide = body_with_sect(&format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="left"/><w:rPr><w:sz w:val="24"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>{text}</w:t></w:r></w:p>"#
+    ));
+    let Some(lw) = lay(&wide) else { return };
+    let line = &lw.pages[0].lines[0];
+    let natural_w = line.glyphs.last().map(|g| g.x + g.adv).unwrap_or(0.0);
+    let space_nat = line
+        .glyphs
+        .iter()
+        .find(|g| g.ch == ' ')
+        .map(|g| g.adv)
+        .unwrap_or(0.0);
+    assert!(natural_w > 100.0 && space_nat > 1.0);
+
+    // ~1.65% overrun lies above the old 1.4% band and inside the 1.8% band.
+    let target_budget = natural_w / 1.0165;
+    let body_w = 22000.0 / 20.0 - 144.0;
+    let right_twips = ((body_w - target_budget) * 20.0).round() as u32;
+    let narrow = body_with_sect(&format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:ind w:right="{right_twips}"/><w:jc w:val="both"/><w:rPr><w:sz w:val="24"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>{text}</w:t></w:r></w:p>"#
+    ));
+    let Some(ln) = lay(&narrow) else { return };
+    assert_eq!(
+        ln.pages[0].lines.len(),
+        1,
+        "moderate word overrun should compress spaces within the 1.8% band"
+    );
+    let sl = &ln.pages[0].lines[0];
+    for g in sl.glyphs.iter().filter(|g| g.ch == ' ') {
+        assert!(
+            g.adv < space_nat - 0.01 && g.adv >= space_nat * 0.70 - 0.02,
+            "space advance {} should be compressed without crossing the 0.70 floor from {}",
+            g.adv,
+            space_nat
+        );
+    }
+}
+
+#[test]
 fn justified_wraps_word_when_overhang_exceeds_squeeze_band() {
     let text = "alpha beta gamma delta epsilon zeta endword";
     let wide = body_with_sect(&format!(
