@@ -12,6 +12,10 @@ on:
       - "docs/assets/**"
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -49,8 +53,27 @@ jobs:
       - name: Binary under 2 MB
         shell: bash
         run: |
-          exe=target/release/ream
-          [ "$RUNNER_OS" = "Windows" ] && exe=target/release/ream.exe
-          size=$(wc -c < "$exe")
+          bin=target/release/ream
+          if [ "$RUNNER_OS" = "Windows" ]; then bin=target/release/ream.exe; fi
+          size=$(wc -c < "$bin")
           echo "size=$size bytes"
           test "$size" -le 2097152
+
+      - name: CLI smoke test (single and batch)
+        shell: bash
+        run: |
+          bin=target/release/ream
+          if [ "$RUNNER_OS" = "Windows" ]; then bin=target/release/ream.exe; fi
+          "$bin" --version
+          mkdir -p target/smoke-cli/out
+          "$bin" convert samples/manual/zh-sample.docx target/smoke-cli/single.pdf
+          "$bin" convert samples/manual/zh-sample.docx samples/manual/zh-toc.docx --out-dir target/smoke-cli/out --jobs 2
+          for f in target/smoke-cli/single.pdf target/smoke-cli/out/zh-sample.pdf target/smoke-cli/out/zh-toc.pdf; do
+            test "$(head -c 4 "$f")" = "%PDF"
+          done
+
+      - name: Musl target check
+        if: runner.os == 'Linux'
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo check --release --locked -p ream-cli --target x86_64-unknown-linux-musl

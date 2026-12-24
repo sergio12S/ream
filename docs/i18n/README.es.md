@@ -8,7 +8,7 @@
 
 Motor de composición en Rust puro, subconjuntador TrueType/CFF y generador PDF 1.7: sin Office, LibreOffice ni navegador.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#mediciones) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#inicio-rápido) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#mediciones) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 **Español** | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -79,6 +79,8 @@ cargo build --release
 ```
 
 El perfil de lanzamiento activa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic="abort"`. En Windows, una ruta de proyecto con caracteres no ASCII impide enlazar con lld; configure `target-dir` en un directorio ASCII dentro de un `.cargo/config.toml` no versionado.
+
+Al empujar una etiqueta `v*` se publican en [GitHub Releases](https://github.com/tanlei888/ream/releases) los paquetes precompilados y `SHA256SUMS.txt`: `ream-linux-x86_64.tar.gz` (binario estático con musl, se ejecuta en cualquier distribución Linux sin restricciones de versión de glibc), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz` (Apple Silicon) y `ream-macos-x86_64.tar.gz` (Intel). El binario no incluye archivos de fuentes: Windows y macOS usan las fuentes del sistema; en Linux la búsqueda predeterminada recorre `/usr/share/fonts`, `/usr/local/share/fonts` y los directorios de fuentes del usuario en busca de Noto Sans CJK o WenQuanYi (Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`). En cualquier plataforma puede usar `--font <path>` o la variable `REAM_FONT` para indicar un archivo de fuente concreto.
 
 ### CLI
 
@@ -290,6 +292,8 @@ La altura de línea se calcula solo a partir de las métricas de la fuente y `w:
 | Marcas de agua y formas en encabezados | Se omiten en lugar de dibujarse. |
 | Texto bidireccional y conformación compleja | Los caracteres conservan el orden del documento; el texto árabe e índico no se une ni se reordena. |
 | `vMerge` dividido entre páginas | Las porciones de `vMerge` entre páginas se colocan según el espacio restante, sin un diseño específico de continuación. |
+
+Los nombres numéricos (`bug65649`, `55966`) corresponden a nombres de archivo de la lista de corpus externo [samples/corpus.txt](../../samples/corpus.txt) (Apache POI `test-data/document`); los nombres `zh-*` corresponden a los fixtures manuales indexados en [samples/README.md](../../samples/README.md).
 
 ## Contribuir
 

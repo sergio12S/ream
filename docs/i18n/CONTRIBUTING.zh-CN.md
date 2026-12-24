@@ -39,7 +39,7 @@ REAM_TEST_FONT=/path/to/NotoSansCJKsc-Regular.otf cargo test --release
 
 ```sh
 cargo build --release
-target/release/ream convert samples/manual/zh-10p.docx .cmp/zh-10p.pdf
+target/release/ream convert samples/manual/zh-10p.docx target/zh-10p.pdf
 ```
 
 `--font <路径>` 可指定基准字体文件，用于对照特定字体导出的参照 PDF；CI 与入库手工样本参照默认使用内置字体解析。
@@ -75,3 +75,9 @@ target/release/ream convert samples/manual/zh-10p.docx .cmp/zh-10p.pdf
 - 一个提交只做一件逻辑上独立的事。
 - 提交首行使用英文 Conventional Commits 格式（`type(scope): summary`，如 `fix(layout): ...` 或 `docs: ...`），长度不超过 72 字符。
 - 改动影响分页时，正文写明改前改后的页数与对照样本名。
+
+## 发布
+
+1. 提升根目录 `Cargo.toml` 中 `[workspace.package] version` 的版本号，并把 `CHANGELOG.md` 与 `docs/i18n/CHANGELOG.zh-CN.md` 中 `## [Unreleased]` 下的条目移入带日期的 `## [<version>]` 小节。
+2. 将发布改动提交到 `main`，确认 `ci` 在 Ubuntu、Windows 与 macOS 上全部通过。
+3. 推送指向该提交的 `v<version>` 标签。`release.yml` 会拒绝与 `Cargo.toml` 不一致的标签；随后构建 Linux musl（静态链接）、Windows MSVC 与 macOS ARM64/x86_64 压缩包，在本机平台运行原生二进制冒烟测试与 2 MiB 体积检查，并把所有压缩包及 `SHA256SUMS.txt` 上传到 GitHub Releases。

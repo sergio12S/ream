@@ -39,7 +39,7 @@ For ad-hoc checks on a local build, convert a fixture with the release CLI and c
 
 ```sh
 cargo build --release
-target/release/ream convert samples/manual/zh-10p.docx .cmp/zh-10p.pdf
+target/release/ream convert samples/manual/zh-10p.docx target/zh-10p.pdf
 ```
 
 `--font <path>` pins the base font file when comparing against references exported with a specific face; default font resolution is what CI and the tracked manual references assume.
@@ -75,3 +75,9 @@ A change to a README section or policy clause updates every translation in the s
 - One commit does one logical change.
 - Commit subjects use English Conventional Commits (`type(scope): summary`, such as `fix(layout): ...` or `docs: ...`) and stay within 72 characters.
 - When a change moves pagination, the body records the page count before and after plus the sample name.
+
+## Releases
+
+1. Bump `[workspace.package] version` in the root `Cargo.toml` (and refresh `Cargo.lock` via `cargo check`), and move entries from `## [Unreleased]` into a dated `## [<version>]` section in `CHANGELOG.md` and `docs/i18n/CHANGELOG.zh-CN.md`.
+2. Commit the release change to `main` and confirm `ci` is green on Ubuntu, Windows and macOS.
+3. Push tag `v<version>` pointing to that commit. `release.yml` rejects tags that do not match `Cargo.toml`, builds Linux musl (static), Windows MSVC and macOS ARM64/x86_64 archives, runs smoke tests and the 2 MiB size check on native binaries, and uploads all archives plus `SHA256SUMS.txt` to GitHub Releases.

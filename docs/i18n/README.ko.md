@@ -8,7 +8,7 @@
 
 순수 Rust 레이아웃 엔진, TrueType/CFF 서브셋터, PDF 1.7 라이터 — Office, LibreOffice, 브라우저 런타임이 필요 없다.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#빠른-시작) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어**<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -79,6 +79,8 @@ cargo build --release
 ```
 
 릴리스 프로필은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic="abort"`를 설정합니다. Windows에서 프로젝트 경로에 비 ASCII 문자가 있으면 lld 링크가 실패하므로 Git 추적 대상이 아닌 `.cargo/config.toml`에서 `target-dir`을 ASCII 전용 디렉터리로 지정하세요.
+
+`v*` 태그를 푸시하면 빌드된 아카이브와 `SHA256SUMS.txt`가 [GitHub Releases](https://github.com/tanlei888/ream/releases)에 첨부됩니다: `ream-linux-x86_64.tar.gz`(musl 정적 링크 바이너리로, glibc 버전 제약 없이 모든 Linux 배포판에서 실행 가능), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz`(Apple Silicon), `ream-macos-x86_64.tar.gz`(Intel). 바이너리에 글꼴 파일은 포함되어 있지 않습니다. Windows와 macOS는 시스템 글꼴을 사용하며, Linux에서는 기본적으로 `/usr/share/fonts`, `/usr/local/share/fonts` 및 사용자 글꼴 디렉터리에서 Noto Sans CJK 또는 WenQuanYi를 찾습니다(Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`로 설치). 모든 플랫폼에서 `--font <path>` 또는 환경 변수 `REAM_FONT`로 특정 글꼴 파일을 지정할 수 있습니다.
 
 ### CLI
 
@@ -290,6 +292,8 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 워터마크와 머리글 도형 | 렌더링하지 않고 걸어넘는다. |
 | 양방향 텍스트와 복합 셰이핑 | 글자는 문서가 준 순서 그대로 유지된다. 아랍어와 인도 문자의 결합·재배열은 수행하지 않는다. |
 | 페이지를 가로지르는 세로 병합 셀 | 페이지를 가로질러 잘린 `vMerge` 조각은 남은 공간 기준으로 놓이며, 다음 페이지 전용 병합 셀 레이아웃은 아직 없다. |
+
+숫자 번호 샘플 이름(`bug65649`, `55966`)은 외부 코퍼스 목록 [samples/corpus.txt](../../samples/corpus.txt)의 파일 이름(Apache POI `test-data/document`)을 가리키며, `zh-*` 이름은 [samples/README.md](../../samples/README.md)에 색인된 수동 픽스처를 가리킵니다.
 
 ## 기여하기
 

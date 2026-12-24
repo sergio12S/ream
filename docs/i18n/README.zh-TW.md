@@ -8,7 +8,7 @@
 
 純 Rust 排版引擎、TrueType/CFF 子集化器與 PDF 1.7 寫出器，不依賴 Office、LibreOffice 或瀏覽器執行環境。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速開始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -79,6 +79,8 @@ cargo build --release
 ```
 
 發行設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic="abort"`。Windows 下專案路徑含非 ASCII 字元會導致 lld 連結失敗，請在不入庫的 `.cargo/config.toml` 中將 `target-dir` 設為純 ASCII 目錄。
+
+推送 `v*` 標籤時會將預編譯套件與 `SHA256SUMS.txt` 發佈到 [GitHub Releases](https://github.com/tanlei888/ream/releases)：`ream-linux-x86_64.tar.gz`（musl 靜態連結二進位，不受目標發行版 glibc 版本限制，可直接在各 Linux 發行版執行）、`ream-windows-x86_64.zip`、`ream-macos-aarch64.tar.gz`（Apple Silicon）與 `ream-macos-x86_64.tar.gz`（Intel）。二進位不內建字型檔：Windows 與 macOS 使用系統字型；Linux 預設在 `/usr/share/fonts`、`/usr/local/share/fonts` 及使用者字型目錄搜尋 Noto Sans CJK 或文泉驛（Debian/Ubuntu 執行 `sudo apt-get install -y fonts-noto-cjk` 安裝）。各平台皆可透過 `--font <path>` 或環境變數 `REAM_FONT` 指定字型檔。
 
 ### 命令列
 
@@ -290,6 +292,8 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 浮水印與頁首圖案 | 直接略過，不繪製。 |
 | 雙向文字與複雜整形 | 字元保持文件原始順序；阿拉伯文與印度文字母不做連寫與重排。 |
 | 跨頁垂直合併儲存格 | 跨頁切片的 `vMerge` 依剩餘空間排布，尚未使用專門的續頁合併儲存格版面。 |
+
+純數字編號樣本名（`bug65649`、`55966`）對應外部語料清單 [samples/corpus.txt](../../samples/corpus.txt) 中的檔名（來自 Apache POI `test-data/document`）；`zh-*` 樣本名對應 [samples/README.md](../../samples/README.md) 中索引的手工建構樣本。
 
 ## 參與貢獻
 

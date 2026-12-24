@@ -8,7 +8,7 @@
 
 Reines Rust-Layout-Modul, TrueType/CFF-Subsetting und PDF-1.7-Ausgabe — ohne Office, LibreOffice oder Browser-Laufzeit.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#messwerte) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#schnellstart) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#messwerte) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | **Deutsch** | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -79,6 +79,8 @@ cargo build --release
 ```
 
 Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic="abort"`. Unter Windows scheitert das lld-Linken bei Projektpfaden mit Nicht-ASCII-Zeichen; setzen Sie `target-dir` in einer nicht eingecheckten `.cargo/config.toml` auf ein ASCII-Verzeichnis.
+
+Beim Push eines `v*`-Tags werden vorgefertigte Archive und `SHA256SUMS.txt` unter [GitHub Releases](https://github.com/tanlei888/ream/releases) veröffentlicht: `ream-linux-x86_64.tar.gz` (statisch gelinktes musl-Binary, läuft auf jeder Linux-Distribution unabhängig von der glibc-Version), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz` (Apple Silicon) und `ream-macos-x86_64.tar.gz` (Intel). Das Binary enthält keine Schriftdateien: Windows und macOS nutzen Systemschriften; unter Linux sucht die Standardsuche in `/usr/share/fonts`, `/usr/local/share/fonts` und den Benutzerschriftverzeichnissen nach Noto Sans CJK oder WenQuanYi (Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`). Auf allen Plattformen lässt sich eine Schriftdatei mit `--font <path>` oder der Variable `REAM_FONT` festlegen.
 
 ### CLI
 
@@ -290,6 +292,8 @@ Die Zeilenhöhe hängt nur von Schriftmetriken und `w:spacing` ab, unabhängig v
 | Wasserzeichen und Formen in Kopfzeilen | Werden übersprungen statt gezeichnet. |
 | Bidirektionaler Text und komplexes Shaping | Zeichen behalten die Dokumentreihenfolge; Arabisch und indische Schriften werden weder verbunden noch umsortiert. |
 | Über Seiten getrennte `vMerge`-Zellen | `vMerge`-Abschnitte über Seitengrenzen werden nach Restplatz platziert, ohne spezielles Folgeseitenlayout. |
+
+Numerische Beispielnamen (`bug65649`, `55966`) bezeichnen Dateinamen aus der externen Korpusliste [samples/corpus.txt](../../samples/corpus.txt) (Apache POI `test-data/document`); Namen mit `zh-*` bezeichnen die in [samples/README.md](../../samples/README.md) aufgelisteten manuellen Fixtures.
 
 ## Mitwirken
 

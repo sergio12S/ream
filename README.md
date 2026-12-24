@@ -8,7 +8,7 @@
 
 Pure-Rust layout engine, TrueType/CFF subsetter and PDF 1.7 writer — no Office, LibreOffice or browser runtime.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#benchmarks) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#quick-start) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#benchmarks) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](Cargo.toml)
 
 **English** | [简体中文](docs/i18n/README.zh-CN.md) | [繁體中文](docs/i18n/README.zh-TW.md) | [日本語](docs/i18n/README.ja.md) | [한국어](docs/i18n/README.ko.md)<br>
 [Español](docs/i18n/README.es.md) | [Français](docs/i18n/README.fr.md) | [Deutsch](docs/i18n/README.de.md) | [Русский](docs/i18n/README.ru.md) | [Português (BR)](docs/i18n/README.pt-BR.md)
@@ -79,6 +79,8 @@ cargo build --release
 ```
 
 The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic="abort"`. On Windows, a project path containing non-ASCII characters breaks lld linking; set `target-dir` to an ASCII directory in an untracked `.cargo/config.toml`.
+
+Prebuilt archives and `SHA256SUMS.txt` are attached to [GitHub Releases](https://github.com/tanlei888/ream/releases) when a `v*` tag is pushed: `ream-linux-x86_64.tar.gz` (static musl binary, runs on any Linux distribution without glibc version constraints), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz` (Apple Silicon) and `ream-macos-x86_64.tar.gz` (Intel). Font files are not bundled in the binary: Windows and macOS use system fonts; on Linux the default lookup searches `/usr/share/fonts`, `/usr/local/share/fonts` and user font directories for Noto Sans CJK or WenQuanYi (Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`). Pass `--font <path>` or set `REAM_FONT` to select a specific font file on any platform.
 
 ### CLI
 
@@ -290,6 +292,8 @@ Line height is computed from font metrics and `w:spacing`, independent of any re
 | Watermarks and header shapes | Skipped rather than rendered. |
 | Bidirectional text and complex shaping | Characters keep document order; Arabic and Indic text is neither joined nor reordered. |
 | Oversized merged cells across pages | `vMerge` slices crossing a page break are placed per remaining space rather than using a dedicated continuation layout. |
+
+Numeric sample names (`bug65649`, `55966`) refer to filenames in the external corpus list [samples/corpus.txt](samples/corpus.txt) (Apache POI `test-data/document`); `zh-*` names refer to the manual fixtures indexed in [samples/README.md](samples/README.md).
 
 ## Contributing
 

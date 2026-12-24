@@ -8,7 +8,7 @@
 
 Движок вёрстки на чистом Rust, сабсеттер TrueType/CFF и генератор PDF 1.7 — без Office, LibreOffice и браузерного рантайма.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#измерения) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#быстрый-старт) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#измерения) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | **Русский** | [Português (BR)](README.pt-BR.md)
@@ -79,6 +79,8 @@ cargo build --release
 ```
 
 Релизный профиль задаёт `opt-level="z"`, LTO, `codegen-units=1`, `strip` и `panic="abort"`. В Windows путь проекта с не-ASCII символами ломает линковку lld; укажите `target-dir` в неотслеживаемом `.cargo/config.toml` на каталог из ASCII-символов.
+
+При отправке тега `v*` готовые архивы и `SHA256SUMS.txt` публикуются в [GitHub Releases](https://github.com/tanlei888/ream/releases): `ream-linux-x86_64.tar.gz` (статически слинкованный musl-бинарник, запускается на любом дистрибутиве Linux без ограничений по версии glibc), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz` (Apple Silicon) и `ream-macos-x86_64.tar.gz` (Intel). Файлы шрифтов в бинарник не встроены: Windows и macOS используют системные шрифты; в Linux по умолчанию поиск ведётся в `/usr/share/fonts`, `/usr/local/share/fonts` и пользовательских каталогах шрифтов для Noto Sans CJK или WenQuanYi (Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`). На любой платформе можно указать конкретный файл шрифта через `--font <path>` или переменную `REAM_FONT`.
 
 ### CLI
 
@@ -290,6 +292,8 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | Водяные знаки и фигуры в колонтитулах | Пропускаются, не рисуются. |
 | Двунаправленный текст и сложный шейпинг | Символы сохраняют порядок из документа; арабский и индийский текст не соединяется и не переупорядочивается. |
 | `vMerge` на стыке страниц | Срезы `vMerge`, пересекающие границу страниц, размещаются по остатку места, без специальной вёрстки продолжения. |
+
+Числовые имена образцов (`bug65649`, `55966`) соответствуют именам файлов во внешнем списке корпуса [samples/corpus.txt](../../samples/corpus.txt) (Apache POI `test-data/document`); имена `zh-*` обозначают вручную созданные фикстуры, перечисленные в [samples/README.md](../../samples/README.md).
 
 ## Участие в разработке
 
