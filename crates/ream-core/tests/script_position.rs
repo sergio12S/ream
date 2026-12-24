@@ -561,3 +561,116 @@ fn position_envelope_multiple_grid_and_vert_align_combination() {
     );
     assert!((tg.pos_rise + 4.0).abs() < 0.01 && (tg.rise + 4.0).abs() < 0.01);
 }
+
+#[test]
+fn exact_body_baseline_uses_eighty_percent_height_on_and_off_grid() {
+    let Some((set, map)) = setup_fonts(&["DengXian", "Times New Roman"]) else {
+        return;
+    };
+    let styles = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>"#;
+    let dir = std::env::temp_dir().join("ream-exact-body-baseline");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+
+    for (idx, fam) in ["DengXian", "Times New Roman"].iter().enumerate() {
+        let rpr = |sz: u32| {
+            format!(
+                r#"<w:rFonts w:ascii="{fam}" w:hAnsi="{fam}" w:eastAsia="{fam}"/><w:sz w:val="{sz}"/><w:szCs w:val="{sz}"/>"#
+            )
+        };
+        for snap in [0, 1] {
+            let para = |ch: char, sz: u32, line: u32, extra: &str| {
+                let sp = format!(
+                    r#"<w:snapToGrid w:val="{snap}"/><w:spacing w:before="0" w:after="0" w:line="{line}" w:lineRule="exact"/>"#
+                );
+                p(
+                    &format!(
+                        r#"<w:r><w:rPr>{}</w:rPr><w:t>{ch}</w:t></w:r>{extra}"#,
+                        rpr(sz)
+                    ),
+                    &sp,
+                )
+            };
+            let raised = format!(
+                r#"<w:r><w:rPr>{}<w:position w:val="12"/></w:rPr><w:t>e</w:t></w:r>"#,
+                rpr(20)
+            );
+            let body = format!(
+                "{}{}{}{}",
+                para('a', 20, 240, &raised),
+                para('b', 32, 400, ""),
+                para('c', 22, 560, ""),
+                para('d', 20, 240, ""),
+            );
+            let sect = r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/><w:docGrid w:type="lines" w:linePitch="360"/></w:sectPr>"#;
+            let f = dir.join(format!("body_{idx}_{snap}.docx"));
+            write_fixture_sect(&f, &body, styles, sect).expect("fixture");
+            let lay = run_fonts(&f, &map, &set);
+            let (ba, bb, bc, bd) = (
+                line_with(&lay, 'a').baseline,
+                line_with(&lay, 'b').baseline,
+                line_with(&lay, 'c').baseline,
+                line_with(&lay, 'd').baseline,
+            );
+            // Two adjacent exact boxes of heights H1, H2 put baselines at 0.8*H1 and H1 + 0.8*H2
+            // below box top, i.e. baseline_a - baseline_b = 0.2*H1 + 0.8*H2.
+            assert!(
+                (ba - bb - 18.4).abs() < 0.01,
+                "{fam} snap={snap} a-b={}",
+                ba - bb
+            );
+            assert!(
+                (bb - bc - 26.4).abs() < 0.01,
+                "{fam} snap={snap} b-c={}",
+                bb - bc
+            );
+            assert!(
+                (bc - bd - 15.2).abs() < 0.01,
+                "{fam} snap={snap} c-d={}",
+                bc - bd
+            );
+            let eg = glyph_on(&lay, 'a', 'e');
+            assert!(
+                (eg.rise - glyph(&lay, 'a').rise - 6.0).abs() < 0.01,
+                "position shift still applies relative to exact baseline: {}",
+                eg.rise
+            );
+        }
+    }
+}
+
+#[test]
+fn exact_table_cell_baseline_uses_eighty_percent_height_with_valign() {
+    let Some((set, map)) = setup_fonts(&["Times New Roman"]) else {
+        return;
+    };
+    let styles = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>"#;
+    let dir = std::env::temp_dir().join("ream-exact-cell-baseline");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+
+    let rpr =
+        r#"<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="32"/>"#;
+    let mp = format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr>{rpr}</w:rPr><w:t>m</w:t></w:r><w:r><w:rPr>{rpr}<w:position w:val="10"/></w:rPr><w:t>n</w:t></w:r></w:p>"#
+    );
+    let qp = r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="560" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>q</w:t></w:r></w:p>"#;
+    let xp = r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1800" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>x</w:t></w:r></w:p>"#;
+    let tbl = format!(
+        r#"<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>{xp}</w:tc><w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>{mp}{qp}</w:tc></w:tr></w:tbl>"#
+    );
+    let f = dir.join("cell.docx");
+    write_fixture(&f, &tbl, styles).expect("fixture");
+    let lay = run_fonts(&f, &map, &set);
+    // Cell 2 holds 12 pt + 28 pt exact lines inside a 90 pt exact sibling row with vAlign=center;
+    // vertical alignment shifts both baselines together and preserves 0.2*12 + 0.8*28 = 24.8 pt.
+    let bm = line_with(&lay, 'm').baseline;
+    let bq = line_with(&lay, 'q').baseline;
+    assert!(
+        (bm - bq - 24.8).abs() < 0.01,
+        "cell exact baseline delta {} != 24.8",
+        bm - bq
+    );
+    assert!(
+        (glyph_on(&lay, 'm', 'n').pos_rise - 5.0).abs() < 0.01,
+        "cell position shift unaffected by exact spacing"
+    );
+}

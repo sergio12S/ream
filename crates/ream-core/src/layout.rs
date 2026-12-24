@@ -1557,6 +1557,18 @@ impl Ctx {
                 edge,
             };
         }
+        // Exact line boxes keep fixed pitch, never snap to docGrid, and place the plain baseline
+        // at 80% of the box height regardless of font metrics or w:snapToGrid.
+        if img_h <= 0.0 {
+            if let Spacing::Fixed(h) = self.spacing {
+                return LineBox {
+                    lh: h,
+                    ascent: h * 0.8,
+                    extra: 0.0,
+                    edge: h,
+                };
+            }
+        }
         let lh = self.spaced(font_lh);
         // Image lines grow to the image height: neither grid snapping nor fixed spacing may squeeze them to one text line.
         let lh = if img_h > 0.0 {
@@ -2618,12 +2630,12 @@ fn place_segment(
                 ascent = line.size * ctx.ascent.first().copied().unwrap_or(0.75);
                 descent = line.size * ctx.descent.first().copied().unwrap_or(0.2);
             }
-            // Word centers the single-spaced font box vertically to place the baseline. Outside
+            // Word places plain text in exact line boxes at 80% of the fixed height. Outside
             // exact spacing a `w:position` line puts normal text at its envelope top offset `up`,
             // while each positioned glyph shifts from there by its own `rise` (never double-counted).
             let plain_off = ((font_lh + ascent - descent) * 0.5).max(ascent);
-            let baseline_off = if matches!(cl.rule, LineRule::Exact(_)) {
-                plain_off
+            let baseline_off = if let LineRule::Exact(pt) = cl.rule {
+                pt * 0.8
             } else if let Some((flh, up, down)) = ctx.pos_envelope(&line.glyphs) {
                 up + (flh - up - down).max(0.0) * 0.5
             } else {

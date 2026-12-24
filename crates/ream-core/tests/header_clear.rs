@@ -71,11 +71,12 @@ fn low_header_pushes_body_below_header_line_box() {
     attach_header(&mut doc, "<w:t>hdr</w:t>");
     let lay = run(&doc);
     assert_eq!(lay.pages.len(), 1);
-    // Header dist 36 pt + exact 18 pt line box leaves 18 pt between header baseline and body baseline.
+    // Header baseline at 36 + 0.8*18 = 50.4 from page top; body top pushed to 36 + 18 = 54,
+    // body baseline at 54 + 0.8*20 = 70 from page top (Word exports 50.40 and 70.08).
     let delta = find_baseline(&lay, 0, "hdr") - find_baseline(&lay, 0, "body0");
     assert!(
-        (delta - 18.0).abs() < 1e-3,
-        "baseline delta {delta} != 18.0"
+        (delta - 19.6).abs() < 0.01,
+        "baseline delta {delta} != 19.6"
     );
 }
 
@@ -84,11 +85,11 @@ fn normal_top_margin_is_not_pushed_by_higher_header() {
     let mut doc = parse_body(&exact_p("", "<w:t>body0</w:t>", 400), SECT_NORMAL);
     attach_header(&mut doc, "<w:t>hdr</w:t>");
     let lay = run(&doc);
-    // Header baseline sits 36 pt above body margin top (72 - 36).
+    // Header baseline at 50.4 from page top; body at margin top 72 + 0.8*20 = 88 (Word exports 50.40 and 88.10).
     let delta = find_baseline(&lay, 0, "hdr") - find_baseline(&lay, 0, "body0");
     assert!(
-        (delta - 36.0).abs() < 1e-3,
-        "baseline delta {delta} != 36.0"
+        (delta - 37.6).abs() < 0.01,
+        "baseline delta {delta} != 37.6"
     );
 }
 
@@ -119,16 +120,17 @@ fn two_line_header_pushes_body_below_second_header_line() {
     let mut doc = parse_body(&exact_p("", "<w:t>body0</w:t>", 400), SECT_LOW);
     attach_header(&mut doc, "<w:t>ha</w:t><w:br/><w:t>hb</w:t>");
     let lay = run(&doc);
-    // Two exact 18 pt header lines occupy 36 pt from header_dist; first header baseline is 36 pt above body box top + baseline_off.
+    // Header baselines at 36 + 0.8*18 = 50.4 and 54 + 0.8*18 = 68.4 from page top;
+    // body starts at 36 + 36 = 72 with baseline at 72 + 0.8*20 = 88.
     let delta = find_baseline(&lay, 0, "ha") - find_baseline(&lay, 0, "body0");
     assert!(
-        (delta - 36.0).abs() < 1e-3,
-        "baseline delta {delta} != 36.0"
+        (delta - 37.6).abs() < 0.01,
+        "baseline delta {delta} != 37.6"
     );
     let hb_delta = find_baseline(&lay, 0, "hb") - find_baseline(&lay, 0, "body0");
     assert!(
-        (hb_delta - 18.0).abs() < 1e-3,
-        "second header baseline delta {hb_delta} != 18.0"
+        (hb_delta - 19.6).abs() < 0.01,
+        "second header baseline delta {hb_delta} != 19.6"
     );
 }
 
@@ -160,7 +162,7 @@ fn continuation_page_also_clears_low_header() {
             .map(|l| l.baseline)
             .fold(f32::MIN, f32::max);
         assert!(
-            (hdr_b - first_body - 18.0).abs() < 1e-3,
+            (hdr_b - first_body - 19.6).abs() < 0.01,
             "page {page} first body baseline clearance {}",
             hdr_b - first_body
         );
