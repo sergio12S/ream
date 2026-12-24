@@ -63,6 +63,8 @@ pub const WORD_LINE_HEADROOM: f32 = 1.298;
 
 /// Minimum word-space ratio a justified line may squeeze to so that one more word fits on it.
 const JUSTIFY_MIN_SPACE: f32 = 0.75;
+/// Largest line-width overrun fraction that slight space compression may absorb before wrapping.
+const JUSTIFY_MAX_SQUEEZE_REL: f32 = 0.014;
 
 pub const DEC_BOLD: u8 = 1;
 pub const DEC_ITALIC: u8 = 2;
@@ -782,67 +784,66 @@ fn wrap_runs(
             };
             let tolerance = if compress_spaces { 0.25 } else { 0.0 };
             // At a word start, squeeze this line's spaces once toward their floor to fit the word.
+            // Trigger on the whole upcoming word overflowing (up to a small relative overrun), not
+            // only on its first glyph, so a word whose tail barely crosses the measure stays put.
             let at_word_start = glyphs.last().map(|g| g.ch == ' ').unwrap_or(true);
-            if compress_spaces
-                && ch != ' '
-                && at_word_start
-                && x + gap + adv > cur_max + tolerance
-                && !glyphs.is_empty()
-            {
-                let spaces_natural = glyphs.iter().filter(|g| g.ch == ' ').all(|g| {
-                    let nat = if ea_space {
-                        g.size * 0.5
-                    } else {
-                        fonts.advance(g.slot as usize, g.gid, g.size)
-                    };
-                    g.adv >= nat - 0.01
-                });
-                if spaces_natural {
-                    let space_base: f32 =
-                        glyphs.iter().filter(|g| g.ch == ' ').map(|g| g.adv).sum();
-                    if space_base > 0.0 {
-                        let mut word_w = 0.0f32;
-                        for c in text.chars().skip(ci) {
-                            if matches!(c, ' ' | '\t' | '\n') {
-                                break;
-                            }
-                            let s = fonts.pick_ctx(&run.format, c, ea_space);
-                            if let Some(f) = fonts.faces.get(s).and_then(|f| f.as_ref()) {
-                                if let Some(gid2) = f.glyph_index(c) {
-                                    word_w += fonts.advance(s, gid2.0, size);
-                                }
-                            }
+            if compress_spaces && ch != ' ' && at_word_start && !glyphs.is_empty() {
+                let mut word_w = 0.0f32;
+                for c in text.chars().skip(ci) {
+                    if matches!(c, ' ' | '\t' | '\n') {
+                        break;
+                    }
+                    let s = fonts.pick_ctx(&run.format, c, ea_space);
+                    if let Some(f) = fonts.faces.get(s).and_then(|f| f.as_ref()) {
+                        if let Some(gid2) = f.glyph_index(c) {
+                            word_w += fonts.advance(s, gid2.0, size);
                         }
-                        let need = (x + gap + word_w - cur_max).max(0.0);
-                        if x + gap + word_w > cur_max + tolerance
-                            && need <= space_base * (1.0 - JUSTIFY_MIN_SPACE) + 1e-3
-                        {
-                            let ratio = (1.0 - need / space_base).clamp(JUSTIFY_MIN_SPACE, 1.0);
-                            let mut shift = 0.0f32;
-                            let mut moved: Vec<(f32, f32)> = Vec::new();
-                            for g in &mut glyphs {
-                                g.x += shift;
-                                if g.ch == ' ' {
-                                    let d = g.adv * (ratio - 1.0);
-                                    moved.push((g.x - shift, d));
-                                    g.adv += d;
-                                    shift += d;
+                    }
+                }
+                if x + gap + word_w > cur_max + tolerance {
+                    let spaces_natural = glyphs.iter().filter(|g| g.ch == ' ').all(|g| {
+                        let nat = if ea_space {
+                            g.size * 0.5
+                        } else {
+                            fonts.advance(g.slot as usize, g.gid, g.size)
+                        };
+                        g.adv >= nat - 0.01
+                    });
+                    if spaces_natural {
+                        let space_base: f32 =
+                            glyphs.iter().filter(|g| g.ch == ' ').map(|g| g.adv).sum();
+                        if space_base > 0.0 {
+                            let need = (x + gap + word_w - cur_max).max(0.0);
+                            let rel = if cur_max > 0.0 { need / cur_max } else { 1.0 };
+                            if need <= space_base * (1.0 - JUSTIFY_MIN_SPACE) + 1e-3
+                                && rel <= JUSTIFY_MAX_SQUEEZE_REL
+                            {
+                                let ratio = (1.0 - need / space_base).clamp(JUSTIFY_MIN_SPACE, 1.0);
+                                let mut shift = 0.0f32;
+                                let mut moved: Vec<(f32, f32)> = Vec::new();
+                                for g in &mut glyphs {
+                                    g.x += shift;
+                                    if g.ch == ' ' {
+                                        let d = g.adv * (ratio - 1.0);
+                                        moved.push((g.x - shift, d));
+                                        g.adv += d;
+                                        shift += d;
+                                    }
                                 }
-                            }
-                            x += shift;
-                            for image in &mut images {
-                                image.0 += moved
-                                    .iter()
-                                    .filter(|(ox, _)| *ox < image.0)
-                                    .map(|(_, d)| d)
-                                    .sum::<f32>();
-                            }
-                            if let Some((at, w)) = brk.as_mut() {
-                                if *at > 0 && *at <= glyphs.len() {
-                                    *w = glyphs
-                                        .get(*at)
-                                        .map(|g| g.x)
-                                        .unwrap_or_else(|| glyphs[*at - 1].x + glyphs[*at - 1].adv);
+                                x += shift;
+                                for image in &mut images {
+                                    image.0 += moved
+                                        .iter()
+                                        .filter(|(ox, _)| *ox < image.0)
+                                        .map(|(_, d)| d)
+                                        .sum::<f32>();
+                                }
+                                if let Some((at, w)) = brk.as_mut() {
+                                    if *at > 0 && *at <= glyphs.len() {
+                                        *w = glyphs.get(*at).map(|g| g.x).unwrap_or_else(|| {
+                                            glyphs[*at - 1].x + glyphs[*at - 1].adv
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -1773,6 +1774,8 @@ struct CellLine {
     left: f32,
     /// Text measure after cell padding and paragraph indents, in pt.
     width: f32,
+    para_start: bool,
+    widow: bool,
 }
 
 #[derive(Clone)]
@@ -2481,7 +2484,8 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 if p.align == Align::Justify {
                     finish_justified(&mut raw, inner_w);
                 }
-                for mut l in raw {
+                let n_raw = raw.len();
+                for (li, mut l) in raw.into_iter().enumerate() {
                     l.lh = match p.line_rule {
                         LineRule::Auto => l.lh,
                         LineRule::Multiple(m) => l.lh * m,
@@ -2505,6 +2509,8 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         rule: p.line_rule,
                         left: p.left_indent,
                         width: inner_w,
+                        para_start: li == 0 || n_raw == 0,
+                        widow: p.widow,
                     });
                 }
             }
@@ -2523,6 +2529,8 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     rule: LineRule::Auto,
                     left: 0.0,
                     width: (w - c_l - c_r - edge_inset).max(1.0),
+                    para_start: true,
+                    widow: false,
                 });
             }
             let lines_h: f32 = lines.iter().map(|cl| cl.raw.lh).sum();
@@ -2889,14 +2897,41 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     let budget = (avail - pad - seg_rule).max(0.0);
                     takes.fill(0);
                     for (i, b) in boxes.iter().enumerate() {
+                        let cursor = cursors[i];
                         let mut h = 0.0f32;
-                        while cursors[i] + takes[i] < b.lines.len() {
-                            let lh = b.lines[cursors[i] + takes[i]].raw.lh;
+                        while cursor + takes[i] < b.lines.len() {
+                            let lh = b.lines[cursor + takes[i]].raw.lh;
                             if h + lh > budget + 0.01 {
                                 break;
                             }
                             h += lh;
                             takes[i] += 1;
+                        }
+                        // Honor paragraph widow/orphan control when a row slice splits a paragraph.
+                        if takes[i] > 0 && cursor + takes[i] < b.lines.len() {
+                            let idx = cursor + takes[i];
+                            if !b.lines[idx].para_start && b.lines[idx].widow {
+                                let mut p_end = idx;
+                                while p_end < b.lines.len() && !b.lines[p_end].para_start {
+                                    p_end += 1;
+                                }
+                                let on_page = takes[i];
+                                let on_next = p_end - idx;
+                                let mut keep = on_page;
+                                if on_next == 1 {
+                                    keep -= 1;
+                                }
+                                if keep == 1 {
+                                    keep = 0;
+                                }
+                                if keep < on_page {
+                                    takes[i] = keep;
+                                    h = b.lines[cursor..cursor + keep]
+                                        .iter()
+                                        .map(|cl| cl.raw.lh)
+                                        .sum();
+                                }
+                            }
                         }
                         heights[i] = h;
                     }

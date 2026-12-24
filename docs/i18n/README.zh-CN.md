@@ -34,7 +34,7 @@ Ream 以 **877,056 B（856.5 KiB）** 的单个精简二进制将 `.docx` 转换
 | 文字排印与文字系统 | 按字符分槽选择中西文字体、`rFonts` 与 `theme1.xml` `fontScheme`（含 `themeFontLang` 脚本字体）、东亚避头尾禁则、`autoSpaceDE`/`autoSpaceDN` 的 1/4 em 中西文间距。 |
 | 表格 | 表格样式 `pPr` 间距级联、按 `tblLook` 选取的 `tblStylePr` 条件字符格式与单元格底纹（`wholeTable`、行/列条带、首末行与首末列、四角单元格），以及 `gridSpan`、`vMerge`、含 `nil` 的逐边 `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit` 与 `tblHeader` 跨页重复表头。表格 `tblInd` 定位按 `settings.xml` 的 `compatibilityMode` 区分基准（15 及以后相对外框，14 及更早相对首格文字），并支持 `w:tblPr/w:jc` 水平对齐（`left`、`center`、`right`）。 列宽遵循 `w:tblLayout`：`fixed` 采用 `tcW` 与 `tblGrid` 几何，`auto` 综合单元格内容最小宽与首选宽、`tcW`、`tblW`、`tblGrid` 及跨列单元格平衡分配。 |
 | 列表与编号 | `word/numbering.xml` 的 `abstractNum`/`num` 级别、`lvlOverride` 合并、`w:numPr` 标签模板、缩进与 `suff` 分隔符；支持 `decimal`、`decimalZero`、大小写 `Letter`、大小写 `Roman` 与 `ordinal` 格式。 |
-| 间距与分页 | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）网格吸附与段落级 `w:snapToGrid` 开关、孤行控制、`w:keepNext` 与 `w:keepLines` 分页、同页相邻段落 `max(after, before)`、左/中/右/两端对齐、制表位与点前导。 缺省的 `w:after` 与 `w:line` 在存在 `pPrDefault` 时按其种子默认（段后 0 pt、单倍行距）播种，缺省 `pPrDefault` 时按内置 8 pt 段后与 `line="278"` 自动行距播种；未定义或非段落类型的 `w:pStyle` 回退到默认段落样式。级联后仍缺 `w:sz` 或 `w:rFonts` 时，默认值取决于 `w:rPrDefault`：存在 `w:rPrDefault` 时默认字号 10 pt、西文字体 Times New Roman；不存在时默认字号 11 pt、西文字体取主题次要西文字体（无主题时为等线），东亚文字回退到主题东亚字体映射或等线。 |
+| 间距与分页 | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）网格吸附与段落级 `w:snapToGrid` 开关、孤行控制、`w:keepNext` 与 `w:keepLines` 分页、同页相邻段落 `max(after, before)`、左/中/右/两端对齐、制表位与点前导。 缺省的 `w:after` 与 `w:line` 在存在 `pPrDefault` 时按其种子默认（段后 0 pt、单倍行距）播种，缺省 `pPrDefault` 时按内置 8 pt 段后与 `line="278"` 自动行距播种；未定义或非段落类型的 `w:pStyle` 回退到默认段落样式。级联后仍缺 `w:sz` 或 `w:rFonts` 时，默认值取决于 `w:rPrDefault`：存在 `w:rPrDefault` 时默认字号 10 pt、西文字体 Times New Roman；不存在时默认字号 11 pt、西文字体取主题次要西文字体（无主题时为等线），东亚文字回退到主题东亚字体映射或等线。 两端对齐行出现轻微整词超宽时按比例小幅度压缩空格而非提前折行，跨页表格行切片在单元格段落内应用孤行/寡行控制。 |
 | 页眉页脚与域 | 默认、首页、奇偶页页眉页脚（`titlePg`、`evenAndOddHeaders`），正文或表格单元格内引用的脚注排在引用页底部，尾注区（`endnotes.xml`）支持文档末或节末位置（`docEnd`/`sectEnd`）、节级 `endnotePr` 的 `numFmt`/`numStart`/`numRestart` 以及跨页续排分隔段，以及 `PAGE`、`NUMPAGES`、`PAGEREF` 域。脚注与尾注标号（`footnoteReference`、`footnoteRef`、`endnoteReference`、`endnoteRef`）的 `w:vertAlign` 取自 run 与字符样式级联而非强制上标，未通过 `rStyle`（如 `FootnoteReference`/`EndnoteReference`）或直接 `vertAlign` 声明上标的标号按 run 自身字号排在注文同一基线上。 相邻脚注之间按前一条脚注末段的 `after` 与后一条脚注首段的 `before` 取 `max(after, before)` 分隔，且末条脚注的段后 `after` 计入底对齐脚注块高度。 当 `endnotes.xml` 缺少分隔段时，合成的默认分隔段行盒按级联默认字号（`defaults.size_hp`：有 `rPrDefault` 时 10 pt、无 `rPrDefault` 时 11 pt）定高，而非正文默认段落字号。 |
 | 图像 | JPEG 不经解码直接以 DCTDecode 嵌入；8 位非隔行 PNG（RGB/RGBA）解码后嵌入。 |
 | PDF 输出 | PDF 1.7，FlateDecode 压缩内容流，每个实际绘制的字形面生成独立 Type0 CID 子集（`glyf` 轮廓，CFF 转 TrueType 二次曲线），写入 PostScript `BaseFont` 名与 6 字母子集前缀，附 URI 与锚点链接注释。 |
@@ -231,7 +231,7 @@ CLI 目录批量（`ream convert <dir> --out-dir <dir>`）：
 | 手工回归集（18 份带 Word 参照 PDF 的样本） | 18/18 页数与 Word 一致；逐页非空白字符重合率均值 **100.00%**（18/18 份样本每一页均达到 100.00%） |
 | 公开语料集（128 份 Apache POI / ClusterFuzz 文件） | **115** 份转出有效 PDF（`pdf-fail=0`，0 次 panic）；**13** 个 ClusterFuzz 畸形压缩包在 ZIP EOCD/CDFH 解析阶段被拒绝；单文件平均引擎耗时 **156.1 ms** |
 | 带 Word 参照 PDF 的语料子集（15 份） | **15/15** 页数与 Word 一致；文档字符重合率均值 **99.32%**（`55966` 为 90.98%，源于 Word GUI 对第二个 `w:showingPlcHdr` 控件的渲染方式，见已知差异） |
-| `bug65649` (15 个 `sectPr`、21 张表) | **177/177** 页；全部 6 个分节标题（`ЛОКАЛЬНАЯ СМЕТА № 1–6`）均落在 Word 的精确起始页（22、35、53、70、78、88）；平均逐页字符重合率 **98.85%**（99/177 页达 100.00%）；全部 6 条脚注（含 1 条表格内脚注）均落在 Word 对应页 |
+| `bug65649` (15 个 `sectPr`、21 张表) | **177/177** 页；全部 6 个分节标题（`ЛОКАЛЬНАЯ СМЕТА № 1–6`）均落在 Word 的精确起始页（22、35、53、70、78、88）；平均逐页字符重合率 **99.27%**（123/177 页达 100.00%）；全部 6 条脚注（含 1 条表格内脚注）均落在 Word 对应页 |
 | 输出确定性（PDF 的 SHA-256） | 默认字体下连续两次生成的 SHA-256 逐字节一致：**18/18** |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -284,7 +284,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 | 范围 | 现状 |
 |---|---|
-| `bug65649` 分页相位 | 全部 6 个分节标题均落在 Word 的对应页（22、35、53、70、78、88），177 页中有 99 页与 Word 的逐页文字重合率达 100%。在 6 页设备规格表（第 148、155、156、170–172 页）上，窄说明列的单词折行位置与 Word 不同，使部分行相对 Word 偏移一行。 |
+| `bug65649` 其余表格单元格折行残差 | 全部 6 个分节标题均从 Word 的精确页码（22、35、53、70、78、88）开始，177 页中有 123 页与 Word 的逐页文字 100% 一致（平均逐页字符重合率 99.27%）。其余 54 页上，窄表格单元格内微小的折行差异会使少量表格行在相邻页边界处前后移动。 |
 | 尾注 | 已建模文档末（`docEnd`）与节末（`sectEnd`）两种位置（位置取自 `settings.xml` 的 `endnotePr/pos`；`sectEnd` 时编号 `numFmt`/`numStart`/`numRestart` 取各节 `sectPr/endnotePr`），支持分隔段、跨页溢出页的 `continuationSeparator` 续排分隔段，尾注孤行控制取尾注段落自身样式链而非无关的默认段落样式。尾注标号（`endnoteReference`、`endnoteRef`）的 `w:vertAlign` 取自 run 与字符样式级联，CJK 字面孔槽上的上标标号按半整磅 50% 缩放（等线标号实测 5.0/5.5 pt，Word 为 5.04/5.52 pt，`c8_contsep_custom` 上相对升幅差在 0.05 pt 内）。`endnotes.docx` 实测 Word 与 Ream 均输出 1 页且词级 Dice 为 100%；相对最后正文行基线的尾注首行偏移差 0.09 pt，分隔线位置差 0.00 pt。21 组针对性位置、编号与溢出探针的页数 21/21 与 Word 一致，共 58 页的逐页字符多重集 Dice 全部为 100.00%。剩余差距均为位置类残差：自定义 `continuationSeparator` 中紧跟 `<w:continuationSeparator/>` 前的尾随空格使横线起点与 Word 最多相差 2.25 pt（等线字体空格步进特例）；紧邻吸网格分隔段的第一个 `w:snapToGrid="0"` 尾注因半行距耦合与 Word 基线相差约 1.1 pt（相邻尾注之间的行距差仅 0.01 pt）。 |
 | 占位内容控件（`w:sdt`） | 带 `w:showingPlcHdr` 的控件按存储的 `sdtContent` run 渲染。在 `55966` 上，Word GUI 导出 PDF 时会在第二个控件（含 `<w:br/>` 且无 `PlaceholderText` 字符样式）内重复前一个控件的文本并丢掉换行，而不是绘制存储的第二行文本（1/1 页数一致，字符重合率 90.98%）。 |
 | 表格列宽 | 固基于内容的自动适应（`tblLayout="auto"`）综合单元格内容最小宽与首选宽、`tcW`（`dxa`/`pct`）、`tblW` 及 `tblGrid` 比例解析列宽；在单元格内边距一致的探针上，73 组自动布局探针中有 67 组列边框位置与 Word 相差不超过 1 pt、70 组不超过 3 pt，不规则非对称跨列网格或百分比与自动宽度混合冲突时仍可能存在更大偏差。 |
