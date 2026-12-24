@@ -1100,6 +1100,12 @@ struct FnLine {
     avail: f32,
     /// Space above this line from paragraph spacing, in pt.
     gap: f32,
+    /// First paragraph `before` of the footnote, stored on its first line only.
+    lead: f32,
+    /// Last paragraph `after` of the footnote, stored on its last line only.
+    trail: f32,
+    /// True on the first laid-out line of a footnote.
+    note_start: bool,
     /// Identifies the source paragraph across page breaks.
     para: usize,
     widow: bool,
@@ -1146,7 +1152,7 @@ struct Ctx {
     /// Page index of every bookmark, so a `PAGEREF` field can print the page it points at.
     page_refs: HashMap<Box<str>, u32>,
     /// Footnote lines per printed number: wrapped lines and their total height.
-    fn_cache: HashMap<u32, (Vec<FnLine>, f32)>,
+    fn_cache: HashMap<u32, Vec<FnLine>>,
     /// Footnotes anchored on the current page, in order of reference.
     fn_page: Vec<u32>,
     /// Footnote lines that did not fit on their page and continue on the next one.
@@ -1297,17 +1303,15 @@ impl Ctx {
     /// Height the footnote area takes on the current page, counting `extra` notes that the line
     /// about to be placed would bring. Zero when the page has no notes.
     fn fn_area(&self, extra: &[u32]) -> f32 {
-        let mut h: f32 = self.fn_carry.iter().map(|l| l.lh + l.gap).sum();
-        for n in &self.fn_page {
-            h += self.fn_cache.get(n).map(|x| x.1).unwrap_or(0.0);
-        }
-        for n in extra {
-            if !self.fn_page.contains(n) {
-                h += self.fn_cache.get(n).map(|x| x.1).unwrap_or(0.0);
-            }
-        }
+        let new_notes = self
+            .fn_page
+            .iter()
+            .copied()
+            .chain(extra.iter().copied().filter(|n| !self.fn_page.contains(n)))
+            .flat_map(|n| self.fn_cache.get(&n).into_iter().flatten());
+        let (h, tail) = note_block(self.fn_carry.iter().chain(new_notes));
         if h > 0.0 {
-            h + self.fn_sep_h()
+            h + tail + self.fn_sep_h()
         } else {
             0.0
         }
@@ -1354,16 +1358,16 @@ impl Ctx {
         if order.is_empty() {
             return 0.0;
         }
-        let mut h: f32 = self.fn_carry.iter().map(|l| l.lh + l.gap).sum();
-        for n in &order[..order.len() - 1] {
-            h += self.fn_cache.get(n).map(|x| x.1).unwrap_or(0.0);
-        }
-        if let Some((cached, _)) = self.fn_cache.get(&order[order.len() - 1]) {
-            if let Some(first) = cached.first() {
-                h += first.lh + first.gap;
-            }
-        }
-        h + self.fn_sep_h()
+        let rest = order[..order.len() - 1]
+            .iter()
+            .flat_map(|n| self.fn_cache.get(n).into_iter().flatten());
+        let last_first = self
+            .fn_cache
+            .get(&order[order.len() - 1])
+            .and_then(|cached| cached.first())
+            .into_iter();
+        let (h, tail) = note_block(self.fn_carry.iter().chain(rest).chain(last_first));
+        h + tail + self.fn_sep_h()
     }
 
     /// Move the page's footnotes into the page: the block is bottom-aligned to the bottom margin.
@@ -1376,15 +1380,17 @@ impl Ctx {
         let has_new = !self.fn_page.is_empty();
         let mut all: Vec<FnLine> = std::mem::take(&mut self.fn_carry);
         for n in std::mem::take(&mut self.fn_page) {
-            if let Some((lines, _)) = self.fn_cache.get(&n) {
+            if let Some(lines) = self.fn_cache.get(&n) {
                 all.extend(lines.iter().cloned());
             }
         }
         if all.is_empty() {
             return;
         }
+        stitch_note_gaps(&mut all);
         let sep_h = self.fn_sep_h();
-        let mut lines_h: f32 = all.iter().map(|l| l.lh + l.gap).sum();
+        let mut lines_h: f32 = all.iter().map(|l| l.lh + l.gap).sum::<f32>()
+            + all.last().map(|l| l.trail).unwrap_or(0.0);
         let has_body = !self.lines.is_empty() || !self.rects.is_empty() || !self.images.is_empty();
         let overflow = sep_h + lines_h > self.y - self.bottom + 0.01;
         let mut take = all.len();
@@ -1410,6 +1416,12 @@ impl Ctx {
                 lines_h -= all[take - 1].lh + all[take - 1].gap;
                 take -= 1;
             }
+        }
+        if overflow {
+            lines_h += all
+                .get(take.saturating_sub(1))
+                .map(|l| l.trail)
+                .unwrap_or(0.0);
         }
         // Word bottom-aligns the lines that fit, including the partial block of a split note.
         let mut y = self.bottom + lines_h;
@@ -3786,6 +3798,38 @@ fn layout_endnote_stream(
 }
 
 /// Lay out every footnote at the body width once; the page pass only moves the lines it needs.
+/// Effective gap above a footnote line: footnote-start lines take `max(prev after, lead)`, the first line takes 0.
+fn eff_note_gap(l: &FnLine, prev_trail: Option<f32>) -> f32 {
+    match prev_trail {
+        None => 0.0,
+        Some(pt) if l.note_start => pt.max(l.lead),
+        Some(_) => l.gap,
+    }
+}
+
+/// Returns (sum of line heights and effective gaps, trailing `after` of the last line).
+fn note_block<'a>(it: impl Iterator<Item = &'a FnLine>) -> (f32, f32) {
+    let mut h = 0.0f32;
+    let mut prev_trail: Option<f32> = None;
+    for l in it {
+        h += l.lh + eff_note_gap(l, prev_trail);
+        prev_trail = Some(l.trail);
+    }
+    (h, prev_trail.unwrap_or(0.0))
+}
+
+fn stitch_note_gaps(lines: &mut [FnLine]) {
+    let mut prev_trail: Option<f32> = None;
+    for (i, l) in lines.iter_mut().enumerate() {
+        l.gap = if i == 0 {
+            0.0
+        } else {
+            eff_note_gap(l, prev_trail)
+        };
+        prev_trail = Some(l.trail);
+    }
+}
+
 fn wrap_footnotes(
     ctx: &mut Ctx,
     src: &HashMap<u32, Vec<Block>>,
@@ -3796,6 +3840,7 @@ fn wrap_footnotes(
     for (&num, blocks) in src {
         let mut out: Vec<FnLine> = Vec::new();
         let mut pending_gap = 0.0f32;
+        let mut last_after = 0.0f32;
         for block in blocks {
             let Block::Para(p) = block else { continue };
             let this_para = para_id;
@@ -3848,6 +3893,7 @@ fn wrap_footnotes(
                     width: 0.0,
                 });
             }
+            let is_note_first = out.is_empty();
             let mut first = true;
             if p.align == Align::Justify {
                 finish_justified(&mut raw, avail);
@@ -3874,15 +3920,25 @@ fn wrap_footnotes(
                     left,
                     avail,
                     gap,
+                    lead: if is_note_first && first {
+                        p.before.max(0.0)
+                    } else {
+                        0.0
+                    },
+                    trail: 0.0,
+                    note_start: is_note_first && first,
                     para: this_para,
                     widow: p.widow,
                 });
                 first = false;
             }
             pending_gap = p.after.max(0.0);
+            last_after = pending_gap;
         }
-        let total: f32 = out.iter().map(|l| l.lh + l.gap).sum();
-        ctx.fn_cache.insert(num, (out, total));
+        if let Some(last) = out.last_mut() {
+            last.trail = last_after;
+        }
+        ctx.fn_cache.insert(num, out);
     }
     ctx.spacing = Spacing::Auto;
 }
