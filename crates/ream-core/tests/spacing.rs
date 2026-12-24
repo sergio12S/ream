@@ -323,3 +323,45 @@ fn snap_to_grid_off_uses_natural_line_height_on_grid_page() {
         "ungridded pitch {pitch_free} must stay below grid pitch {pitch_snap}"
     );
 }
+
+#[test]
+fn contextual_spacing_between_default_style_paragraphs_clears_after_and_before() {
+    let Some(font) = common::font_path() else {
+        return;
+    };
+    let set = ream_core::font::FontSet::new(&font).expect("font");
+    let styles = ream_core::styles::parse_styles(
+        r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"/></w:styles>"#,
+        &ream_core::theme::Theme::default(),
+    );
+    let pitch_for = |ctx1: bool, ctx2: bool| {
+        let c1 = if ctx1 { "<w:contextualSpacing/>" } else { "" };
+        let c2 = if ctx2 { "<w:contextualSpacing/>" } else { "" };
+        let xml = format!(
+            r#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:p><w:pPr><w:spacing w:before="0" w:after="240" w:line="400" w:lineRule="exact"/>{c1}</w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>alpha</w:t></w:r></w:p>
+<w:p><w:pPr><w:spacing w:before="120" w:after="0" w:line="400" w:lineRule="exact"/>{c2}</w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>beta</w:t></w:r></w:p>
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/></w:sectPr>
+</w:body></w:document>"#
+        );
+        let doc = ream_core::doc::parse_document(
+            &xml,
+            &styles,
+            &ream_core::theme::Theme::default(),
+            &HashMap::new(),
+        );
+        let lo = ream_core::layout::layout(&doc, &set, &HashMap::new(), 12.0, &HashMap::new()).0;
+        assert_eq!(lo.pages[0].lines.len(), 2);
+        lo.pages[0].lines[0].baseline - lo.pages[0].lines[1].baseline
+    };
+    let contextual = pitch_for(true, true);
+    let plain = pitch_for(false, false);
+    assert!(
+        (contextual - 20.0).abs() < 0.05,
+        "contextualSpacing between default-style paragraphs drops both before (6pt) and after (12pt): pitch {contextual}"
+    );
+    assert!(
+        (plain - 32.0).abs() < 0.05,
+        "without contextualSpacing max(12pt after, 6pt before) = 12pt on top of 20pt line: pitch {plain}"
+    );
+}

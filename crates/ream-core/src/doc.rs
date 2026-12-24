@@ -278,13 +278,14 @@ struct State {
     in_t: bool,
     rpr_para: bool,
     page: PageSetup,
-    pending_break: bool,
     title_pg: bool,
     /// Finished sections; the last `sectPr` appends on close.
     sec_list: Vec<Section>,
     /// In-paragraph section break: `Block::SectionBreak` follows when the paragraph closes.
     pending_section: Option<usize>,
     in_sect: bool,
+    /// Previous block emitted was a forced `Block::PageBreak`; next paragraph's space-before is suppressed at page top.
+    after_page_break: bool,
     /// `w:type` of the current `sectPr`; empty means nextPage.
     sec_type: String,
     headers: Vec<(String, String)>,
@@ -334,11 +335,11 @@ impl State {
             in_t: false,
             rpr_para: false,
             page: PageSetup::default(),
-            pending_break: false,
             title_pg: false,
             sec_list: Vec::new(),
             pending_section: None,
             in_sect: false,
+            after_page_break: false,
             sec_type: String::new(),
             headers: Vec::new(),
             footers: Vec::new(),
@@ -618,7 +619,11 @@ impl State {
                 // Word writes `_GoBack` on the caret position; it is not a link target.
                 if let Some(n) = attr(e, b"name") {
                     if !n.starts_with("_GoBack") {
-                        self.bookmarks.push(n.into());
+                        if let Some(pb) = self.para.as_mut() {
+                            pb.bookmarks.push(n.into());
+                        } else {
+                            self.bookmarks.push(n.into());
+                        }
                     }
                 }
             }
@@ -728,7 +733,11 @@ impl State {
             }
             b"br" => {
                 if attr(e, b"type").as_deref() == Some("page") {
-                    self.pending_break = true;
+                    // Record the exact position of a forced page break inside the paragraph text;
+                    // `</w:p>` splits runs at this marker so text after the break starts on the new page.
+                    if let Some(rb) = self.run.as_mut() {
+                        rb.text.push('\u{000c}');
+                    }
                 } else if let Some(rb) = self.run.as_mut() {
                     rb.text.push('\n');
                 }
@@ -1246,15 +1255,20 @@ impl State {
             b"endnotePr" => self.in_sect_end_pr = false,
             b"p" => {
                 if let Some(pb) = self.para.take() {
+                    let blocks_len_before = self.blocks.len();
                     // An empty paragraph carrying only a section break takes no line; Word leaves no height either.
                     let only_break = self.pending_section.is_some()
-                        && pb
-                            .runs
-                            .iter()
-                            .all(|r| r.text.is_empty() && r.image.is_none());
+                        && pb.runs.iter().all(|r| {
+                            r.image.is_none()
+                                && r.text.chars().all(|c| c == '\u{000c}' || c.is_whitespace())
+                        });
                     // A table style's `pPr` overrides `docDefaults` inside its cells unless the
                     // paragraph or its `pStyle` declares the same property.
-                    let mut before = pb.before;
+                    let mut before = if self.after_page_break {
+                        0.0
+                    } else {
+                        pb.before
+                    };
                     let mut after = pb.after;
                     let mut line_rule = pb.line_rule;
                     if pb.in_table {
@@ -1316,17 +1330,84 @@ impl State {
                             ns.apply(&mut p, num_id, num_ilvl, left_set, first_set);
                         }
                     }
-                    match self.tbls.last_mut().and_then(|t| t.cell.as_mut()) {
-                        Some(c) => c.paras.push(p),
-                        None if !only_break => self.blocks.push(Block::Para(p)),
-                        None => {}
+                    let in_cell = self.tbls.last().and_then(|t| t.cell.as_ref()).is_some();
+                    if in_cell {
+                        // Inside table cells treat a forced page break as a line break within the cell.
+                        for r in &mut p.runs {
+                            if r.text.contains('\u{000c}') {
+                                r.text = r.text.replace('\u{000c}', "\n");
+                            }
+                        }
                     }
-                    if std::mem::take(&mut self.pending_break) {
-                        self.blocks.push(Block::PageBreak);
+                    // Split runs at forced page breaks so text after a leading or mid-paragraph break
+                    // starts on the new page rather than before it.
+                    let mut segs: Vec<Vec<Run>> = vec![Vec::new()];
+                    for run in std::mem::take(&mut p.runs) {
+                        let mut first_part = true;
+                        for part in run.text.split('\u{000c}') {
+                            if !first_part {
+                                segs.push(Vec::new());
+                            }
+                            first_part = false;
+                            if !part.is_empty() {
+                                let mut r = run.clone();
+                                r.text = part.to_string();
+                                segs.last_mut().unwrap().push(r);
+                            }
+                        }
+                        if run.text.is_empty() && run.image.is_some() {
+                            segs.last_mut().unwrap().push(run);
+                        }
+                    }
+                    let seg_nonempty = |s: &[Run]| {
+                        s.iter().any(|r| {
+                            r.image.is_some() || r.text.chars().any(|c| !c.is_whitespace())
+                        })
+                    };
+                    if segs.len() == 1 || in_cell {
+                        let runs = segs.pop().unwrap_or_default();
+                        let mut p = p;
+                        p.runs = runs;
+                        match self.tbls.last_mut().and_then(|t| t.cell.as_mut()) {
+                            Some(c) => c.paras.push(p),
+                            None if !only_break => self.blocks.push(Block::Para(p)),
+                            None => {}
+                        }
+                    } else {
+                        let nseg = segs.len();
+                        let first_content = segs.iter().position(|s| seg_nonempty(s)).unwrap_or(0);
+                        for (si, runs) in segs.into_iter().enumerate() {
+                            let is_last = si + 1 == nseg;
+                            let content = seg_nonempty(&runs);
+                            if content || (!is_last && runs.iter().any(|r| r.image.is_some())) {
+                                let first_line = si == 0 || si == first_content;
+                                let mut sp = p.clone();
+                                sp.runs = runs;
+                                if !first_line {
+                                    // Continuation lines after a mid-paragraph page break drop first-line
+                                    // indent and space-before, matching Word.
+                                    sp.before = 0.0;
+                                    sp.first_indent = 0.0;
+                                }
+                                if !is_last {
+                                    sp.keep_next = false;
+                                    sp.after = 0.0;
+                                }
+                                if si > 0 {
+                                    sp.bookmarks = Vec::new();
+                                }
+                                self.blocks.push(Block::Para(sp));
+                            }
+                            if !is_last {
+                                self.blocks.push(Block::PageBreak);
+                            }
+                        }
                     }
                     if let Some(k) = self.pending_section.take() {
                         self.blocks.push(Block::SectionBreak(k));
                     }
+                    self.after_page_break = self.blocks.len() > blocks_len_before
+                        && matches!(self.blocks.last(), Some(Block::PageBreak));
                 }
             }
             b"tblGrid" => {

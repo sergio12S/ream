@@ -1170,6 +1170,8 @@ struct Ctx {
     en_flow: bool,
     /// `pages.len()` when continuation separator was last placed; `usize::MAX` when unset.
     en_cont_pages_len: usize,
+    /// Set when the body's last block was a forced `Block::PageBreak`; keeps the trailing blank page Word emits.
+    keep_trailing_break_page: bool,
 }
 
 impl Ctx {
@@ -1357,7 +1359,11 @@ impl Ctx {
             }
         }
         if order.is_empty() {
-            return 0.0;
+            if self.fn_carry.is_empty() {
+                return 0.0;
+            }
+            let (h, tail) = note_block(self.fn_carry.iter());
+            return h + tail + self.fn_sep_h();
         }
         let rest = order[..order.len() - 1]
             .iter()
@@ -1736,7 +1742,13 @@ impl Ctx {
     fn finish(mut self) -> (Vec<Page>, Stats) {
         loop {
             self.flush_notes();
-            if !self.lines.is_empty() || !self.rects.is_empty() || !self.images.is_empty() {
+            let keep_break_page = self.keep_trailing_break_page;
+            self.keep_trailing_break_page = false;
+            if keep_break_page
+                || !self.lines.is_empty()
+                || !self.rects.is_empty()
+                || !self.images.is_empty()
+            {
                 self.pages.push(Page {
                     lines: std::mem::take(&mut self.lines),
                     rects: std::mem::take(&mut self.rects),
@@ -3357,10 +3369,11 @@ fn chain_fits_here(
             break;
         }
         if k > cs {
+            // Empty style key represents the default paragraph style (`w:pStyle` omitted).
             let same_style =
-                q.contextual && q.style_id.is_some() && prev_style == q.style_id.as_deref();
+                q.contextual && prev_style == Some(q.style_id.as_deref().unwrap_or(""));
             let qb = if same_style { 0.0 } else { q.before.max(0.0) };
-            y -= prev_after.max(qb);
+            y -= if same_style { 0.0 } else { prev_after.max(qb) };
         }
         ctx.spacing = para_spacing(q);
         let avail = (ctx.body_w - q.left_indent - q.right_indent).max(1.0);
@@ -3415,7 +3428,7 @@ fn chain_fits_here(
         y = y_local;
         extra_notes = extra_local;
         prev_after = q.after.max(0.0);
-        prev_style = q.style_id.as_deref();
+        prev_style = Some(q.style_id.as_deref().unwrap_or(""));
     }
 
     if fits {
@@ -3476,11 +3489,12 @@ fn layout_blocks(
                 // pushed to a fresh page by flow loses it, which `take == 0` below already does.
                 let same_style = p.contextual
                     && !p.in_table
-                    && p.style_id.is_some()
-                    && ctx.prev_style.as_deref() == p.style_id.as_deref();
+                    && ctx.prev_style.as_deref() == Some(p.style_id.as_deref().unwrap_or(""));
                 // On one page adjacent paragraph spacing is max(after, before); a fresh page top
                 // starts with `pending_after` already cleared, so only space-before applies there.
+                // With `w:contextualSpacing` between matching styles both sides' spacing is ignored.
                 let before = if same_style { 0.0 } else { p.before.max(0.0) };
+                let pending_after = if same_style { 0.0 } else { ctx.pending_after };
                 let keeps_next = |b: &Block| -> bool {
                     match b {
                         Block::Para(q) => !q.in_table && q.keep_next,
@@ -3505,16 +3519,16 @@ fn layout_blocks(
                 // keepNext-bound table), later paragraphs flow by their own keepLines and widow rules.
                 let mut broke_for_chain = false;
                 if !linked_from_prev && p.keep_next && body_page_nonempty {
-                    let start_y = ctx.y - ctx.pending_after.max(before);
+                    let start_y = ctx.y - pending_after.max(before);
                     if !chain_fits_here(ctx, blocks, bi, ce, start_y, fonts, default_pt, nums) {
                         ctx.end_page();
                         broke_for_chain = true;
                     }
                 }
                 ctx.y -= if broke_for_chain {
-                    ctx.pending_after
+                    pending_after
                 } else {
-                    ctx.pending_after.max(before)
+                    pending_after.max(before)
                 };
                 ctx.pending_after = 0.0;
                 let left = p.left_indent;
@@ -3619,18 +3633,20 @@ fn layout_blocks(
                     }
                 }
                 ctx.pending_after = p.after.max(0.0);
-                ctx.prev_style = if p.in_table { None } else { p.style_id.clone() };
+                ctx.prev_style = Some(p.style_id.clone().unwrap_or_default());
                 ctx.spacing = Spacing::Auto;
             }
             Block::Table(t) => {
                 ctx.y -= ctx.pending_after;
                 ctx.pending_after = 0.0;
+                ctx.prev_style = None;
                 layout_table(ctx, t, fonts, default_pt);
                 ctx.pending_after = 0.0;
             }
             Block::Image(img) => {
                 ctx.y -= ctx.pending_after;
                 ctx.pending_after = 0.0;
+                ctx.prev_style = None;
                 let body_w = ctx.body_w;
                 let w = img.w.min(body_w);
                 let h = if img.w > 0.0 {
@@ -3663,9 +3679,8 @@ fn layout_blocks(
             }
             Block::PageBreak => {
                 ctx.pending_after = 0.0;
-                if !ctx.lines.is_empty() || !ctx.rects.is_empty() {
-                    ctx.end_page();
-                }
+                ctx.prev_style = None;
+                ctx.end_page();
             }
             // Section break: flush this section's endnotes when placed at `sectEnd`, then start the
             // next section on a new page. Word ends the page after section-end notes even for `continuous`.
@@ -3932,6 +3947,7 @@ pub fn layout(
             en_cont_after: 0.0,
             en_flow: false,
             en_cont_pages_len: usize::MAX,
+            keep_trailing_break_page: false,
         };
         layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[], None);
         let end_y = c.y;
@@ -4094,6 +4110,7 @@ pub fn layout(
         en_cont_after,
         en_flow: false,
         en_cont_pages_len: usize::MAX,
+        keep_trailing_break_page: false,
     };
     ctx.recalc_top();
     ctx.y = ctx.top;
@@ -4171,6 +4188,7 @@ pub fn layout(
 
     let links = std::mem::take(&mut ctx.links);
     let anchors = std::mem::take(&mut ctx.anchors);
+    ctx.keep_trailing_break_page = matches!(doc.blocks.last(), Some(Block::PageBreak));
     let (mut pages, mut stats) = ctx.finish();
 
     // Lay out the header and footer once at the section body width, then copy to every page of the section.

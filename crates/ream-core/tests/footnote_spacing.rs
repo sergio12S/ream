@@ -157,3 +157,113 @@ fn last_note_after_is_included_in_bottom_alignment() {
         "expected 10 pt upward shift of last note baseline, got {shift}"
     );
 }
+
+#[test]
+fn carried_footnote_reserves_area_on_next_page_without_new_references() {
+    let Some(font) = common::font_path() else {
+        return;
+    };
+    let sx = r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"/></w:styles>"#;
+    let styles = parse_styles(sx, &Theme::default());
+
+    let mut body_p1 = String::new();
+    for i in 0..18 {
+        body_p1.push_str(&format!("<w:r><w:t>BODYA{i:02}</w:t>"));
+        if i == 0 {
+            body_p1.push_str(r#"<w:footnoteReference w:id="1"/>"#);
+        }
+        body_p1.push_str(if i + 1 < 18 {
+            "</w:r><w:r><w:br/></w:r>"
+        } else {
+            "</w:r>"
+        });
+    }
+    let mut body_rest = String::new();
+    for i in 0..45 {
+        body_rest.push_str(&format!("<w:r><w:t>BODYB{i:02}</w:t>"));
+        body_rest.push_str(if i + 1 < 45 {
+            "</w:r><w:r><w:br/></w:r>"
+        } else {
+            "</w:r>"
+        });
+    }
+    let bppr = r#"<w:pPr><w:spacing w:before="0" w:after="0" w:line="400" w:lineRule="exact"/><w:rPr><w:sz w:val="24"/></w:rPr></w:pPr>"#;
+    let body_xml = format!(
+        r#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>{bppr}{body_p1}</w:p><w:p>{bppr}{body_rest}</w:p>{SECT}</w:body></w:document>"#
+    );
+    let mut doc = parse_document(&body_xml, &styles, &Theme::default(), &HashMap::new());
+
+    let mut note_runs = String::new();
+    for i in 0..44 {
+        note_runs.push_str(&format!(
+            "<w:r><w:rPr><w:sz w:val=\"20\"/></w:rPr><w:t>FN{i:02}</w:t>"
+        ));
+        note_runs.push_str(if i + 1 < 44 {
+            "</w:r><w:r><w:br/></w:r>"
+        } else {
+            "</w:r>"
+        });
+    }
+    let fn_xml = format!(
+        r#"<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+           <w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
+           <w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>
+           <w:footnote w:id="1"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr>{note_runs}</w:p></w:footnote>
+           </w:footnotes>"#
+    );
+    let numbers: HashMap<u32, u32> = [(1, 1)].into_iter().collect();
+    doc.footnotes = parse_footnotes(
+        &fn_xml,
+        &styles,
+        &Theme::default(),
+        &HashMap::new(),
+        &HashMap::new(),
+        &numbers,
+    );
+    let set = ream_core::font::FontSet::new(&font).expect("font set");
+    let lay = layout(&doc, &set, &HashMap::new(), 10.0, &HashMap::new()).0;
+
+    assert!(
+        lay.pages.len() <= 4,
+        "carried footnote must not dribble one line per page: pages={}",
+        lay.pages.len()
+    );
+    assert!(lay.pages.len() >= 2);
+    let p2 = &lay.pages[1];
+    let fn_lines: Vec<f32> = p2
+        .lines
+        .iter()
+        .filter(|l| {
+            l.glyphs
+                .iter()
+                .map(|g| g.ch)
+                .collect::<String>()
+                .contains("FN")
+        })
+        .map(|l| l.baseline)
+        .collect();
+    let body_lines: Vec<f32> = p2
+        .lines
+        .iter()
+        .filter(|l| {
+            l.glyphs
+                .iter()
+                .map(|g| g.ch)
+                .collect::<String>()
+                .contains("BODY")
+        })
+        .map(|l| l.baseline)
+        .collect();
+    assert!(
+        fn_lines.len() >= 8,
+        "carried footnote lines should finish together on page 2, got {} lines",
+        fn_lines.len()
+    );
+    assert!(!body_lines.is_empty(), "page 2 also holds body lines");
+    let min_body = body_lines.iter().cloned().fold(f32::INFINITY, f32::min);
+    let max_fn = fn_lines.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+    assert!(
+        min_body > max_fn + 2.0,
+        "page 2 body lines must sit above carried footnote block (min body {min_body}, max footnote {max_fn})"
+    );
+}
