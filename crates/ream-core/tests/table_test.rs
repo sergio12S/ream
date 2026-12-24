@@ -1602,3 +1602,59 @@ fn cell_first_paragraph_before_survives_explicit_page_break() {
         top - bot
     );
 }
+
+#[test]
+fn cell_wrap_inset_zero_for_autofit_dxa_tables() {
+    // Autofit tables with absolute tblW wrap cell text from border centers (inset = 0),
+    // whereas fixed tables wrap inside half-border inner faces.
+    let tbl_xml = |layout: &str, tw: u32| {
+        body(&format!(
+            r#"<w:tbl><w:tblPr><w:tblW w:w="{tw}" w:type="dxa"/>{layout}<w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="{tw}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="{tw}" w:type="dxa"/><w:tcBorders><w:left w:val="single" w:sz="24" w:space="0"/><w:right w:val="single" w:sz="24" w:space="0"/></w:tcBorders></w:tcPr><w:p><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>alpha beta gamma</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
+        ))
+    };
+    let parse_lines = |xml: &str| -> Option<(usize, f32)> {
+        let doc = parse_document(
+            xml,
+            &StyleTable::default(),
+            &Theme::default(),
+            &std::collections::HashMap::<String, usize>::new(),
+        );
+        let (lo, _) = lay(&doc)?;
+        let lines: Vec<_> = lo.pages[0]
+            .lines
+            .iter()
+            .filter(|l| !l.glyphs.is_empty())
+            .collect();
+        let n = lines.len();
+        let span = if n == 1 {
+            let gs = &lines[0].glyphs;
+            let first = gs.iter().map(|g| g.x).fold(f32::MAX, f32::min);
+            let last = gs.iter().map(|g| g.x + g.adv).fold(f32::MIN, f32::max);
+            last - first
+        } else {
+            0.0
+        };
+        Some((n, span))
+    };
+
+    let Some((n_ref, span)) = parse_lines(&tbl_xml("", 8000)) else {
+        return;
+    };
+    assert_eq!(n_ref, 1, "reference cell should fit on one line");
+    assert!(span > 20.0, "unexpected reference span {span}");
+    // Cell padding is 5.4pt on each side (10.8pt total); 3pt borders give a 3.0pt edge_inset.
+    let tw = ((span + 0.2 + 10.8) * 20.0).ceil() as u32;
+
+    let Some((n_auto, _)) = parse_lines(&tbl_xml("", tw)) else {
+        panic!("autofit layout failed");
+    };
+    assert_eq!(n_auto, 1, "autofit dxa cell should keep text on one line");
+
+    let Some((n_fixed, _)) = parse_lines(&tbl_xml(r#"<w:tblLayout w:type="fixed"/>"#, tw)) else {
+        panic!("fixed layout failed");
+    };
+    assert_eq!(
+        n_fixed, 2,
+        "fixed cell must subtract 3pt half-border inset and wrap"
+    );
+}

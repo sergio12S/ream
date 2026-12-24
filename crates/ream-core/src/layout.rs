@@ -2444,7 +2444,8 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     tbl.border.inner
                 }),
             ];
-            // Cell widths span border centers; text wraps inside the half-border inner faces.
+            // Cell widths span border centers. Fixed and percentage-width tables wrap text inside
+            // half-border inner faces; absolute-width autofit tables wrap from border centers.
             let edge_inset = (edges[1] + edges[3]) * 0.5;
             let mut lines: Vec<CellLine> = Vec::new();
             for (pi, p) in cell.paras.iter().enumerate() {
@@ -2464,8 +2465,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         prev.after.max(0.0).max(p.before.max(0.0))
                     }
                 };
-                let inset = if !tbl.fixed_layout && cell.width.is_none() && cell.width_pct.is_none()
-                {
+                let inset = if !tbl.fixed_layout && tbl.pct.is_none() {
                     0.0
                 } else {
                     edge_inset
@@ -2561,7 +2561,15 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     gap_before: 0.0,
                     rule: LineRule::Auto,
                     left: 0.0,
-                    width: (w - c_l - c_r - edge_inset).max(1.0),
+                    width: (w
+                        - c_l
+                        - c_r
+                        - if tbl.fixed_layout || tbl.pct.is_some() {
+                            edge_inset
+                        } else {
+                            0.0
+                        })
+                    .max(1.0),
                     para_start: true,
                     widow: false,
                 });
@@ -3386,7 +3394,7 @@ fn first_table_row_h(
             w = cell.width.unwrap_or(ctx.body_w);
         }
         col += span;
-        let inset = if !tbl.fixed_layout && cell.width.is_none() && cell.width_pct.is_none() {
+        let inset = if !tbl.fixed_layout && tbl.pct.is_none() {
             0.0
         } else {
             tbl.border.inner
