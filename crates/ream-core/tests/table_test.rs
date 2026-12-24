@@ -142,9 +142,9 @@ fn row_height_and_exact_rule() {
 #[test]
 fn layout_places_table_rows_and_borders() {
     let xml = body(
-        r#"<w:tbl><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>
-        <w:tr><w:tc><w:p><w:r><w:t>甲乙</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>丙丁</w:t></w:r></w:p></w:tc></w:tr>
-        <w:tr><w:tc><w:p><w:r><w:t>戊</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>己</w:t></w:r></w:p></w:tc></w:tr>
+        r#"<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>
+        <w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>甲乙</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>丙丁</w:t></w:r></w:p></w:tc></w:tr>
+        <w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>戊</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>己</w:t></w:r></w:p></w:tc></w:tr>
         </w:tbl>"#,
     );
     let doc = parse_document(
@@ -644,9 +644,9 @@ fn table_indent_compat15_places_border_at_indent() {
 fn table_jc_center_and_right_align_in_body_width() {
     for jc in ["center", "right"] {
         let xml = body(&format!(
-            r#"<w:tbl><w:tblPr><w:jc w:val="{jc}"/></w:tblPr>
+            r#"<w:tbl><w:tblPr><w:jc w:val="{jc}"/><w:tblW w:w="4000" w:type="dxa"/></w:tblPr>
             <w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>
-            <w:tr><w:tc><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
+            <w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
         ));
         let doc = parse_document(
             &xml,
@@ -924,4 +924,337 @@ fn table_cell_footnote_moves_with_row_when_page_bottom_is_tight() {
             "row and its footnote must land together on page 2"
         );
     }
+}
+
+#[test]
+fn table_width_parsing_handles_auto_pct_and_default_type() {
+    let xml = body(
+        r#"<w:tbl>
+            <w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/></w:tblPr>
+            <w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
+            <w:tr>
+                <w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="1234"/></w:tcPr><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="1500" w:type="pct"/></w:tcPr><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc>
+            </w:tr>
+        </w:tbl>
+        <w:tbl>
+            <w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="autofit"/></w:tblPr>
+            <w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>
+            <w:tr><w:tc><w:p><w:r><w:t>d</w:t></w:r></w:p></w:tc></w:tr>
+        </w:tbl>"#,
+    );
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let mut tables = doc.tables();
+    let t0 = tables.next().expect("first table");
+    assert_eq!(t0.width, None);
+    assert_eq!(t0.pct, None);
+    assert!(t0.fixed_layout);
+    let cs = &t0.row_items[0].cells;
+    assert_eq!((cs[0].width, cs[0].width_pct), (None, None));
+    assert!((cs[1].width.unwrap() - 61.7).abs() < 1e-4);
+    assert_eq!(cs[1].width_pct, None);
+    assert_eq!(cs[2].width, None);
+    assert!((cs[2].width_pct.unwrap() - 0.3).abs() < 1e-6);
+
+    let t1 = tables.next().expect("second table");
+    assert!((t1.pct.unwrap() - 1.0).abs() < 1e-6);
+    assert_eq!(t1.width, None);
+    assert!(!t1.fixed_layout);
+    assert_eq!(t1.row_items[0].cells[0].width, None);
+}
+
+#[test]
+fn table_auto_layout_distributes_dxa_target_by_content() {
+    // Three columns of equal gridCol but different content, all tcW auto, tblW dxa 9000 (450pt).
+    let xml = body(
+        r#"<w:tbl>
+            <w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr>
+            <w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>
+            <w:tr>
+                <w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:r><w:t>中文字符中文字符中文字符中文字符</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:r><w:t>短</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:r><w:t>中等长度</w:t></w:r></w:p></w:tc>
+            </w:tr>
+        </w:tbl>"#,
+    );
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let Some((lo, _)) = lay(&doc) else { return };
+    let page = &lo.pages[0];
+    // Three row-0 cell frames come first among rects.
+    let r0: Vec<f32> = page.rects.iter().take(3).map(|r| r.w).collect();
+    assert_eq!(r0.len(), 3);
+    assert!(
+        r0[0] > r0[2] && r0[2] > r0[1],
+        "auto widths should follow content: {r0:?}"
+    );
+    let total: f32 = r0.iter().sum();
+    assert!(
+        (total - 450.0).abs() < 0.5,
+        "auto table must fill tblW dxa 9000 (450pt): {total} ({r0:?})"
+    );
+}
+
+#[test]
+fn table_auto_layout_respects_dxa_tcw_columns() {
+    // d13 probe shape: tcW dxa 1500 + auto + tcW dxa 2000 with tblW dxa 9000 -> dxa columns stay at tcW.
+    let xml = body(
+        r#"<w:tbl>
+            <w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr>
+            <w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>
+            <w:tr>
+                <w:tc><w:tcPr><w:tcW w:w="1500" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>短</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:r><w:t>alpha beta gamma delta epsilon zeta eta theta</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>中等内容文本</w:t></w:r></w:p></w:tc>
+            </w:tr>
+        </w:tbl>"#,
+    );
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let Some((lo, _)) = lay(&doc) else { return };
+    let r0: Vec<f32> = lo.pages[0].rects.iter().take(3).map(|r| r.w).collect();
+    assert!(
+        (r0[0] - 75.0).abs() < 0.2,
+        "tcW dxa 1500 column should stay 75pt: {r0:?}"
+    );
+    assert!(
+        (r0[2] - 100.0).abs() < 0.2,
+        "tcW dxa 2000 column should stay 100pt: {r0:?}"
+    );
+    assert!(
+        (r0[0] + r0[1] + r0[2] - 450.0).abs() < 0.5,
+        "total width must remain 450pt: {r0:?}"
+    );
+}
+
+#[test]
+fn table_auto_tblw_shrinks_to_content_and_honors_jc() {
+    // tblW omitted / auto with tcW auto: table shrinks to preferred content width, jc shifts x.
+    let make = |jc: &str| {
+        let jc_xml = if jc.is_empty() {
+            String::new()
+        } else {
+            format!(r#"<w:jc w:val="{jc}"/>"#)
+        };
+        let xml = body(&format!(
+            r#"<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>{jc_xml}</w:tblPr>
+            <w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>
+            <w:tr><w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:r><w:t>短</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
+        ));
+        parse_document(
+            &xml,
+            &StyleTable::default(),
+            &Theme::default(),
+            &std::collections::HashMap::<String, usize>::new(),
+        )
+    };
+    let body_w = make("").page.body_width();
+    let mut xs = Vec::new();
+    for jc in ["", "center", "right"] {
+        let doc = make(jc);
+        let Some((lo, _)) = lay(&doc) else { return };
+        let r = &lo.pages[0].rects[0];
+        assert!(
+            r.w < 80.0,
+            "auto tblW single short cell should shrink well below grid 200pt: {}",
+            r.w
+        );
+        xs.push((jc, r.x, r.w));
+    }
+    let w = xs[0].2;
+    let (center_x, right_x) = (xs[1].1, xs[2].1);
+    assert!(
+        (center_x - (body_w - w) * 0.5).abs() < 0.2,
+        "center offset: {center_x}, w={w}, body_w={body_w}"
+    );
+    assert!(
+        (right_x - (body_w - w)).abs() < 0.2,
+        "right offset: {right_x}"
+    );
+}
+
+#[test]
+fn table_fixed_layout_uses_tcw_over_unequal_grid() {
+    // Fixed layout where explicit dxa tcW overrides unequal tblGrid: tcW [1500,4500] -> [75pt, 225pt].
+    let xml = body(
+        r#"<w:tbl>
+            <w:tblPr><w:tblLayout w:type="fixed"/><w:tblW w:w="0" w:type="auto"/></w:tblPr>
+            <w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="2000"/></w:tblGrid>
+            <w:tr>
+                <w:tc><w:tcPr><w:tcW w:w="1500" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc>
+            </w:tr>
+        </w:tbl>"#,
+    );
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let Some((lo, _)) = lay(&doc) else { return };
+    let r0: Vec<f32> = lo.pages[0].rects.iter().take(2).map(|r| r.w).collect();
+    assert!(
+        (r0[0] - 75.0).abs() < 0.1 && (r0[1] - 225.0).abs() < 0.1,
+        "fixed tcW dxa overrides tblGrid: {r0:?}"
+    );
+}
+
+#[test]
+fn table_auto_span_cell_expands_group_width() {
+    // h04-like shape: tblW auto, row 0 has gridSpan=2 long text cell, row 1 has narrow cells.
+    let long = "跨列合并单元格内容撑开列宽测试文本段落";
+    let xml = body(&format!(
+        r#"<w:tbl>
+            <w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>
+            <w:tblGrid><w:gridCol w:w="500"/><w:gridCol w:w="500"/><w:gridCol w:w="500"/></w:tblGrid>
+            <w:tr>
+                <w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>{long}</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:r><w:t>尾</w:t></w:r></w:p></w:tc>
+            </w:tr>
+            <w:tr>
+                <w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:r><w:t>乙</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:r><w:t>丙</w:t></w:r></w:p></w:tc>
+            </w:tr>
+        </w:tbl>"#
+    ));
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let Some((lo, _)) = lay(&doc) else { return };
+    let r_row1: Vec<f32> = lo.pages[0]
+        .rects
+        .iter()
+        .skip(2)
+        .take(3)
+        .map(|r| r.w)
+        .collect();
+    assert_eq!(r_row1.len(), 3);
+    let pair_sum = r_row1[0] + r_row1[1];
+    // Group width must cover the merged cell's preferred single-line text width plus padding.
+    assert!(
+        pair_sum > 180.0,
+        "span group width should fit long merged text on one line: {pair_sum} ({r_row1:?})"
+    );
+    assert_eq!(
+        lo.pages[0].lines.len(),
+        5,
+        "all cells should stay single-line without forced wrapping: {} lines",
+        lo.pages[0].lines.len()
+    );
+}
+
+#[test]
+fn table_fixed_complex_span_preserves_grid_columns() {
+    // Fixed table with narrow spacer columns in tblGrid and full-width gridSpan banner rows:
+    // column widths must stay on tblGrid rather than averaging banner tcW or content words.
+    let xml = body(
+        r#"<w:tbl>
+            <w:tblPr><w:tblLayout w:type="fixed"/><w:tblW w:w="4000" w:type="dxa"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr>
+            <w:tblGrid><w:gridCol w:w="600"/><w:gridCol w:w="100"/><w:gridCol w:w="2500"/><w:gridCol w:w="800"/></w:tblGrid>
+            <w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/><w:gridSpan w:val="4"/></w:tcPr><w:p><w:r><w:t>BANNER</w:t></w:r></w:p></w:tc></w:tr>
+            <w:tr><w:tc><w:tcPr><w:tcW w:w="700" w:type="dxa"/><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>long merged label text here</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="2500" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>unbreakablelongwordcontent</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="800" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>C</w:t></w:r></w:p></w:tc></w:tr>
+            <w:tr><w:tc><w:tcPr><w:tcW w:w="600" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="100" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="2500" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="800" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>d</w:t></w:r></w:p></w:tc></w:tr>
+        </w:tbl>"#,
+    );
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let Some((lo, _)) = lay(&doc) else {
+        panic!("layout failed")
+    };
+    let mut rows_y: Vec<f32> = lo.pages[0].rects.iter().map(|r| r.y).collect();
+    rows_y.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    rows_y.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+    let mut found: Vec<Vec<f32>> = Vec::new();
+    for y in &rows_y {
+        let mut row_r: Vec<_> = lo.pages[0]
+            .rects
+            .iter()
+            .filter(|r| (r.y - *y).abs() < 0.5)
+            .collect();
+        row_r.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+        if row_r.len() == 4 {
+            found.push(row_r.iter().map(|r| r.w).collect());
+        }
+    }
+    assert!(!found.is_empty(), "expected a 4-column grid row in rects");
+    let widths = &found[0];
+    let want = [30.0f32, 5.0, 125.0, 40.0];
+    for (w, e) in widths.iter().zip(want.iter()) {
+        assert!(
+            (w - e).abs() < 0.2,
+            "fixed grid column drifted: got {widths:?}, want {want:?}"
+        );
+    }
+}
+
+#[test]
+fn table_auto_pct_cells_respect_nonuniform_tblgrid_proportions() {
+    // Autofit table with non-uniform tblGrid proportions and disagreeing cell tcW pct values:
+    // Word keeps tblGrid column proportions scaled to the percentage tblW.
+    let xml = body(
+        r#"<w:tbl>
+            <w:tblPr><w:tblW w:w="4000" w:type="pct"/></w:tblPr>
+            <w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="3000"/><w:gridCol w:w="1800"/></w:tblGrid>
+            <w:tr>
+                <w:tc><w:tcPr><w:tcW w:w="250" w:type="pct"/></w:tcPr><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="4500" w:type="pct"/></w:tcPr><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc>
+                <w:tc><w:tcPr><w:tcW w:w="250" w:type="pct"/></w:tcPr><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc>
+            </w:tr>
+        </w:tbl>"#,
+    );
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let body_w = doc.page.body_width();
+    let Some((lo, _)) = lay(&doc) else {
+        panic!("layout failed")
+    };
+    let mut rs: Vec<_> = lo.pages[0].rects.iter().collect();
+    rs.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+    assert_eq!(rs.len(), 3);
+    let widths: Vec<f32> = rs.iter().map(|r| r.w).collect();
+    let total = widths.iter().sum::<f32>();
+    assert!(
+        (widths[0] / total - 0.2).abs() < 0.01,
+        "col0 ratio wrong: {widths:?}"
+    );
+    assert!(
+        (widths[1] / total - 0.5).abs() < 0.01,
+        "col1 ratio wrong: {widths:?}"
+    );
+    assert!(
+        (widths[2] / total - 0.3).abs() < 0.01,
+        "col2 ratio wrong: {widths:?}"
+    );
+    let want_total = body_w * 0.8;
+    assert!(
+        (total - want_total).abs() < 1.5,
+        "table total width {total} vs expected {want_total}"
+    );
 }

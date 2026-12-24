@@ -760,15 +760,32 @@ impl State {
             }
             b"tblW" => {
                 if let Some(t) = self.tbls.last_mut() {
-                    if let Some(v) = attr(e, b"type") {
-                        if v == "pct" {
-                            if let Some(p) = attr(e, b"w").and_then(|x| x.parse::<f32>().ok()) {
+                    match attr(e, b"type").as_deref() {
+                        Some("pct") => {
+                            if let Some(p) = attr(e, b"w")
+                                .and_then(|x| x.parse::<f32>().ok())
+                                .filter(|p| *p > 0.0)
+                            {
                                 t.table.pct = Some(p / 5000.0);
+                                t.table.width = None;
                             }
-                        } else if let Some(w) = twips(e, b"w") {
-                            t.table.width = Some(w);
+                        }
+                        Some("auto") => {
+                            t.table.width = None;
+                            t.table.pct = None;
+                        }
+                        _ => {
+                            if let Some(w) = twips(e, b"w").filter(|w| *w > 0.0) {
+                                t.table.width = Some(w);
+                                t.table.pct = None;
+                            }
                         }
                     }
+                }
+            }
+            b"tblLayout" => {
+                if let Some(t) = self.tbls.last_mut() {
+                    t.table.fixed_layout = attr(e, b"type").as_deref() == Some("fixed");
                 }
             }
             b"tblInd" => {
@@ -828,9 +845,23 @@ impl State {
             b"tcW" => {
                 if let Some(t) = self.tbls.last_mut() {
                     if let Some(c) = t.cell.as_mut() {
-                        if let Some(v) = attr(e, b"type") {
-                            if v != "pct" {
-                                c.width = twips(e, b"w");
+                        match attr(e, b"type").as_deref() {
+                            Some("pct") => {
+                                if let Some(p) = attr(e, b"w")
+                                    .and_then(|x| x.parse::<f32>().ok())
+                                    .filter(|p| *p > 0.0)
+                                {
+                                    c.width_pct = Some(p / 5000.0);
+                                }
+                                c.width = None;
+                            }
+                            Some("auto") => {
+                                c.width = None;
+                                c.width_pct = None;
+                            }
+                            _ => {
+                                c.width_pct = None;
+                                c.width = twips(e, b"w").filter(|w| *w > 0.0);
                             }
                         }
                     }

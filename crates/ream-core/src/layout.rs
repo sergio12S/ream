@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::font::{FontSet, Metrics};
 use crate::model::{
-    Align, Block, Doc, Format, Leader, LineRule, PageSetup, Section, TabAlign, TabStop, Table,
-    VAlign, Vert,
+    Align, Block, Cell, Doc, Format, Leader, LineRule, PageSetup, Section, TabAlign, TabStop,
+    Table, VAlign, Vert,
 };
 
 /// Marker for `Glyph::note` on glyphs that carry no footnote reference.
@@ -1781,35 +1781,464 @@ struct CellBox {
     vm_offset_y: f32,
 }
 
-fn resolve_cols(tbl: &Table, body_w: f32) -> Vec<f32> {
-    let cols = if tbl.cols.is_empty() {
-        let mut n = 1usize;
-        for r in &tbl.row_items {
-            n = n.max(r.cells.iter().map(|c| c.span.max(1)).sum());
+/// Preferred (`max`, unwrapped) and minimum (`min`, longest unbreakable token) content widths
+/// of one paragraph in pt, measured with the same advances as `wrap_runs` and no cell padding.
+fn para_content_min_max(
+    p: &crate::model::Paragraph,
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+    refs: &HashMap<Box<str>, u32>,
+    default_tab: f32,
+) -> (f32, f32) {
+    let ea_space = p.runs.iter().any(|r| r.text.chars().any(is_cjk));
+    // Flatten into (ch, advance, size, is_image); skip characters without a drawable glyph like wrap_runs.
+    let mut atoms: Vec<(char, f32, f32, bool)> = Vec::new();
+    for run in &p.runs {
+        if let Some(img) = &run.image {
+            if img.w > 0.0 {
+                atoms.push(('\u{fffc}', img.w, 0.0, true));
+            }
+            continue;
         }
-        let total = tbl.width.or(tbl.pct.map(|p| p * body_w)).unwrap_or(body_w);
-        vec![total / n as f32; n]
-    } else {
-        tbl.cols.clone()
-    };
-
-    // Grid columns and cells disagree on width: cells win.
-    let uniform = cols
-        .first()
-        .map(|w| cols.iter().all(|x| (x - w).abs() < 0.01))
-        .unwrap_or(false);
-    if uniform {
-        for r in &tbl.row_items {
-            if r.cells.is_empty() || !r.cells.iter().all(|c| c.span == 1 && c.width.is_some()) {
+        let base = run
+            .format
+            .size_hp
+            .map(|v| v as f32 / 2.0)
+            .unwrap_or(default_pt);
+        let raw = field_text(run, refs);
+        let text = if raw.contains('\u{2}') || raw.contains('\u{3}') {
+            std::borrow::Cow::Owned(raw.replace(['\u{2}', '\u{3}'], ""))
+        } else {
+            raw
+        };
+        for ch in text.chars() {
+            if ch == '\n' || ch == '\t' {
+                atoms.push((ch, 0.0, 0.0, false));
                 continue;
             }
-            let widths: Vec<f32> = r.cells.iter().map(|c| c.width.unwrap()).collect();
-            if widths.iter().any(|w| (w - widths[0]).abs() > 0.01) {
-                return widths;
+            let slot = fonts.resolve_char(&run.format, ch, ea_space).0;
+            let size = run_glyph_metrics(
+                base,
+                run.format.vert,
+                run.format.position,
+                fonts.cjk_face[slot],
+            )
+            .0;
+            let adv = fonts
+                .faces
+                .get(slot)
+                .and_then(|f| f.as_ref())
+                .and_then(|f| f.glyph_index(ch))
+                .map(|g| {
+                    if ea_space && ch == ' ' {
+                        size * 0.5
+                    } else {
+                        fonts.advance(slot, g.0, size)
+                    }
+                });
+            if let Some(a) = adv {
+                atoms.push((ch, a, size, false));
             }
         }
     }
-    cols
+
+    let mut seg_min = 0.0f32;
+    let mut seg_max = 0.0f32;
+    let mut tok_w = 0.0f32;
+    let mut cur_seg_w = 0.0f32;
+    let mut prev_ch: Option<char> = None;
+    let step = default_tab.max(1.0);
+
+    for i in 0..atoms.len() {
+        let (ch, adv, size, is_img) = atoms[i];
+        if is_img {
+            cur_seg_w += adv;
+            tok_w += adv;
+            continue;
+        }
+        if ch == '\n' {
+            seg_min = seg_min.max(tok_w);
+            seg_max = seg_max.max(cur_seg_w);
+            tok_w = 0.0;
+            cur_seg_w = 0.0;
+            prev_ch = None;
+            continue;
+        }
+        if ch == '\t' {
+            cur_seg_w = ((cur_seg_w / step).floor() + 1.0) * step;
+            seg_min = seg_min.max(tok_w);
+            tok_w = 0.0;
+            prev_ch = None;
+            continue;
+        }
+        let gap = match prev_ch {
+            Some(prev)
+                if p.auto_space && (is_cjk(prev) != is_cjk(ch)) && (is_cjk(ch) || is_cjk(prev)) =>
+            {
+                let adj = if is_cjk(ch) {
+                    prev.is_ascii_alphanumeric()
+                } else {
+                    ch.is_ascii_alphanumeric()
+                };
+                if adj {
+                    size * 0.25
+                } else {
+                    0.0
+                }
+            }
+            _ => 0.0,
+        };
+        cur_seg_w += gap + adv;
+        if ch == ' ' {
+            seg_min = seg_min.max(tok_w);
+            tok_w = 0.0;
+            prev_ch = Some(' ');
+            continue;
+        }
+        tok_w += gap + adv;
+
+        let can_break = match atoms.get(i + 1).map(|a| a.0) {
+            None => false,
+            Some(' ' | '\t' | '\n') => true,
+            Some(next) if NO_LINE_START.contains(&next) => false,
+            _ if NO_LINE_END.contains(&ch) => false,
+            _ if ch == '-' || ch == '/' || is_cjk(ch) => true,
+            Some(next) if is_cjk(next) => true,
+            _ => false,
+        };
+        if can_break {
+            seg_min = seg_min.max(tok_w);
+            tok_w = 0.0;
+        }
+        prev_ch = Some(ch);
+    }
+    (seg_min.max(tok_w), seg_max.max(cur_seg_w))
+}
+
+/// Cell minimum and preferred content widths in twips, including left/right cell padding and indents.
+fn cell_content_bounds_tw(
+    cell: &Cell,
+    tbl: &Table,
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+    refs: &HashMap<Box<str>, u32>,
+    default_tab: f32,
+) -> (f64, f64) {
+    let mut mn = 0.0f64;
+    let mut mx = 0.0f64;
+    for p in &cell.paras {
+        let (pmn, pmx) = para_content_min_max(p, fonts, default_pt, refs, default_tab);
+        let ind = (p.left_indent + p.right_indent).max(0.0) as f64;
+        mn = mn.max(pmn as f64 + ind);
+        mx = mx.max(pmx as f64 + p.first_indent.max(0.0) as f64 + ind);
+    }
+    let pad = (cell.pad_l.unwrap_or(tbl.cell_pad_l) + cell.pad_r.unwrap_or(tbl.cell_pad_r)) as f64;
+    // Small slack on preferred width absorbs integer-twip rounding during column resolution.
+    ((mn + pad) * 20.0, (mx + pad) * 20.0 + 4.0)
+}
+
+/// Column widths in pt from `tblW`, `tblLayout`, `tcW`, `tblGrid` and cell content, following Word's
+/// `fixed` and `autofit` layout rules. Fixed tables use `tcW`/`tblGrid` geometry only; autofit tables
+/// balance content bounds, pinned `dxa`/`pct` columns, and `gridSpan` group constraints.
+fn resolve_cols(
+    tbl: &Table,
+    body_w: f32,
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+    refs: &HashMap<Box<str>, u32>,
+    default_tab: f32,
+) -> Vec<f32> {
+    let mut ncols = tbl.cols.len().max(1);
+    for r in &tbl.row_items {
+        ncols = ncols.max(r.cells.iter().map(|c| c.span.max(1)).sum());
+    }
+    let fixed = tbl.fixed_layout;
+    let mut col_min = vec![0.0f64; ncols];
+    let mut col_min_c = vec![0.0f64; ncols];
+    let mut col_max = vec![0.0f64; ncols];
+    let mut is_dxa = vec![false; ncols];
+    let mut is_pct = vec![false; ncols];
+    let mut pct_frac = vec![0.0f64; ncols];
+    let mut spans: Vec<(usize, usize, f64, f64, bool, bool)> = Vec::new();
+
+    for r in &tbl.row_items {
+        let mut ci = 0usize;
+        for cell in &r.cells {
+            let sp = cell.span.max(1);
+            let (cmin_c, cmax_c) =
+                cell_content_bounds_tw(cell, tbl, fonts, default_pt, refs, default_tab);
+            let dxa_tw = cell.width.filter(|w| *w > 0.0).map(|w| w as f64 * 20.0);
+            let pct = cell.width_pct.filter(|p| *p > 0.0).map(|p| p as f64);
+            let is_dx = dxa_tw.is_some();
+            let is_pc = pct.is_some();
+            if sp == 1 && ci < ncols {
+                col_min_c[ci] = col_min_c[ci].max(cmin_c);
+                if let Some(tw) = dxa_tw {
+                    col_min[ci] = col_min[ci].max(tw);
+                    col_max[ci] = col_max[ci].max(tw);
+                    is_dxa[ci] = true;
+                } else if let Some(frac) = pct {
+                    is_pct[ci] = true;
+                    pct_frac[ci] = pct_frac[ci].max(frac);
+                    col_min[ci] = col_min[ci].max(cmin_c);
+                    col_max[ci] = col_max[ci].max(cmax_c);
+                } else {
+                    col_min[ci] = col_min[ci].max(cmin_c);
+                    col_max[ci] = col_max[ci].max(cmax_c);
+                }
+            }
+            if sp > 1 && ci < ncols {
+                let gmin = match dxa_tw {
+                    Some(tw) => cmin_c.min(tw),
+                    None => cmin_c,
+                };
+                spans.push((ci, sp, gmin, cmax_c, is_dx, is_pc));
+            }
+            ci += sp;
+        }
+    }
+
+    let auto_w = !(tbl.width.is_some_and(|w| w > 0.0) || tbl.pct.is_some_and(|p| p > 0.0));
+    let outer_tw = (tbl.border.outer.max(0.0) as f64) * 20.0;
+    let cap_tw = (body_w.max(1.0) as f64) * 20.0 + outer_tw;
+    let base_tw = ((body_w - tbl.border.outer).max(1.0) as f64) * 20.0;
+    let target: f64 = if let Some(w) = tbl.width.filter(|w| *w > 0.0) {
+        w as f64 * 20.0
+    } else if let Some(p) = tbl.pct.filter(|p| *p > 0.0) {
+        p as f64 * base_tw
+    } else {
+        0.0
+    };
+
+    let interp = |mins: &[f64], maxs: &[f64], t: f64| -> Vec<f64> {
+        let smn: f64 = mins.iter().sum();
+        let smx: f64 = maxs.iter().sum();
+        if smx <= 1e-6 {
+            vec![t / ncols as f64; ncols]
+        } else if t >= smx - 1e-6 {
+            maxs.iter().map(|m| m * t / smx).collect()
+        } else if t >= smn {
+            let f = if smx > smn {
+                (t - smn) / (smx - smn)
+            } else {
+                0.0
+            };
+            mins.iter()
+                .zip(maxs)
+                .map(|(a, b)| a + (b - a) * f)
+                .collect()
+        } else {
+            mins.iter().map(|m| m * t / smn.max(1e-6)).collect()
+        }
+    };
+
+    if fixed {
+        let fmax: Vec<f64> = (0..ncols)
+            .map(|j| {
+                let gw = tbl.cols.get(j).copied().unwrap_or(0.0) as f64 * 20.0;
+                if is_dxa[j] {
+                    col_max[j]
+                } else if is_pct[j] && !auto_w {
+                    pct_frac[j] * target
+                } else if gw > 0.0 {
+                    gw
+                } else if !auto_w && target > 0.0 {
+                    0.0
+                } else {
+                    col_max[j]
+                }
+            })
+            .collect();
+        let t_eff = if auto_w {
+            fmax.iter().sum::<f64>()
+        } else {
+            target
+        };
+        if t_eff <= 1e-6 {
+            let fb: Vec<f64> = (0..ncols)
+                .map(|j| tbl.cols.get(j).copied().unwrap_or(0.0) as f64 * 20.0)
+                .collect();
+            if fb.iter().sum::<f64>() > 0.0 {
+                return fb.iter().map(|x| (x / 20.0) as f32).collect();
+            }
+            let tot = t_eff.max(1.0);
+            return vec![(tot / ncols as f64 / 20.0) as f32; ncols];
+        }
+        let w = interp(&fmax, &fmax, t_eff);
+        let mut ri: Vec<i64> = w.iter().map(|x| (x.round() as i64).max(1)).collect();
+        if !ri.is_empty() {
+            ri[0] = (ri[0] + t_eff.round() as i64 - ri.iter().sum::<i64>()).max(1);
+        }
+        return ri.into_iter().map(|t| (t as f64 / 20.0) as f32).collect();
+    }
+
+    // Percentage cells pin to their fraction of a specified table width; when `tblGrid` already
+    // defines non-uniform columns, its proportions govern percentage columns instead.
+    let non_unif_grid = if tbl.cols.len() >= 2 {
+        let mx = tbl.cols.iter().copied().fold(f32::MIN, f32::max);
+        let mn = tbl.cols.iter().copied().fold(f32::MAX, f32::min);
+        (mx - mn) * 20.0 > 0.5
+    } else {
+        false
+    };
+    if !auto_w {
+        for j in 0..ncols {
+            if is_pct[j] {
+                let gw = tbl.cols.get(j).copied().unwrap_or(0.0) as f64 * 20.0;
+                let v = if non_unif_grid && gw > 0.0 {
+                    gw
+                } else {
+                    pct_frac[j] * target
+                };
+                col_min[j] = v;
+                col_max[j] = v;
+            }
+        }
+    }
+
+    let t_eff = if auto_w {
+        let raw = if is_pct.iter().any(|&b| b) {
+            let sf: f64 = (0..ncols).filter(|&j| is_pct[j]).map(|j| pct_frac[j]).sum();
+            let npm: f64 = (0..ncols).filter(|&j| !is_pct[j]).map(|j| col_max[j]).sum();
+            npm / (1.0 - sf).max(0.05)
+        } else {
+            col_max.iter().sum()
+        };
+        raw.min(cap_tw)
+    } else {
+        target
+    };
+
+    let sum_min_c: f64 = col_min_c.iter().sum();
+    let sum_min: f64 = col_min.iter().sum();
+    let sum_max: f64 = col_max.iter().sum();
+
+    let (w, tot_target): (Vec<f64>, f64) = if t_eff < sum_min_c {
+        let tot = col_min_c.iter().sum();
+        (col_min_c.clone(), tot)
+    } else if t_eff < sum_min {
+        (interp(&col_min_c, &col_max, t_eff), t_eff)
+    } else if t_eff >= sum_max - 1e-6 {
+        if auto_w && is_pct.iter().any(|&b| b) {
+            let mut ws: Vec<f64> = (0..ncols)
+                .map(|j| if is_pct[j] { pct_frac[j] * t_eff } else { 0.0 })
+                .collect();
+            let npc: Vec<usize> = (0..ncols).filter(|&j| !is_pct[j]).collect();
+            let rem = (t_eff - ws.iter().sum::<f64>()).max(0.0);
+            let nps: f64 = npc.iter().map(|&j| col_max[j]).sum();
+            for &j in &npc {
+                ws[j] = if nps > 1e-6 {
+                    rem * col_max[j] / nps
+                } else if !npc.is_empty() {
+                    rem / npc.len() as f64
+                } else {
+                    0.0
+                };
+            }
+            (ws, t_eff)
+        } else {
+            let auto_cols: Vec<usize> = (0..ncols).filter(|&j| !is_dxa[j] && !is_pct[j]).collect();
+            if !auto_cols.is_empty() {
+                let pinned_sum: f64 = (0..ncols)
+                    .filter(|j| !auto_cols.contains(j))
+                    .map(|j| col_max[j])
+                    .sum();
+                let r = (t_eff - pinned_sum).max(0.0);
+                let ams: f64 = auto_cols.iter().map(|&j| col_max[j]).sum();
+                let ws = (0..ncols)
+                    .map(|j| {
+                        if !auto_cols.contains(&j) {
+                            col_max[j]
+                        } else if ams > 1e-6 {
+                            r * col_max[j] / ams
+                        } else {
+                            r / auto_cols.len() as f64
+                        }
+                    })
+                    .collect();
+                (ws, t_eff)
+            } else if is_pct.iter().any(|&b| b) && is_dxa.iter().any(|&b| b) {
+                let ps: f64 = (0..ncols).filter(|&j| is_pct[j]).map(|j| col_max[j]).sum();
+                let r = (t_eff - ps).max(0.0);
+                let dms: f64 = (0..ncols).filter(|&j| is_dxa[j]).map(|j| col_max[j]).sum();
+                let ws = (0..ncols)
+                    .map(|j| {
+                        if is_pct[j] {
+                            col_max[j]
+                        } else if dms > 1e-6 {
+                            r * col_max[j] / dms
+                        } else {
+                            0.0
+                        }
+                    })
+                    .collect();
+                (ws, t_eff)
+            } else {
+                (interp(&col_min, &col_max, t_eff), t_eff)
+            }
+        }
+    } else {
+        (interp(&col_min, &col_max, t_eff), t_eff)
+    };
+
+    let mut ri: Vec<i64> = w.iter().map(|x| (x.round() as i64).max(1)).collect();
+    if !ri.is_empty() {
+        ri[0] = (ri[0] + tot_target.round() as i64 - ri.iter().sum::<i64>()).max(1);
+    }
+
+    let mut wf: Vec<f64> = ri.iter().map(|&x| x as f64).collect();
+    for pass in 0..2 {
+        for (c0, sp, gmin, gmax, isdx, ispc) in &spans {
+            let end = (*c0 + *sp).min(ncols);
+            if *c0 >= end {
+                continue;
+            }
+            if pass == 0 && !auto_w && *ispc {
+                continue;
+            }
+            let tg = if pass == 0 {
+                *gmin
+            } else if auto_w && !*isdx && !*ispc {
+                *gmax
+            } else {
+                0.0
+            };
+            if tg <= 0.0 {
+                continue;
+            }
+            let cur: f64 = wf[*c0..end].iter().sum();
+            if cur >= tg || cur <= 0.0 {
+                continue;
+            }
+            if pass == 1 {
+                let fac = tg / cur;
+                for x in &mut wf[*c0..end] {
+                    *x *= fac;
+                }
+            } else {
+                let outside: Vec<usize> = (0..ncols).filter(|k| *k < *c0 || *k >= end).collect();
+                let out_sum: f64 = outside.iter().map(|&k| wf[k]).sum();
+                let need = tg - cur;
+                if out_sum > need && need > 0.0 {
+                    let sin = (cur + need) / cur;
+                    let sout = (out_sum - need) / out_sum;
+                    for x in &mut wf[*c0..end] {
+                        *x *= sin;
+                    }
+                    for &k in &outside {
+                        wf[k] *= sout;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut out: Vec<i64> = wf.iter().map(|x| x.round() as i64).collect();
+    if !out.is_empty() {
+        let sum_wf = wf.iter().sum::<f64>().round() as i64;
+        out[0] = (out[0] + sum_wf - out.iter().sum::<i64>()).max(1);
+    }
+    out.into_iter().map(|t| (t as f64 / 20.0) as f32).collect()
 }
 
 fn row_top_rule(boxes: &[CellBox]) -> f32 {
@@ -1878,7 +2307,14 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
     }
     ctx.stats.tables += 1;
 
-    let cols = resolve_cols(tbl, ctx.body_w);
+    let cols = resolve_cols(
+        tbl,
+        ctx.body_w,
+        fonts,
+        default_pt,
+        &ctx.page_refs,
+        ctx.default_tab,
+    );
     let pad_l = tbl.cell_pad_l;
     let pad_r = tbl.cell_pad_r;
     let pad_tb = tbl.cell_pad_tb;
@@ -1982,8 +2418,13 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             let edge_inset = (edges[1] + edges[3]) * 0.5;
             let mut lines: Vec<CellLine> = Vec::new();
             for p in &cell.paras {
-                let inner_w =
-                    (w - c_l - c_r - edge_inset - p.left_indent - p.right_indent).max(1.0);
+                let inset = if !tbl.fixed_layout && cell.width.is_none() && cell.width_pct.is_none()
+                {
+                    0.0
+                } else {
+                    edge_inset
+                };
+                let inner_w = (w - c_l - c_r - inset - p.left_indent - p.right_indent).max(1.0);
                 let tab = TabCfg {
                     stops: &p.tabs,
                     step: ctx.default_tab,
@@ -2795,7 +3236,14 @@ fn first_table_row_h(
     let Some(row) = tbl.row_items.first() else {
         return 0.0;
     };
-    let cols = resolve_cols(tbl, ctx.body_w);
+    let cols = resolve_cols(
+        tbl,
+        ctx.body_w,
+        fonts,
+        default_pt,
+        &ctx.page_refs,
+        ctx.default_tab,
+    );
     let mut col = 0usize;
     let mut max_cell_h = 0.0f32;
     for cell in &row.cells {
@@ -2807,10 +3255,15 @@ fn first_table_row_h(
             w = cell.width.unwrap_or(ctx.body_w);
         }
         col += span;
+        let inset = if !tbl.fixed_layout && cell.width.is_none() && cell.width_pct.is_none() {
+            0.0
+        } else {
+            tbl.border.inner
+        };
         let inner_w = (w
             - cell.pad_l.unwrap_or(tbl.cell_pad_l)
             - cell.pad_r.unwrap_or(tbl.cell_pad_r)
-            - tbl.border.inner)
+            - inset)
             .max(1.0);
         let mut cell_h = 0.0f32;
         for p in &cell.paras {

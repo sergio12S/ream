@@ -252,6 +252,8 @@ pub struct Table {
     pub indent: Option<f32>,
     /// Horizontal alignment from `w:tblPr/w:jc` (`left`, `center`, `right`); `None` is left.
     pub jc: Option<String>,
+    /// True when `tblLayout` is `fixed`; `false` for `autofit` or when omitted.
+    pub fixed_layout: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -278,8 +280,10 @@ pub struct Cell {
     pub pad_tb: Option<f32>,
     /// `gridSpan`; 1 when absent.
     pub span: usize,
-    /// `tcW`, in pt.
+    /// `tcW` in dxa, in pt; `None` for `auto`, `pct`, zero, or missing `tcW`.
     pub width: Option<f32>,
+    /// Fractional `tcW` (`w:type="pct"`, fraction of preferred table width).
+    pub width_pct: Option<f32>,
     pub valign: VAlign,
     /// `tcBorders` widths in `top, left, bottom, right` order, in pt; `None` inherits the table default.
     pub borders: [Option<f32>; 4],
