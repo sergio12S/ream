@@ -8,7 +8,7 @@
 
 Pure-Rust layout engine, TrueType/CFF subsetter and PDF 1.7 writer — no Office, LibreOffice or browser runtime.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-830.0%20KiB-blue)](#benchmarks) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#benchmarks) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](Cargo.toml)
 
 **English** | [简体中文](docs/i18n/README.zh-CN.md) | [繁體中文](docs/i18n/README.zh-TW.md) | [日本語](docs/i18n/README.ja.md) | [한국어](docs/i18n/README.ko.md)<br>
 [Español](docs/i18n/README.es.md) | [Français](docs/i18n/README.fr.md) | [Deutsch](docs/i18n/README.de.md) | [Русский](docs/i18n/README.ru.md) | [Português (BR)](docs/i18n/README.pt-BR.md)
@@ -19,7 +19,7 @@ Pure-Rust layout engine, TrueType/CFF subsetter and PDF 1.7 writer — no Office
 
 ---
 
-Ream converts `.docx` to PDF 1.7 from a single stripped binary of **849,920 B (830.0 KiB)**. Container parsing, style cascade, font resolution, layout, subsetting and PDF writing live in `ream-core`, which links **4 direct crates** (`zip` with only `deflate` enabled, `quick-xml`, `ttf-parser`, `miniz_oxide`; 16 external crates in the normal dependency tree). Workspace-wide `unsafe_code = "forbid"` and ordered (`BTreeSet`/`BTreeMap`) iteration make repeated conversions of the same input with the same fonts byte-identical.
+Ream converts `.docx` to PDF 1.7 from a single stripped binary of **877,056 B (856.5 KiB)**. Container parsing, style cascade, font resolution, layout, subsetting and PDF writing live in `ream-core`, which links **4 direct crates** (`zip` with only `deflate` enabled, `quick-xml`, `ttf-parser`, `miniz_oxide`; 16 external crates in the normal dependency tree). Workspace-wide `unsafe_code = "forbid"` and ordered (`BTreeSet`/`BTreeMap`) iteration make repeated conversions of the same input with the same fonts byte-identical.
 
 ![Word vs Ream on page 1 of zh-10p](docs/assets/preview-word-vs-ream.png)
 
@@ -56,7 +56,7 @@ Conversion is a straight pipeline through `ream-core/src`, with font loading orc
 | `styles.rs` · `theme.rs` | Style cascade (`basedOn` chains, `docDefaults`, `tblStyle` `pPr`/`rPr`, `tblStylePr` conditional layers) and `theme1.xml` font scheme resolution by script. |
 | `model.rs` | In-memory document structures shared between parser, layout engine and PDF writer. |
 | `numbering.rs` | List numbering from `word/numbering.xml`: level lookup, `lvlOverride` merging, counter state, label templates, formats and paragraph indents. |
-| `font.rs` | Alias table, lazy font directory index, `rFonts` fallback, `themeFontLang` script lookup, per-face `Metrics` (`em_height`, `ascent`, `descender`, `line_gap`). |
+| `font.rs` | Alias table, process-wide shared font byte cache and memoized stem index, `rFonts` fallback, `themeFontLang` script lookup, per-face `Metrics` (`em_height`, `ascent`, `descender`, `line_gap`). |
 | `layout.rs` | Line breaking, kinsoku, grid snapping, spacing and justification, pagination, tables, footnotes, tabs, leaders and baseline placement. |
 | `subset.rs` | TrueType `glyf` subsetting and CFF cubic-to-quadratic curve conversion at 1/500 em tolerance, emitting TrueType outlines. |
 | `image.rs` · `pdf.rs` | JPEG/PNG probing and decoding, PDF 1.7 object graph, content streams, Type0 CID font embedding and link annotations. |
@@ -84,6 +84,8 @@ The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `p
 
 ```sh
 ream convert input.docx output.pdf
+ream convert a.docx b.docx c.docx --out-dir out --jobs 4
+ream convert docs/ --out-dir out
 ream parse input.docx
 ream --help
 ream --version
@@ -94,16 +96,20 @@ ream --version
 | `--font <path>` | Base font file (`.ttf`, `.ttc`, `.otf`). Precedence: `--font` > `REAM_FONT` environment variable > platform candidate list. |
 | `--size <pt>` | Font size used when a document declares none; defaults to `10.5` pt. |
 | `--single` | Force one font for every character, for glyph-level comparison against Word. |
+| `--out-dir <dir>` | Output directory for batch conversion. Required with multiple input files or folder inputs; folders expand to their direct `.docx` children (non-recursive, sorted). Duplicate stems become `name-2.pdf`, `name-3.pdf`. |
+| `--jobs <n>` | Worker threads in batch mode (`n >= 1`). Defaults to available CPU parallelism capped at the task count. Single-file `convert <input> <output>` stays single-threaded. |
 
 Platform candidate files are checked in order: DengXian / Microsoft YaHei / SimSun / SimHei on Windows, PingFang / Hiragino Sans GB / Arial Unicode on macOS, Noto Sans CJK / WenQuanYi Micro Hei / WenQuanYi Zen Hei on Linux. `parse` prints structure counts (paragraphs, tables, runs, characters, font names, sizes, colors) without writing a PDF.
+
+Batch mode shares loaded font bytes and stem lookups across files inside one process. Result lines are printed in input order regardless of completion order. A failing input does not stop remaining files; its line reports `ERR` and successful PDFs are kept. Exit codes: `0` all inputs succeeded, `1` at least one input failed, `2` invalid arguments or no `.docx` files found.
 
 Single-run example output (each command prints one statistics line with output counts and per-stage timings in ms; wrapped below for display, per-run timings fluctuate and medians are in Benchmarks):
 
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=163.9ms(scan=6.7,read=104.5) parse=9.0ms layout=9.4ms
-  subset=2.7ms write=22.1ms total=214.3ms
+  font=91444 bytes pdf=92223 bytes  load=171.5ms(scan=9.2,read=105.4) parse=9.5ms layout=10.3ms
+  subset=4.2ms write=23.3ms total=219.6ms
 ```
 
 ### Library
@@ -131,36 +137,97 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+`ream_core::convert` keeps document, font slot and layout state local to each call and uses no `unsafe` code. Multiple threads can call it concurrently and produce PDFs byte-identical to serial runs for the same input and fonts:
+
+```rust
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+fn main() {
+    let inputs = ["a.docx", "b.docx", "c.docx", "d.docx"];
+    let out_dir = Path::new("out");
+    let font = Path::new("C:/Windows/Fonts/msyh.ttc");
+    let next = AtomicUsize::new(0);
+
+    thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= inputs.len() {
+                    break;
+                }
+                let stem = inputs[i].trim_end_matches(".docx");
+                let output = out_dir.join(format!("{stem}.pdf"));
+                match ream_core::convert(Path::new(inputs[i]), &output, font, 10.5, false) {
+                    Ok(stats) => println!("{}: {} pages, {} bytes", inputs[i], stats.pages, stats.pdf_bytes),
+                    Err(e) => eprintln!("{}: {e}", inputs[i]),
+                }
+            });
+        }
+    });
+}
+```
+
+Font bytes (`Arc<[u8]>`, files up to 256 MiB retained), stem-to-path lookups (including misses) and the font directory index are cached once per process and shared across calls; concurrent first-time misses on the same file share one disk read. The cache assumes font files and directories are not modified while the process is running; restart the process after installing or replacing fonts.
+
 ## Benchmarks
 
 ### Binary, memory and output size
 
 | Metric | Measured | Basis |
 |---|---|---|
-| Stripped release binary | 849,920 B (830.0 KiB) | `cargo build --release` on Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Stripped release binary | 877,056 B (856.5 KiB) | `cargo build --release` on Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Direct / external normal crates | 4 / 16 | `cargo tree -p ream-core --edges normal` (excluding `ream-core` itself) |
-| Peak resident memory (`zh-10p`) | 145.9 MB | Max `PeakWorkingSetSize` over 4 warm-up and 10 measured runs on `zh-10p`, default fonts; includes preloaded bold/italic variant faces |
-| Process wall time (18 manual samples) | 185.5–250.3 ms | Median process wall time per sample over 10 runs after 4 warm-up runs, including process spawn and exit |
+| Peak resident memory (`zh-10p`) | 143.5 MB | Max `PeakWorkingSetSize` over 4 warm-up and 10 measured runs on `zh-10p`, default fonts; includes preloaded bold/italic variant faces |
+| Process wall time (18 manual samples) | 180.8–285.8 ms | Median process wall time per sample over 10 runs after 4 warm-up runs, including process spawn and exit |
 | Output `pdf` / input `docx` byte ratio (median / total) | 0.47 / 0.63 | Byte ratio `pdf/docx` over the 115 valid converted corpus files (median and total); max per-file ratio 4.80 |
+| In-process throughput (12 threads) | 76.9 docs/s | 136-task pool (34 documents × 4), 12 threads on Ryzen 5 5500U: 513 MB peak private memory at 12 threads, byte-identical PDFs to 1 thread |
 
 ### Stage timings
 
 | Sample | Pages / glyphs | Load (read), ms | Parse, ms | Layout, ms | Subset, ms | Write, ms | Total, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 165.9 (104.3) | 9.5 | 9.6 | 2.8 | 22.4 | **219.2** |
-| `zh-toc` | 7 / 5,600 | 157.3 (17.8) | 3.2 | 3.6 | 0.7 | 5.2 | **176.7** |
-| `zh-sections` | 5 / 2,349 | 169.6 (108.5) | 9.6 | 1 | 0.6 | 3.0 | **191.6** |
-| `zh-table` | 2 / 1,067 | 167.4 (104.9) | 9.7 | 1 | 0.8 | 3.5 | **190.1** |
-| `zh-sample` | 1 / 898 | 154.1 (11.6) | 0.6 | 0.4 | 3 | 10.1 | **173.7** |
+| `zh-10p` | 14 / 12,572 | 174.0 (109.9) | 9.4 | 9.45 | 2.95 | 21.9 | **219.9** |
+| `zh-toc` | 7 / 5,600 | 154.5 (20.1) | 3.1 | 3.55 | 0.7 | 5.2 | **167.2** |
+| `zh-sections` | 5 / 2,349 | 176.3 (108.5) | 9.7 | 1 | 0.5 | 2.8 | **194.2** |
+| `zh-table` | 2 / 1,067 | 174.2 (108.5) | 9.1 | 1.1 | 0.8 | 3.8 | **189.2** |
+| `zh-sample` | 1 / 898 | 157.8 (16.8) | 0.5 | 0.6 | 3.15 | 9.6 | **172.3** |
 
-Median of 10 measured runs after 4 warm-up runs on Windows with default font resolution (no `--font`). Font loading dominates the pipeline: `load` includes font index and face reads, and disk-read time alone appears in parentheses. Layout itself takes 9.6 ms on the 14-page `zh-10p`. `total` is total engine time and also includes font coverage and character-slot resolution not shown in separate columns.
+Median of 10 measured runs after 4 warm-up runs on Windows with default font resolution (no `--font`). Font loading dominates the pipeline: `load` includes font index and face reads, and disk-read time alone appears in parentheses. Layout itself takes 9.45 ms on the 14-page `zh-10p`. `total` is total engine time and also includes font coverage and character-slot resolution not shown in separate columns.
+
+### Batch and concurrency
+
+Workload: 136 conversions of 34 documents repeated four times (19 Chinese layout samples and 15 corpus documents, including a 177-page file) on Windows x86_64, AMD Ryzen 5 5500U (6 cores, 12 threads, 16 GB RAM). Library rows call `ream_core::convert` concurrently from a thread pool (base font `Deng.ttf`, full font fallback enabled). CLI rows run `ream convert <dir> --out-dir <dir> --jobs N` in a fresh process per tier on 136 distinctly named `.docx` files with default font resolution (no `--font`). Values are medians of runs 2–4 after one warm-up run; speedup is the wall-time ratio relative to 1 worker:
+
+In-process library (`ream_core::convert`):
+
+| Threads | Wall time | Throughput (docs/s) | Peak private memory | Speedup |
+|---|---|---|---|---|
+| 1 | 4.78 s | 28.4 | 295 MB | 1.00× |
+| 2 | 3.49 s | 38.9 | 365 MB | 1.37× |
+| 4 | 2.98 s | 45.6 | 487 MB | 1.60× |
+| 8 | 1.82 s | 74.6 | 514 MB | 2.63× |
+| 12 | 1.77 s | 76.9 | 513 MB | 2.70× |
+
+CLI folder batch (`ream convert <dir> --out-dir <dir>`):
+
+| `--jobs` | Wall time | Throughput (files/s) | Peak private memory | Speedup |
+|---|---|---|---|---|
+| 1 | 4.86 s | 28.0 | 295 MB | 1.00× |
+| 2 | 3.00 s | 45.3 | 361 MB | 1.62× |
+| 4 | 2.13 s | 64.0 | 482 MB | 2.28× |
+| 8 | 1.91 s | 71.3 | 513 MB | 2.54× |
+| 12 | 1.89 s | 71.9 | 513 MB | 2.57× |
+
+Every worker count above produced byte-identical PDFs (0 byte differences). At 1 thread, mean engine time per task is font 2.7 ms, parse 11.9 ms, layout 7.2 ms, subset 1.0 ms and PDF write 10.6 ms (33.4 ms total). Font bytes are read once per file per process, so 12 threads use only 1.74× the peak private memory of 1 thread. On 6 physical cores, throughput levels off beyond 4–8 workers because XML parsing, layout heap allocation and the shared L3 cache contend across threads and pagination inside one document is sequential; converting a single `.docx` file is not internally parallelized. Each fresh CLI process pays its initial font reads before the cache fills, so passing many files to one process is faster than launching one process per file.
 
 ### Word fidelity and corpus
 
 | Suite | Result |
 |---|---|
 | Manual suite (18 samples with Word reference PDFs) | 18/18 page counts match Word; mean per-page non-whitespace character overlap **100.00%** (18/18 documents at 100.00% on every page) |
-| Public corpus (128 Apache POI / ClusterFuzz files) | **115** converted to valid PDFs (`pdf-fail=0`, zero panics); **13** malformed ClusterFuzz archives rejected at ZIP EOCD/CDFH parsing; **154.5 ms** mean engine time per converted file |
+| Public corpus (128 Apache POI / ClusterFuzz files) | **115** converted to valid PDFs (`pdf-fail=0`, zero panics); **13** malformed ClusterFuzz archives rejected at ZIP EOCD/CDFH parsing; **156.1 ms** mean engine time per converted file |
 | Corpus subset with Word reference PDFs (15 documents) | **15/15** page counts match Word; mean per-document character overlap **99.16%** (`55966` scores 90.98% due to Word's GUI rendering of a second `w:showingPlcHdr` control; see Known gaps) |
 | `bug65649` (15 `sectPr`, 21 tables) | **177/177** pages; `ЛОКАЛЬНАЯ СМЕТА № 1–5` start on Word's exact pages (22, 35, 53, 70, 78) and № 6 starts on page 87 (Word: 88); mean per-page character overlap **96.45%** |
 | Deterministic output (`sha256` of generated PDFs) | **18/18** byte-identical SHA-256 across consecutive runs with default fonts |

@@ -6,10 +6,11 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [Unreleased]
 
-The Windows x86_64 release binary is 849,920 B (830.0 KiB), below the 2 MB CI limit.
+The Windows x86_64 release binary is 877,056 B (856.5 KiB), below the 2 MB CI limit.
 
 ### Added
 
+- Batch conversion in the CLI: `ream convert` accepts multiple `.docx` files or directories alongside `--out-dir <dir>` and a `--jobs <n>` worker pool (directories expand to their direct `.docx` files, non-recursive and sorted; default `--jobs` is available CPU parallelism bounded by task count). Duplicate output stems are disambiguated as `name-2.pdf` case-insensitively, result lines print in input order, per-file failures leave remaining jobs running (exit `0` all succeeded, `1` at least one failed, `2` invalid usage), and single-file `convert <input> <output>` keeps its original behavior and stdout format (5 CLI unit tests in `ream-cli`, plus `crates/ream-core/tests/parallel.rs` verifying cold serial, warm serial and 4-thread parallel PDFs match byte for byte).
 - Per-cell borders (`w:tcBorders`) with `nil` support, drawn edge by edge; cell text wraps inside the inner faces of the left and right borders, and `atLeast` row heights include the drawn bottom border for explicitly bordered rows.
 - Multi-row vertical merges (`w:vMerge`): restart and continuation cells share group row heights and omit internal horizontal rules in explicitly bordered tables, with vertical alignment applied across the merged span.
 - Line spacing rules (`w:spacing` with `auto`, multiple, `exact` and `atLeast`) now apply to paragraphs inside table cells as well as body paragraphs.
@@ -26,6 +27,7 @@ The Windows x86_64 release binary is 849,920 B (830.0 KiB), below the 2 MB CI li
 
 ### Changed
 
+- Font bytes and stem lookups are now shared across documents in a process: `FontSet::Slot` holds `Arc<[u8]>` backed by a process-wide cache (files above 256 MiB are read per call without retention), concurrent first-time misses on the same path coalesce into one disk read via per-entry `OnceLock`, stem-to-path lookups (including misses) and the font directory index are memoized once per process, and `prefetch` only spawns scoped reader threads for cache-cold files. `convert` keeps all document and layout state call-local with no global mutable state, so parallel library calls are byte-identical to serial output while eliminating repeated font reads and path probes. Measured on a 136-task pool (34 documents repeated 4 times, AMD Ryzen 5 5500U 6C/12T, median of runs 2–4 after warm-up), in-process calls to `convert` complete in 4.78 s with 1 thread (28.4 files/s, 295 MB peak private memory) and 1.77 s with 12 threads (76.9 files/s, 513 MB peak private memory); CLI folder batches of 136 files complete in 4.86 s with `--jobs 1` and 1.89 s with `--jobs 12` (71.9 files/s). All worker counts produce byte-identical PDFs (0 byte differences). Cached font paths and bytes assume unchanged font files and directories for the lifetime of the process.
 - `MS Mincho` fallback on systems without `msmincho.ttc` uses MS Gothic only as a JIS coverage oracle: JIS-covered kanji render in SimSun serif outlines, while non-JIS simplified Han characters go straight to Microsoft YaHei. This reproduces Word's mixed Mincho/YaHei weights under `themeFontLang eastAsia="ja-JP"` without line-height inflation from SimSun covering simplified characters.
 - Font variant slots share glyph measurement (`width_ahead`, decimal alignment, tab stops and leaders) with character placement, so bold and italic runs advance by their own metrics; unused font slots are omitted from the PDF font resource dictionary.
 - Empty paragraphs take their line height from the paragraph mark (`w:pPr/w:rPr`) rather than the document default font.
@@ -82,7 +84,7 @@ First usable release, single binary of 741,888 B.
 - Theme East Asian fonts follow the document language: `script="Hans"` applies only when `w:lang/@w:eastAsia` is Chinese, so an `en-US` document spaces its Han lines by the default face, matching Word's 21.72 pt advance at 11 pt instead of 18.73.
 - Font fallback: characters no chosen face can draw are taken from script-specific system families (Hangul, Thai, Devanagari, Hebrew, Arabic, symbols), read only when the document needs them; a face that covers nothing is discarded.
 - In-house font subsetting and PDF 1.7 output, fonts loaded on demand and embedded per subset. TrueType and CFF outlines both supported; cubic CFF curves become quadratics, so output is always TrueType and Linux and macOS system fonts are never embedded whole.
-- Command line: `convert`, `parse`, `--font`, `--size`, `--single`, the `REAM_FONT` environment variable, `--help`, `--version`.
+- Command line: `convert` (single-file, multiple-input and folder batch modes with `--out-dir`, `--jobs`), `parse`, `--font`, `--size`, `--single`, the `REAM_FONT` environment variable, `--help`, `--version`.
 
 ### Documentation
 

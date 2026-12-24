@@ -8,7 +8,7 @@
 
 순수 Rust 레이아웃 엔진, TrueType/CFF 서브셋터, PDF 1.7 라이터 — Office, LibreOffice, 브라우저 런타임이 필요 없다.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-830.0%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어**<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream은 **849,920 B(830.0 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
+Ream은 **877,056 B(856.5 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -56,7 +56,7 @@ Ream은 **849,920 B(830.0 KiB)** 크기의 단일 스트립 릴리스 바이너�
 | `styles.rs` · `theme.rs` | 스타일 캐스케이드(`basedOn` 체인, `docDefaults`, `tblStyle`의 `pPr`/`rPr` 및 `tblStylePr` 조건 계층)와 문자 체계별 `theme1.xml` 글꼴 구성 해석. |
 | `model.rs` | 파서, 레이아웃 엔진, PDF 라이터가 공유하는 메모리상 문서 구조. |
 | `numbering.rs` | `word/numbering.xml` 목록 번호 해석: 수준 조회, `lvlOverride` 병합, 카운터 상태, 레이블 템플릿, 숫자 형식과 문단 들여쓰기. |
-| `font.rs` | 별칭 테이블, 지연 생성되는 글꼴 디렉터리 인덱스, `rFonts` 폴리백, `themeFontLang` 스크립트 조회, 글꼴 면(face)별 `Metrics`(`em_height`, `ascent`, `descender`, `line_gap`). |
+| `font.rs` | 별칭 테이블, 프로세스 전체가 공유하는 글꼴 바이트 캐시와 메모이즈된 stem 인덱스, `rFonts` 폴리백, `themeFontLang` 스크립트 조회, 글꼴 면(face)별 `Metrics`(`em_height`, `ascent`, `descender`, `line_gap`). |
 | `layout.rs` | 줄 나눔, 금칙 규칙, 그리드 스냅, 줄 간격과 양쪽 정렬, 페이지 분할, 표, 각주, 탭, 리더, 기준선 배치. |
 | `subset.rs` | TrueType `glyf` 서브셋팅과 1/500 em 허용 오차의 CFF 3차 곡선→2차 곡선 변환(출력은 TrueType 윤곽선). |
 | `image.rs` · `pdf.rs` | JPEG/PNG 판별과 디코딩, PDF 1.7 객체 그래프, 콘텐츠 스트림, Type0 CID 글꼴 임베딩과 링크 주석. |
@@ -84,6 +84,8 @@ cargo build --release
 
 ```sh
 ream convert input.docx output.pdf
+ream convert a.docx b.docx c.docx --out-dir out --jobs 4
+ream convert docs/ --out-dir out
 ream parse input.docx
 ream --help
 ream --version
@@ -94,16 +96,20 @@ ream --version
 | `--font <path>` | 기본 글꼴 파일(`.ttf`, `.ttc`, `.otf`). 우선순위는 `--font` > `REAM_FONT` 환경 변수 > OS별 후보 목록 순이다. |
 | `--size <pt>` | 문서에 크기가 지정되지 않았을 때 쓰는 크기이며 기본값은 `10.5` pt다. |
 | `--single` | 모든 글자를 하나의 글꼴로 그린다(Word와 글리프 단위로 비교할 때 사용). |
+| `--out-dir <dir>` | 일괄 변환 출력 디렉터리. 입력 파일을 여러 개 지정하거나 디렉터리를 입력할 때 필요하다. 디렉터리는 바로 아래 `.docx` 파일만 대상으로 하며 하위 디렉터리까지 재귀하지 않고 경로순으로 정렬한다. 같은 stem이 있으면 `name-2.pdf`, `name-3.pdf`로 저장해 덮어쓰기를 막는다. |
+| `--jobs <n>` | 일괄 모드의 작업 스레드 수(`n >= 1`). 기본값은 사용 가능한 CPU 병렬도와 작업 수 중 더 작은 값이다. 단일 파일 `convert <input> <output>`은 기존처럼 단일 스레드로 실행된다. |
 
 플랫폼 후보 파일은 다음 순서로 확인합니다. Windows는 DengXian / Microsoft YaHei / SimSun / SimHei, macOS는 PingFang / Hiragino Sans GB / Arial Unicode, Linux는 Noto Sans CJK / WenQuanYi Micro Hei / WenQuanYi Zen Hei입니다. `parse`는 PDF를 쓰지 않고 구조 통계(문단·표·run·문자 수·글꼴 이름·크기·색상)만 출력합니다.
+
+일괄 모드는 한 프로세스 안에서 읽어들인 글꼴 바이트와 stem 조회 결과를 파일들끼리 공유한다. 결과 줄은 끝난 순서와 상관없이 입력 순서대로 출력된다. 어떤 입력이 실패하면 그 줄에 `ERR`을 출력하고 나머지 작업을 계속하며, 성공한 PDF는 지우지 않는다. 종료 코드: `0` 전부 성공, `1` 하나 이상 실패, `2` 인자 오류 또는 `.docx` 파일을 찾지 못함.
 
 1회 실행의 원본 출력 예시입니다(각 명령은 출력 건수와 단계별 밀리초 시간을 한 줄로 출력하며 아래는 보기 편하게 줄을 바꿨습니다. 실행마다 시간이 달라지므로 중앙값은 벤치마크 절을 참고하세요):
 
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=163.9ms(scan=6.7,read=104.5) parse=9.0ms layout=9.4ms
-  subset=2.7ms write=22.1ms total=214.3ms
+  font=91444 bytes pdf=92223 bytes  load=171.5ms(scan=9.2,read=105.4) parse=9.5ms layout=10.3ms
+  subset=4.2ms write=23.3ms total=219.6ms
 ```
 
 ### 라이브러리로 사용
@@ -131,36 +137,97 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+`ream_core::convert`는 문서·글꼴 슬롯·레이아웃 상태를 호출마다 독립적으로 보관하고 `unsafe` 코드를 사용하지 않는다. 여러 스레드에서 동시에 호출할 수 있으며, 같은 입력과 글꼴에 대해 순차 실행과 바이트 단위로 같은 PDF를 만든다:
+
+```rust
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+fn main() {
+    let inputs = ["a.docx", "b.docx", "c.docx", "d.docx"];
+    let out_dir = Path::new("out");
+    let font = Path::new("C:/Windows/Fonts/msyh.ttc");
+    let next = AtomicUsize::new(0);
+
+    thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= inputs.len() {
+                    break;
+                }
+                let stem = inputs[i].trim_end_matches(".docx");
+                let output = out_dir.join(format!("{stem}.pdf"));
+                match ream_core::convert(Path::new(inputs[i]), &output, font, 10.5, false) {
+                    Ok(stats) => println!("{}: {} pages, {} bytes", inputs[i], stats.pages, stats.pdf_bytes),
+                    Err(e) => eprintln!("{}: {e}", inputs[i]),
+                }
+            });
+        }
+    });
+}
+```
+
+글꼴 바이트(`Arc<[u8]>`, 256 MiB 이하 파일만 유지), stem에서 경로로의 조회 결과(조회 실패 포함)와 글꼴 디렉터리 인덱스는 프로세스마다 한 번만 만들어 호출들끼리 공유한다. 같은 파일을 처음 읽는 요청이 동시에 들어와도 디스크 읽기는 한 번만 실행한다. 캐시는 프로세스가 실행되는 동안 글꼴 파일과 디렉터리가 바뀌지 않는다고 가정하므로, 글꼴을 설치하거나 교체한 뒤에는 프로세스를 다시 시작해야 한다.
+
 ## 측정값
 
 ### 바이너리, 메모리, 출력 크기
 
 | 항목 | 실측값 | 측정 기준 |
 |---|---|---|
-| 스트립된 릴리스 바이너리 | 849,920 B (830.0 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
+| 스트립된 릴리스 바이너리 | 877,056 B (856.5 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
 | 직접 / 외부 일반 의존성 크레이트 수 | 4 / 16 | `cargo tree -p ream-core --edges normal`(`ream-core` 자체 제외) |
-| 최대 상주 메모리(`zh-10p`) | 145.9 MB | `zh-10p`에서 예열 4회와 실측 10회 동안의 최대 `PeakWorkingSetSize`(기본 글꼴, 미리 로드한 굵기·기울임 글꼴 포함) |
-| 프로세스 실제 경과 시간(수기 18개 샘플) | 185.5–250.3 ms | 샘플별로 예열 4회 후 실측 10회 실행한 프로세스 실시간 중앙값(프로세스 생성과 종료 포함) |
+| 최대 상주 메모리(`zh-10p`) | 143.5 MB | `zh-10p`에서 예열 4회와 실측 10회 동안의 최대 `PeakWorkingSetSize`(기본 글꼴, 미리 로드한 굵기·기울임 글꼴 포함) |
+| 프로세스 실제 경과 시간(수기 18개 샘플) | 180.8–285.8 ms | 샘플별로 예열 4회 후 실측 10회 실행한 프로세스 실시간 중앙값(프로세스 생성과 종료 포함) |
 | 출력 `pdf` / 입력 `docx` 바이트 비율(중앙값 / 전체 합계) | 0.47 / 0.63 | 유효한 115개 코퍼스의 `pdf/docx` 바이트 비율(중앙값과 총합 비율). 파일당 최대 비율 4.80 |
+| 프로세스 내 처리량(12스레드) | 76.9 docs/s | 136작업 묶음(문서 34개 × 4), Ryzen 5 5500U 12스레드 기준 최대 개인 메모리 513 MB, PDF는 1스레드와 바이트 단위 일치 |
 
 ### 단계별 소요 시간
 
 | 샘플 | 페이지 / 글리프 | 글꼴 로딩(I/O) ms | 파싱 ms | 레이아웃 ms | 서브셋 ms | 쓰기 ms | 합계 ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 165.9 (104.3) | 9.5 | 9.6 | 2.8 | 22.4 | **219.2** |
-| `zh-toc` | 7 / 5,600 | 157.3 (17.8) | 3.2 | 3.6 | 0.7 | 5.2 | **176.7** |
-| `zh-sections` | 5 / 2,349 | 169.6 (108.5) | 9.6 | 1 | 0.6 | 3.0 | **191.6** |
-| `zh-table` | 2 / 1,067 | 167.4 (104.9) | 9.7 | 1 | 0.8 | 3.5 | **190.1** |
-| `zh-sample` | 1 / 898 | 154.1 (11.6) | 0.6 | 0.4 | 3 | 10.1 | **173.7** |
+| `zh-10p` | 14 / 12,572 | 174.0 (109.9) | 9.4 | 9.45 | 2.95 | 21.9 | **219.9** |
+| `zh-toc` | 7 / 5,600 | 154.5 (20.1) | 3.1 | 3.55 | 0.7 | 5.2 | **167.2** |
+| `zh-sections` | 5 / 2,349 | 176.3 (108.5) | 9.7 | 1 | 0.5 | 2.8 | **194.2** |
+| `zh-table` | 2 / 1,067 | 174.2 (108.5) | 9.1 | 1.1 | 0.8 | 3.8 | **189.2** |
+| `zh-sample` | 1 / 898 | 157.8 (16.8) | 0.5 | 0.6 | 3.15 | 9.6 | **172.3** |
 
-Windows 기본 글꼴 해석(`--font` 미지정)에서 예열 4회 후 실측 10회의 중앙값입니다. 시간은 글꼴 로딩이 좌우하며, `load`에는 글꼴 인덱스와 서체 파일 읽기가 포함됩니다(괄호 안은 순수 디스크 읽기 시간). 14쪽 `zh-10p`의 레이아웃 단독 시간은 9.6 ms입니다. `total`은 엔진 전체 시간으로 별도 열에 없는 글꼴 범위 판정과 문자 슬롯 해석 시간도 포함합니다.
+Windows 기본 글꼴 해석(`--font` 미지정)에서 예열 4회 후 실측 10회의 중앙값입니다. 시간은 글꼴 로딩이 좌우하며, `load`에는 글꼴 인덱스와 서체 파일 읽기가 포함됩니다(괄호 안은 순수 디스크 읽기 시간). 14쪽 `zh-10p`의 레이아웃 단독 시간은 9.45 ms입니다. `total`은 엔진 전체 시간으로 별도 열에 없는 글꼴 범위 판정과 문자 슬롯 해석 시간도 포함합니다.
+
+### 일괄 처리와 병렬 처리 측정
+
+작업 부하는 문서 34개를 각각 4회 반복한 136회 변환(중국어 레이아웃 샘플 19개와 177페이지 문서를 포함한 코퍼스 문서 15개)이며, 환경은 Windows x86_64, AMD Ryzen 5 5500U(6코어·12스레드, 16 GB RAM)이다. 라이브러리 측정은 스레드 풀에서 `ream_core::convert`를 동시 호출한 값이다(기본 글꼴 `Deng.ttf`, 전체 글꼴 대체 활성). CLI 측정은 파일명이 모두 다른 `.docx` 136개에 대해 `ream convert <dir> --out-dir <dir> --jobs N`을 단계별로 새 프로세스에서 실행한 값이며 기본 글꼴 해석을 사용한다(`--font` 미지정). 수치는 워밍업 1회 후 2~4회 실행의 중앙값이고, 속도 향상 배율은 1워커 기준 실행 시간 비율이다:
+
+프로세스 내 라이브러리 호출(`ream_core::convert`):
+
+| 스레드 수 | 실행 시간 | 처리량(문서/초) | 최대 개인 메모리 | 속도 향상 |
+|---|---|---|---|---|
+| 1 | 4.78 s | 28.4 | 295 MB | 1.00× |
+| 2 | 3.49 s | 38.9 | 365 MB | 1.37× |
+| 4 | 2.98 s | 45.6 | 487 MB | 1.60× |
+| 8 | 1.82 s | 74.6 | 514 MB | 2.63× |
+| 12 | 1.77 s | 76.9 | 513 MB | 2.70× |
+
+CLI 폴더 일괄 변환(`ream convert <dir> --out-dir <dir>`):
+
+| `--jobs` | 실행 시간 | 처리량(파일/초) | 최대 개인 메모리 | 속도 향상 |
+|---|---|---|---|---|
+| 1 | 4.86 s | 28.0 | 295 MB | 1.00× |
+| 2 | 3.00 s | 45.3 | 361 MB | 1.62× |
+| 4 | 2.13 s | 64.0 | 482 MB | 2.28× |
+| 8 | 1.91 s | 71.3 | 513 MB | 2.54× |
+| 12 | 1.89 s | 71.9 | 513 MB | 2.57× |
+
+위 모든 스레드 수에서 출력된 PDF는 바이트 단위로 동일했다(바이트 차이 0). 1스레드에서 작업당 평균 엔진 시간은 글꼴 2.7 ms, 파싱 11.9 ms, 레이아웃 7.2 ms, 서브셋 생성 1.0 ms, PDF 쓰기 10.6 ms(합계 33.4 ms)이다. 글꼴 바이트는 한 프로세스 안에서 파일마다 한 번만 읽으므로 12스레드의 최대 개인 메모리는 1스레드의 1.74배에 그친다. 물리 코어가 6개인 환경에서는 워커가 4~8개를 넘으면 XML 파싱, 레이아웃 힙 할당, 공유 L3 캐시 경합이 늘고 한 문서 안의 페이지 배치가 순차적으로 진행되므로 처리량 증가가 멈춘다. 단일 `.docx` 파일 남부 연산은 병렬로 나누지 않는다. 새 CLI 프로세스는 캐시가 찰 때까지 첫 글꼴 읽기 비용을 지불하므로, 많은 파일을 한 프로세스에 넘기는 편이 파일마다 프로세스를 새로 띄우는 것보다 빠르다.
 
 ### Word와의 일치도와 코퍼스
 
 | 테스트 세트 | 결과 |
 |---|---|
 | 수기 회귀 스위트(Word 기준 PDF가 있는 18개) | 페이지 수가 Word와 일치: 18/18. 쪽별 공백 제외 문자 일치율 평균 **100.00%**(18/18개 문서가 모든 쪽에서 100.00%) |
-| 공개 코퍼스(Apache POI / ClusterFuzz 128개 파일) | 유효한 PDF 변환 성공 **115**개(`pdf-fail=0`, 패닉 0건), ClusterFuzz 손상 압축 파일 **13**개를 ZIP EOCD/CDFH 파싱 단계에서 거부, 파일당 평균 엔진 시간 **154.5 ms** |
+| 공개 코퍼스(Apache POI / ClusterFuzz 128개 파일) | 유효한 PDF 변환 성공 **115**개(`pdf-fail=0`, 패닉 0건), ClusterFuzz 손상 압축 파일 **13**개를 ZIP EOCD/CDFH 파싱 단계에서 거부, 파일당 평균 엔진 시간 **156.1 ms** |
 | Word 기준 PDF가 있는 코퍼스 하위 집합(15개) | 페이지 수 일치 **15/15**, 문서별 문자 일치율 평균 **99.16%**(`55966`은 Word GUI가 두 번째 `w:showingPlcHdr` 컨트롤을 그리는 방식 때문에 90.98%. Known gaps 참조) |
 | `bug65649` (`sectPr` 15개, 표 21개) | **177/177**쪽. `ЛОКАЛЬНАЯ СМЕТА № 1–5`의 시작 쪽이 Word와 정확히 일치(22, 35, 53, 70, 78쪽), 6번은 87쪽(Word: 88쪽). 페이지당 평균 문자 일치율 **96.45%** |
 | 출력 결정론(PDF의 SHA-256) | 기본 글꼴에서 연속 두 번 실행한 결과의 SHA-256 바이트 일치 **18/18** |

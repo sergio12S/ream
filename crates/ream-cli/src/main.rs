@@ -1,21 +1,28 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 
-use ream_core::Stats;
+use ream_core::{ConvStats, Stats};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const USAGE: &str = "\
 usage:
   ream parse <file.docx>...
-  ream convert <input.docx> <output.pdf> [--font <path>] [--size <pt>] [--single]
+  ream convert <input.docx> <output.pdf> [options]
+  ream convert <input.docx>... --out-dir <dir> [options]
+  ream convert <dir>... --out-dir <out-dir> [options]
   ream --help | --version
 
 options:
-  --font <path>  Font file, ttf, ttc or otf. When omitted, platform candidates are
-                 tried and REAM_FONT is honoured
-  --size <pt>    Size used when the document declares none; defaults to 10.5
-  --single       Use one font for every character, for glyph-level comparison with Word";
+  --font <path>    Font file, ttf, ttc or otf. When omitted, platform candidates are
+                   tried and REAM_FONT is honoured
+  --size <pt>      Size used when the document declares none; defaults to 10.5
+  --single         Use one font for every character, for glyph-level comparison with Word
+  --out-dir <dir>  Output directory for batch conversion; required for multiple inputs or folders
+  --jobs <n>       Concurrent conversions in batch mode; defaults to available CPU threads";
 
 const DEFAULT_PT: f32 = 10.5;
 
@@ -37,21 +44,25 @@ const FONT_CANDIDATES: &[&str] = &[
 ];
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let code = dispatch(&std::env::args().skip(1).collect::<Vec<_>>());
+    ExitCode::from(code)
+}
+
+fn dispatch(args: &[String]) -> u8 {
     match args.first().map(|s| s.as_str()) {
         Some("parse") => parse_cmd(&args[1..]),
         Some("convert") => convert_cmd(&args[1..]),
         Some("-h") | Some("--help") if args.len() == 1 => {
             println!("{USAGE}");
-            ExitCode::SUCCESS
+            0
         }
         Some("-V") | Some("--version") if args.len() == 1 => {
             println!("ream {VERSION}");
-            ExitCode::SUCCESS
+            0
         }
         _ => {
             eprintln!("{USAGE}");
-            ExitCode::from(2)
+            2
         }
     }
 }
@@ -90,14 +101,14 @@ fn help_requested(args: &[String]) -> bool {
     args.iter().any(|a| a == "-h" || a == "--help")
 }
 
-fn parse_cmd(files: &[String]) -> ExitCode {
+fn parse_cmd(files: &[String]) -> u8 {
     if help_requested(files) {
         println!("{USAGE}");
-        return ExitCode::SUCCESS;
+        return 0;
     }
     if files.is_empty() {
         eprintln!("{USAGE}");
-        return ExitCode::from(2);
+        return 2;
     }
 
     let mut total = Stats::default();
@@ -162,90 +173,506 @@ fn parse_cmd(files: &[String]) -> ExitCode {
     println!("elapsed={:.0} ms", elapsed.as_secs_f64() * 1000.0);
 
     if failures > 0 {
-        ExitCode::from(1)
+        1
     } else {
-        ExitCode::SUCCESS
+        0
     }
 }
 
-fn convert_cmd(args: &[String]) -> ExitCode {
-    if help_requested(args) {
-        println!("{USAGE}");
-        return ExitCode::SUCCESS;
-    }
+struct ConvertArgs {
+    positional: Vec<String>,
+    font: Option<String>,
+    size: f32,
+    single: bool,
+    out_dir: Option<String>,
+    jobs: Option<usize>,
+}
+
+fn flag_value<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str, String> {
+    *i += 1;
+    args.get(*i)
+        .map(|s| s.as_str())
+        .ok_or_else(|| format!("missing value for {flag}"))
+}
+
+fn parse_convert_args(args: &[String]) -> Result<ConvertArgs, String> {
     let mut positional = Vec::new();
-    let mut font: Option<String> = None;
+    let mut font = None;
     let mut size = DEFAULT_PT;
     let mut single = false;
+    let mut out_dir = None;
+    let mut jobs = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--font" => {
-                i += 1;
-                if i < args.len() {
-                    font = Some(args[i].clone());
-                }
-            }
+            "--font" => font = Some(flag_value(args, &mut i, "--font")?.to_string()),
             "--size" => {
-                i += 1;
-                if i < args.len() {
-                    if let Ok(v) = args[i].parse::<f32>() {
-                        size = v;
-                    }
+                let raw = flag_value(args, &mut i, "--size")?;
+                match raw.parse::<f32>() {
+                    Ok(v) if v.is_finite() && v > 0.0 => size = v,
+                    _ => return Err("--size must be a positive number".to_string()),
                 }
             }
             "--single" => single = true,
+            "--out-dir" => out_dir = Some(flag_value(args, &mut i, "--out-dir")?.to_string()),
+            "--jobs" => {
+                let raw = flag_value(args, &mut i, "--jobs")?;
+                match raw.parse::<usize>() {
+                    Ok(n) if n >= 1 => jobs = Some(n),
+                    _ => return Err("--jobs must be a positive integer".to_string()),
+                }
+            }
+            other if other.starts_with("--") => {
+                return Err(format!("unknown option: {other}"));
+            }
             other => positional.push(other.to_string()),
         }
         i += 1;
     }
-    if positional.len() != 2 {
-        eprintln!("{USAGE}");
-        return ExitCode::from(2);
+    Ok(ConvertArgs {
+        positional,
+        font,
+        size,
+        single,
+        out_dir,
+        jobs,
+    })
+}
+
+/// Expand folder arguments into their `.docx` entries (sorted); file paths pass through in given order.
+fn expand_inputs(raw: &[String]) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for item in raw {
+        let p = Path::new(item);
+        if p.is_dir() {
+            let mut entries: Vec<PathBuf> = match std::fs::read_dir(p) {
+                Ok(rd) => rd
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|path| {
+                        path.is_file()
+                            && path
+                                .extension()
+                                .map(|ext| ext.to_string_lossy().eq_ignore_ascii_case("docx"))
+                                .unwrap_or(false)
+                    })
+                    .collect(),
+                Err(_) => continue,
+            };
+            entries.sort();
+            for e in entries {
+                if seen.insert(e.clone()) {
+                    out.push(e);
+                }
+            }
+        } else if seen.insert(p.to_path_buf()) {
+            out.push(p.to_path_buf());
+        }
     }
-    let font = match resolve_font(font.as_deref()) {
+    out
+}
+
+/// Map inputs to `out_dir/<stem>.pdf`, disambiguating repeated stems from different folders.
+fn plan_outputs(inputs: &[PathBuf], out_dir: &Path) -> Vec<PathBuf> {
+    let mut used: HashSet<String> = HashSet::new();
+    let mut out = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        let stem = input
+            .file_stem()
+            .map(|s| s.to_string_lossy())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "document".into());
+        let mut candidate = out_dir.join(format!("{stem}.pdf"));
+        let mut n = 2usize;
+        while !used.insert(candidate.to_string_lossy().to_lowercase()) {
+            candidate = out_dir.join(format!("{stem}-{n}.pdf"));
+            n += 1;
+        }
+        out.push(candidate);
+    }
+    out
+}
+
+fn default_workers(len: usize) -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(len)
+        .max(1)
+}
+
+type BatchResult = (f64, Result<ConvStats, String>);
+
+fn run_batch(
+    items: &[(PathBuf, PathBuf)],
+    font: &Path,
+    size: f32,
+    single: bool,
+    workers: usize,
+) -> Vec<BatchResult> {
+    let next = AtomicUsize::new(0);
+    let slots: Vec<Mutex<Option<BatchResult>>> =
+        (0..items.len()).map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            let slots = &slots;
+            let next = &next;
+            s.spawn(move || loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= items.len() {
+                    break;
+                }
+                let t0 = std::time::Instant::now();
+                let res = ream_core::convert(&items[i].0, &items[i].1, font, size, single);
+                let ms = t0.elapsed().as_secs_f64() * 1000.0;
+                *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some((ms, res));
+            });
+        }
+    });
+    slots
+        .into_iter()
+        .map(|m| {
+            m.into_inner()
+                .unwrap_or_else(|e| e.into_inner())
+                .unwrap_or_else(|| (0.0, Err("task did not run".to_string())))
+        })
+        .collect()
+}
+
+fn convert_cmd(args: &[String]) -> u8 {
+    if help_requested(args) {
+        println!("{USAGE}");
+        return 0;
+    }
+    let opts = match parse_convert_args(args) {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("convert: {e}");
+            return 2;
+        }
+    };
+    let single_mode = opts.out_dir.is_none()
+        && opts.positional.len() == 2
+        && !Path::new(&opts.positional[0]).is_dir();
+    if !single_mode && opts.positional.is_empty() {
+        eprintln!("{USAGE}");
+        return 2;
+    }
+
+    let font = match resolve_font(opts.font.as_deref()) {
         Ok(p) => p,
         Err(e) => {
             eprintln!("convert: {e}");
-            return ExitCode::from(1);
+            return 1;
         }
     };
 
+    if single_mode {
+        let t0 = std::time::Instant::now();
+        match ream_core::convert(
+            Path::new(&opts.positional[0]),
+            Path::new(&opts.positional[1]),
+            &font,
+            opts.size,
+            opts.single,
+        ) {
+            Ok(st) => {
+                println!(
+                    "pages={} lines={} glyphs={} tables={} skippedTables={} images={} skippedImages={} fonts={} font={} bytes pdf={} bytes  load={:.1}ms(scan={:.1},read={:.1}) parse={:.1}ms layout={:.1}ms subset={:.1}ms write={:.1}ms total={:.1}ms",
+                    st.pages,
+                    st.lines,
+                    st.glyphs,
+                    st.tables,
+                    st.skipped_tables,
+                    st.images,
+                    st.skipped_images,
+                    st.fonts,
+                    st.font_bytes,
+                    st.pdf_bytes,
+                    st.font_load_ms,
+                    st.font_scan_ms,
+                    st.font_read_ms,
+                    st.parse_ms,
+                    st.layout_ms,
+                    st.subset_ms,
+                    st.write_ms,
+                    t0.elapsed().as_secs_f64() * 1000.0
+                );
+                return 0;
+            }
+            Err(e) => {
+                eprintln!("convert: {}", e);
+                return 1;
+            }
+        }
+    }
+
+    let Some(out_dir) = opts.out_dir else {
+        eprintln!("convert: multiple inputs or folder input requires --out-dir <dir>");
+        return 2;
+    };
+    let out_dir = PathBuf::from(out_dir);
+    let inputs = expand_inputs(&opts.positional);
+    if inputs.is_empty() {
+        eprintln!("convert: no .docx files found");
+        return 2;
+    }
+    if let Err(e) = std::fs::create_dir_all(&out_dir) {
+        eprintln!("convert: cannot create {}: {e}", out_dir.display());
+        return 1;
+    }
+    let outputs = plan_outputs(&inputs, &out_dir);
+    let items: Vec<(PathBuf, PathBuf)> = inputs.into_iter().zip(outputs).collect();
+    let workers = opts.jobs.unwrap_or_else(|| default_workers(items.len()));
     let t0 = std::time::Instant::now();
-    match ream_core::convert(
-        Path::new(&positional[0]),
-        Path::new(&positional[1]),
-        &font,
-        size,
-        single,
-    ) {
-        Ok(st) => {
-            println!(
-                "pages={} lines={} glyphs={} tables={} skippedTables={} images={} skippedImages={} fonts={} font={} bytes pdf={} bytes  load={:.1}ms(scan={:.1},read={:.1}) parse={:.1}ms layout={:.1}ms subset={:.1}ms write={:.1}ms total={:.1}ms",
-                st.pages,
-                st.lines,
-                st.glyphs,
-                st.tables,
-                st.skipped_tables,
-                st.images,
-                st.skipped_images,
-                st.fonts,
-                st.font_bytes,
-                st.pdf_bytes,
-                st.font_load_ms,
-                st.font_scan_ms,
-                st.font_read_ms,
-                st.parse_ms,
-                st.layout_ms,
-                st.subset_ms,
-                st.write_ms,
-                t0.elapsed().as_secs_f64() * 1000.0
+    let results = run_batch(&items, &font, opts.size, opts.single, workers);
+    let mut ok = 0usize;
+    let mut fail = 0usize;
+    for ((input, output), (ms, res)) in items.iter().zip(results) {
+        let name = input
+            .file_name()
+            .map(|s| s.to_string_lossy())
+            .unwrap_or_default();
+        match res {
+            Ok(st) => {
+                ok += 1;
+                println!(
+                    "{name}: ok pages={} pdf={} -> {} ({:.1}ms)",
+                    st.pages,
+                    st.pdf_bytes,
+                    output.display(),
+                    ms
+                );
+            }
+            Err(e) => {
+                fail += 1;
+                println!("{name}: ERR {e} ({ms:.1}ms)");
+            }
+        }
+    }
+    println!(
+        "batch: files={} ok={} fail={} jobs={} elapsed={:.1}ms",
+        items.len(),
+        ok,
+        fail,
+        workers,
+        t0.elapsed().as_secs_f64() * 1000.0
+    );
+    if fail > 0 {
+        1
+    } else {
+        0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn crc32(data: &[u8]) -> u32 {
+        let mut c = 0xFFFF_FFFFu32;
+        for &b in data {
+            c ^= u32::from(b);
+            for _ in 0..8 {
+                c = if c & 1 != 0 {
+                    (c >> 1) ^ 0xEDB8_8320
+                } else {
+                    c >> 1
+                };
+            }
+        }
+        !c
+    }
+
+    /// Write a minimal stored (method 0) ZIP without external dependencies.
+    fn write_store_zip(path: &Path, files: &[(&str, &[u8])]) {
+        let mut buf = Vec::new();
+        let mut central = Vec::new();
+        for (name, data) in files {
+            let offset = buf.len() as u32;
+            let crc = crc32(data);
+            let name_b = name.as_bytes();
+            buf.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+            buf.extend_from_slice(&20u16.to_le_bytes());
+            buf.extend_from_slice(&0u16.to_le_bytes());
+            buf.extend_from_slice(&0u16.to_le_bytes());
+            buf.extend_from_slice(&0u16.to_le_bytes());
+            buf.extend_from_slice(&0u16.to_le_bytes());
+            buf.extend_from_slice(&crc.to_le_bytes());
+            buf.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            buf.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            buf.extend_from_slice(&(name_b.len() as u16).to_le_bytes());
+            buf.extend_from_slice(&0u16.to_le_bytes());
+            buf.extend_from_slice(name_b);
+            buf.extend_from_slice(data);
+
+            central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&crc.to_le_bytes());
+            central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(name_b.len() as u16).to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u32.to_le_bytes());
+            central.extend_from_slice(&offset.to_le_bytes());
+            central.extend_from_slice(name_b);
+        }
+        let cd_offset = buf.len() as u32;
+        let cd_len = central.len() as u32;
+        buf.extend_from_slice(&central);
+        buf.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&(files.len() as u16).to_le_bytes());
+        buf.extend_from_slice(&(files.len() as u16).to_le_bytes());
+        buf.extend_from_slice(&cd_len.to_le_bytes());
+        buf.extend_from_slice(&cd_offset.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        let mut f = std::fs::File::create(path).unwrap();
+        f.write_all(&buf).unwrap();
+        f.sync_all().unwrap();
+    }
+
+    fn make_docx(dir: &Path, name: &str) -> PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let p = dir.join(name);
+        let doc = br#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Hello batch conversion</w:t></w:r></w:p></w:body></w:document>"#;
+        write_store_zip(
+            &p,
+            &[
+                ("[Content_Types].xml", b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>"),
+                ("_rels/.rels", b"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"),
+                ("word/document.xml", doc),
+            ],
+        );
+        p
+    }
+
+    #[test]
+    fn batch_jobs_validation() {
+        let ok = parse_convert_args(&[
+            "a.docx".into(),
+            "--out-dir".into(),
+            "out".into(),
+            "--jobs".into(),
+            "4".into(),
+        ])
+        .unwrap();
+        assert_eq!(ok.jobs, Some(4));
+        assert_eq!(ok.out_dir.as_deref(), Some("out"));
+        for bad in ["0", "-1", "abc"] {
+            assert!(
+                parse_convert_args(&["a.docx".into(), "--jobs".into(), bad.to_string()]).is_err()
             );
-            ExitCode::SUCCESS
         }
-        Err(e) => {
-            eprintln!("convert: {}", e);
-            ExitCode::from(1)
+        assert!(parse_convert_args(&["a.docx".into(), "--jobs".into()]).is_err());
+        assert!(parse_convert_args(&["--size".into(), "0".into()]).is_err());
+        assert!(parse_convert_args(&["--unknown".into()]).is_err());
+    }
+
+    #[test]
+    fn output_paths_disambiguate_stems() {
+        let inputs = vec![
+            PathBuf::from("a").join("doc.docx"),
+            PathBuf::from("b").join("doc.docx"),
+            PathBuf::from("c").join("other.docx"),
+        ];
+        let out = plan_outputs(&inputs, Path::new("out"));
+        assert_eq!(out[0], Path::new("out").join("doc.pdf"));
+        assert_eq!(out[1], Path::new("out").join("doc-2.pdf"));
+        assert_eq!(out[2], Path::new("out").join("other.pdf"));
+    }
+
+    #[test]
+    fn default_worker_count_is_bounded() {
+        assert_eq!(default_workers(0), 1);
+        assert_eq!(default_workers(1), 1);
+        assert!(default_workers(1000) >= 1);
+    }
+
+    #[test]
+    fn usage_exit_codes() {
+        let s = |v: &str| v.to_string();
+        assert_eq!(dispatch(&[s("--version")]), 0);
+        assert_eq!(dispatch(&[]), 2);
+        assert_eq!(
+            dispatch(&[s("convert"), s("a.docx"), s("b.docx"), s("c.docx")]),
+            2
+        );
+        assert_eq!(dispatch(&[s("convert"), s("a.docx"), s("b.docx")]), 1);
+        assert_eq!(
+            dispatch(&[
+                s("convert"),
+                s("a.docx"),
+                s("--out-dir"),
+                s("out"),
+                s("--jobs"),
+                s("0")
+            ]),
+            2
+        );
+    }
+
+    #[test]
+    fn batch_parallel_pdfs_match_single_conversion() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root =
+            std::env::temp_dir().join(format!("ream-cli-batch-{}-{stamp}", std::process::id()));
+        let f1 = make_docx(&root.join("in1"), "doc.docx");
+        let _f2 = make_docx(&root.join("in2"), "doc.docx");
+        let _f3 = make_docx(&root.join("in2"), "other.docx");
+        let out_dir = root.join("out_par");
+
+        let rc = convert_cmd(&[
+            root.join("in1").to_string_lossy().into_owned(),
+            root.join("in2").to_string_lossy().into_owned(),
+            "--out-dir".into(),
+            out_dir.to_string_lossy().into_owned(),
+            "--jobs".into(),
+            "3".into(),
+        ]);
+        assert_eq!(rc, 0);
+
+        let single_pdf = root.join("single.pdf");
+        let rc_single = convert_cmd(&[
+            f1.to_string_lossy().into_owned(),
+            single_pdf.to_string_lossy().into_owned(),
+        ]);
+        assert_eq!(rc_single, 0);
+
+        let expected = std::fs::read(&single_pdf).unwrap();
+        assert!(expected.starts_with(b"%PDF-"));
+        for name in ["doc.pdf", "doc-2.pdf", "other.pdf"] {
+            let got = std::fs::read(out_dir.join(name)).unwrap();
+            assert_eq!(got, expected, "{name} differs from single-file output");
         }
+
+        // Partial failure in a batch still converts the good file and exits with code 1.
+        let mixed_dir = root.join("out_mixed");
+        let rc_mixed = convert_cmd(&[
+            f1.to_string_lossy().into_owned(),
+            root.join("missing.docx").to_string_lossy().into_owned(),
+            "--out-dir".into(),
+            mixed_dir.to_string_lossy().into_owned(),
+            "--jobs".into(),
+            "2".into(),
+        ]);
+        assert_eq!(rc_mixed, 1);
+        assert!(mixed_dir.join("doc.pdf").is_file());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

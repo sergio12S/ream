@@ -8,7 +8,7 @@
 
 純 Rust のレイアウトエンジン、TrueType/CFF サブセット化、PDF 1.7 ライター。Office、LibreOffice、ブラウザ実行環境は不要。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-830.0%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream は **849,920 B（830.0 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
+Ream は **877,056 B（856.5 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -56,7 +56,7 @@ Ream は **849,920 B（830.0 KiB）** の単一ストリップ済みバイナリ
 | `styles.rs` · `theme.rs` | スタイルカスケード（`basedOn` チェーン、`docDefaults`、`tblStyle` の `pPr`/`rPr` と `tblStylePr` の条件層）と、文字体系別の `theme1.xml` フォントスキーム解決。 |
 | `model.rs` | パーサー、レイアウトエンジン、PDF ライターが共有するメモリ上の文書構造。 |
 | `numbering.rs` | `word/numbering.xml` からリスト番号を解決：レベル参照、`lvlOverride` マージ、カウンタ状態、ラベルテンプレート、数値書式と段落インデント。 |
-| `font.rs` | エイリアス表、遅延構築するフォントディレクトリ索引、`rFonts` フォールバック、`themeFontLang` スクリプト参照、フォント面ごとの `Metrics`（`em_height`、`ascent`、`descender`、`line_gap`）。 |
+| `font.rs` | エイリアス表、プロセス全体で共有するフォントバイトキャッシュとメモ化された stem 索引、`rFonts` フォールバック、`themeFontLang` スクリプト参照、フォント面ごとの `Metrics`（`em_height`、`ascent`、`descender`、`line_gap`）。 |
 | `layout.rs` | 行分割、禁則処理、グリッドスナップ、行間と両端揃え、ページ分割、表、脚注、タブ、リーダー、ベースライン配置。 |
 | `subset.rs` | TrueType `glyf` のサブセット化と、誤差 1/500 em での CFF 三次曲線から二次曲線への変換（TrueType アウトラインを出力）。 |
 | `image.rs` · `pdf.rs` | JPEG/PNG の判定とデコード、PDF 1.7 オブジェクトグラフ、コンテンツストリーム、Type0 CID フォント埋め込み、リンク注釈。 |
@@ -84,6 +84,8 @@ cargo build --release
 
 ```sh
 ream convert input.docx output.pdf
+ream convert a.docx b.docx c.docx --out-dir out --jobs 4
+ream convert docs/ --out-dir out
 ream parse input.docx
 ream --help
 ream --version
@@ -94,16 +96,20 @@ ream --version
 | `--font <path>` | 基準フォントファイル（`.ttf`、`.ttc`、`.otf`）。優先順位は `--font` > 環境変数 `REAM_FONT` > OS 別の候補リスト。 |
 | `--size <pt>` | 文書でサイズが指定されていない場合のフォントサイズ。既定は `10.5` pt。 |
 | `--single` | 全文字を 1 つのフォントで描画する（Word とのグリフ単位の比較用）。 |
+| `--out-dir <dir>` | 一括変換の出力ディレクトリ。入力ファイルを複数指定する場合やフォルダー入力時に必須。フォルダーは直下の `.docx` ファイルに展開される（再帰なし、パス順）。同名のステムは `name-2.pdf`、`name-3.pdf` となり上書きを防ぐ。 |
+| `--jobs <n>` | 一括モードのワーカースレッド数（`n >= 1`）。既定は利用可能な CPU 並列度とタスク数の小さい方。単一ファイルの `convert <input> <output>` は従来どおりシングルスレッドで動作する。 |
 
 プラットフォームの候補ファイルは次の順に確認します：Windows は DengXian / Microsoft YaHei / SimSun / SimHei、macOS は PingFang / Hiragino Sans GB / Arial Unicode、Linux は Noto Sans CJK / WenQuanYi Micro Hei / WenQuanYi Zen Hei。`parse` は PDF を書き出さず、構造の集計（段落・表・run・文字数・フォント名・サイズ・色）を出力します。
+
+一括モードは 1 つのプロセス内で読み込み済みフォントバイトと stem 検索結果をファイル間で共有する。結果行は完了順に関係なく入力順に出力される。1 つの入力が失敗しても残りのジョブは継続し、その行に `ERR` と表示される。成功した PDF は保持される。終了コード：`0` すべて成功、`1` 1 つ以上失敗、`2` 引数エラーまたは `.docx` が見つからない場合。
 
 1 回実行時の出力例です（各コマンドは出力件数と段階ごとのミリ秒時間を 1 行に出力します。以下は表示用に折り返しており、個々の実行時間はばらつきます。中央値はベンチマークの節を参照）：
 
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=163.9ms(scan=6.7,read=104.5) parse=9.0ms layout=9.4ms
-  subset=2.7ms write=22.1ms total=214.3ms
+  font=91444 bytes pdf=92223 bytes  load=171.5ms(scan=9.2,read=105.4) parse=9.5ms layout=10.3ms
+  subset=4.2ms write=23.3ms total=219.6ms
 ```
 
 ### ライブラリとして使う
@@ -131,36 +137,97 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+`ream_core::convert` はドキュメント・フォントスロット・レイアウトの各状態を呼び出しごとのローカルに保持し、`unsafe` コードを使用しない。複数スレッドから並行して呼び出せ、同じ入力とフォントに対してシリアル実行とバイト単位で一致する PDF を生成する：
+
+```rust
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+fn main() {
+    let inputs = ["a.docx", "b.docx", "c.docx", "d.docx"];
+    let out_dir = Path::new("out");
+    let font = Path::new("C:/Windows/Fonts/msyh.ttc");
+    let next = AtomicUsize::new(0);
+
+    thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= inputs.len() {
+                    break;
+                }
+                let stem = inputs[i].trim_end_matches(".docx");
+                let output = out_dir.join(format!("{stem}.pdf"));
+                match ream_core::convert(Path::new(inputs[i]), &output, font, 10.5, false) {
+                    Ok(stats) => println!("{}: {} pages, {} bytes", inputs[i], stats.pages, stats.pdf_bytes),
+                    Err(e) => eprintln!("{}: {e}", inputs[i]),
+                }
+            });
+        }
+    });
+}
+```
+
+フォントバイト（`Arc<[u8]>`、256 MiB 以下のファイルのみ常駐）、stem からパスへの検索結果（未命中を含む）およびフォントディレクトリ索引はプロセスごとに 1 回だけ作成され、呼び出し間で共有される。同一ファイルへの初回読み込みが並行して発生してもディスク読み込みは 1 回にまとめられる。キャッシュはプロセス実行中にフォントファイルやディレクトリが変更されないことを前提とするため、フォントの追加・置換後はプロセスを再起動する。
+
 ## 計測値
 
 ### バイナリ、メモリ、出力サイズ
 
 | 項目 | 実測値 | 測定条件 |
 |---|---|---|
-| ストリップ済みリリースバイナリ | 849,920 B (830.0 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| ストリップ済みリリースバイナリ | 877,056 B (856.5 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接依存 / 外部クレート数（通常依存） | 4 / 16 | `cargo tree -p ream-core --edges normal`（`ream-core` 自身を除く） |
-| ピーク常駐メモリ（`zh-10p`） | 145.9 MB | `zh-10p` で 4 回のウォームアップと 10 回の測定における最大 `PeakWorkingSetSize`（既定フォント、事前読込した太字・斜体バリアント含む） |
-| プロセスの壁時計時間（手作り 18 サンプル） | 185.5–250.3 ms | 各サンプルについて 4 回のウォームアップ後 10 回実行したプロセスの実時間中央値（起動と終了を含む） |
+| ピーク常駐メモリ（`zh-10p`） | 143.5 MB | `zh-10p` で 4 回のウォームアップと 10 回の測定における最大 `PeakWorkingSetSize`（既定フォント、事前読込した太字・斜体バリアント含む） |
+| プロセスの壁時計時間（手作り 18 サンプル） | 180.8–285.8 ms | 各サンプルについて 4 回のウォームアップ後 10 回実行したプロセスの実時間中央値（起動と終了を含む） |
 | 出力 `pdf` / 入力 `docx` のバイト比（中央値 / 合計） | 0.47 / 0.63 | 有効な 115 件のコーパスにおける `pdf/docx` バイト比（中央値と合計比）。ファイルごとの最大比は 4.80 |
+| プロセス内スループット（12 スレッド） | 76.9 docs/s | 136 タスク（34 文書 × 4）、Ryzen 5 5500U 12 スレッド時のピークプライベートメモリは 513 MB、PDF は 1 スレッドとバイト単位で一致 |
 
 ### 段階別の所要時間
 
 | サンプル | ページ / グリフ | 読込(ファイルI/O) ms | 解析 ms | レイアウト ms | サブセット ms | 書出 ms | 合計 ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 165.9 (104.3) | 9.5 | 9.6 | 2.8 | 22.4 | **219.2** |
-| `zh-toc` | 7 / 5,600 | 157.3 (17.8) | 3.2 | 3.6 | 0.7 | 5.2 | **176.7** |
-| `zh-sections` | 5 / 2,349 | 169.6 (108.5) | 9.6 | 1 | 0.6 | 3.0 | **191.6** |
-| `zh-table` | 2 / 1,067 | 167.4 (104.9) | 9.7 | 1 | 0.8 | 3.5 | **190.1** |
-| `zh-sample` | 1 / 898 | 154.1 (11.6) | 0.6 | 0.4 | 3 | 10.1 | **173.7** |
+| `zh-10p` | 14 / 12,572 | 174.0 (109.9) | 9.4 | 9.45 | 2.95 | 21.9 | **219.9** |
+| `zh-toc` | 7 / 5,600 | 154.5 (20.1) | 3.1 | 3.55 | 0.7 | 5.2 | **167.2** |
+| `zh-sections` | 5 / 2,349 | 176.3 (108.5) | 9.7 | 1 | 0.5 | 2.8 | **194.2** |
+| `zh-table` | 2 / 1,067 | 174.2 (108.5) | 9.1 | 1.1 | 0.8 | 3.8 | **189.2** |
+| `zh-sample` | 1 / 898 | 157.8 (16.8) | 0.5 | 0.6 | 3.15 | 9.6 | **172.3** |
 
-Windows の既定フォント解決（`--font` なし）で、4 回のウォームアップ後の 10 回の中央値です。処理時間はフォント読み込みが支配し、`load` にはフォント索引と書体ファイルの読み込みが含まれます（括弧内は純粋なディスク読み込み時間）。14 ページの `zh-10p` におけるレイアウト単体の時間は 9.6 ms です。`total` はエンジン全体の時間で、個別列に示していないフォント収録判定や文字スロット解決も含みます。
+Windows の既定フォント解決（`--font` なし）で、4 回のウォームアップ後の 10 回の中央値です。処理時間はフォント読み込みが支配し、`load` にはフォント索引と書体ファイルの読み込みが含まれます（括弧内は純粋なディスク読み込み時間）。14 ページの `zh-10p` におけるレイアウト単体の時間は 9.45 ms です。`total` はエンジン全体の時間で、個別列に示していないフォント収録判定や文字スロット解決も含みます。
+
+### 一括処理と並行処理の計測
+
+ワークロードは 34 文書を各 4 回繰り返した 136 変換（中国語レイアウトサンプル 19 件と 177 ページの文書を含むコーパス文書 15 件）、環境は Windows x86_64、AMD Ryzen 5 5500U（6 コア・12 スレッド、16 GB RAM）。ライブラリ計測はスレッドプールから `ream_core::convert` を並行呼び出し（ベースフォント `Deng.ttf`、完全なフォントフォールバック有効）。CLI 計測は 136 個の異なるファイル名の `.docx` に対し `ream convert <dir> --out-dir <dir> --jobs N` を各段ごとに新規プロセスで実行し、既定のフォント解決を使用（`--font` なし）。値はウォームアップ 1 回後の 2〜4 回目の中央値で、加速率は 1 ワーカーに対する経過時間比：
+
+プロセス内ライブラリ呼び出し（`ream_core::convert`）：
+
+| スレッド数 | 経過時間 | スループット（文書/秒） | ピークプライベートメモリ | 加速率 |
+|---|---|---|---|---|
+| 1 | 4.78 s | 28.4 | 295 MB | 1.00× |
+| 2 | 3.49 s | 38.9 | 365 MB | 1.37× |
+| 4 | 2.98 s | 45.6 | 487 MB | 1.60× |
+| 8 | 1.82 s | 74.6 | 514 MB | 2.63× |
+| 12 | 1.77 s | 76.9 | 513 MB | 2.70× |
+
+CLI フォルダー一括変換（`ream convert <dir> --out-dir <dir>`）：
+
+| `--jobs` | 経過時間 | スループット（ファイル/秒） | ピークプライベートメモリ | 加速率 |
+|---|---|---|---|---|
+| 1 | 4.86 s | 28.0 | 295 MB | 1.00× |
+| 2 | 3.00 s | 45.3 | 361 MB | 1.62× |
+| 4 | 2.13 s | 64.0 | 482 MB | 2.28× |
+| 8 | 1.91 s | 71.3 | 513 MB | 2.54× |
+| 12 | 1.89 s | 71.9 | 513 MB | 2.57× |
+
+上記のすべてのスレッド数で出力 PDF はバイト単位で一致した（バイト差 0）。1 スレッド時の 1 タスク平均エンジン時間は、フォント 2.7 ms、解析 11.9 ms、レイアウト 7.2 ms、サブセット化 1.0 ms、PDF 書き込み 10.6 ms（合計 33.4 ms）。フォントバイトは 1 プロセス内でファイルごとに 1 回だけ読み込まれるため、12 スレッドのピークプライベートメモリは 1 スレッドの 1.74 倍にとどまる。物理 6 コアでは 4〜8 ワーカーを超えると、XML 解析・レイアウトのヒープ確保・共有 L3 キャッシュの競合と、1 文書内のページネーションが逐次処理であることからスループットが頭打ちになる。単一 `.docx` ファイル内部の並列化は行わない。新しい CLI プロセスはキャッシュが埋まるまで初回フォント読み込みが必要なため、多数のファイルを 1 プロセスにまとめて渡す方がファイルごとに起動するより高速である。
 
 ### Word との一致度とコーパス
 
 | 対象セット | 結果 |
 |---|---|
 | 手作り回帰スイート（Word 参照 PDF 付き 18 件） | ページ数が Word と一致: 18/18。ページごとの非空白文字重複率の平均 **100.00%**（18/18 文書が全ページで 100.00%） |
-| 公開コーパス（Apache POI / ClusterFuzz 計 128 件） | 有効な PDF への変換成功 **115** 件（`pdf-fail=0`、パニック 0 件）、ClusterFuzz 由来の不正アーカイブ **13** 件を ZIP EOCD/CDFH 解析で拒否、変換 1 件あたりの平均エンジン時間 **154.5 ms** |
+| 公開コーパス（Apache POI / ClusterFuzz 計 128 件） | 有効な PDF への変換成功 **115** 件（`pdf-fail=0`、パニック 0 件）、ClusterFuzz 由来の不正アーカイブ **13** 件を ZIP EOCD/CDFH 解析で拒否、変換 1 件あたりの平均エンジン時間 **156.1 ms** |
 | Word 参照 PDF 付きのコーパス部分集合（15 件） | ページ数一致 **15/15**、文書ごとの文字重複率の平均 **99.16%**（`55966` は Word GUI が 2 つ目の `w:showingPlcHdr` コントロールを描画する際の挙動により 90.98%。Known gaps 参照） |
 | `bug65649` (15 `sectPr`、表 21 個) | **177/177** ページ。`ЛОКАЛЬНАЯ СМЕТА № 1–5` の開始ページは Word と一致（22、35、53、70、78 ページ）、第 6 番は 87 ページ（Word は 88 ページ）。1 ページあたりの平均文字一致度 **96.45%** |
 | 出力の再現性（PDF の SHA-256） | 既定フォントでの連続 2 回の実行で SHA-256 がバイト単位で一致 **18/18** |

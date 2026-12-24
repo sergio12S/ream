@@ -8,7 +8,7 @@
 
 Reines Rust-Layout-Modul, TrueType/CFF-Subsetting und PDF-1.7-Ausgabe — ohne Office, LibreOffice oder Browser-Laufzeit.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-830.0%20KiB-blue)](#messwerte) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#messwerte) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | **Deutsch** | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@ Reines Rust-Layout-Modul, TrueType/CFF-Subsetting und PDF-1.7-Ausgabe — ohne O
 
 ---
 
-Ream wandelt `.docx` mit einer einzigen gestrippten Binärdatei von **849,920 B (830.0 KiB)** in PDF 1.7 um. Container-Lesen, Stilkaskade, Schriftauflösung, Layout, Subsetting und PDF-Ausgabe liegen in `ream-core` und binden **4 direkte Crates** ein (`zip` nur mit `deflate`, `quick-xml`, `ttf-parser` und `miniz_oxide`; 16 externe Crates im normalen Abhängigkeitsbaum). `unsafe_code = "forbid"` im gesamten Workspace und geordnete Iteration (`BTreeSet`/`BTreeMap`) sorgen dafür, dass wiederholte Konvertierungen derselben Eingabe mit denselben Schriften byteweise identische PDFs ergeben.
+Ream wandelt `.docx` mit einer einzigen gestrippten Binärdatei von **877,056 B (856.5 KiB)** in PDF 1.7 um. Container-Lesen, Stilkaskade, Schriftauflösung, Layout, Subsetting und PDF-Ausgabe liegen in `ream-core` und binden **4 direkte Crates** ein (`zip` nur mit `deflate`, `quick-xml`, `ttf-parser` und `miniz_oxide`; 16 externe Crates im normalen Abhängigkeitsbaum). `unsafe_code = "forbid"` im gesamten Workspace und geordnete Iteration (`BTreeSet`/`BTreeMap`) sorgen dafür, dass wiederholte Konvertierungen derselben Eingabe mit denselben Schriften byteweise identische PDFs ergeben.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -56,7 +56,7 @@ Die Umwandlung folgt einer linearen Pipeline in `ream-core/src`; `lib.rs` orches
 | `styles.rs` · `theme.rs` | Stilkaskade (`basedOn`-Ketten, `docDefaults`, `pPr`/`rPr` von `tblStyle` und `tblStylePr`-Bedingungsebenen) und schriftabhängige Auflösung des `theme1.xml`-Schriftschemas. |
 | `model.rs` | Gemeinsame Dokumentstrukturen im Speicher für Parser, Layout-Engine und PDF-Writer. |
 | `numbering.rs` | Listennummerierung aus `word/numbering.xml`: Ebenensuche, `lvlOverride`-Zusammenführung, Zählerstände, Beschriftungsvorlagen, Zahlenformate und Absatzeinzüge. |
-| `font.rs` | Alias-Tabelle, bedarfsgestützt aufgebauter Schriftartenverzeichnis-Index, `rFonts`-Fallback, `themeFontLang`-Skriptsuche und Metriken je Schriftdatei (`em_height`, `ascent`, `descender`, `line_gap`). |
+| `font.rs` | Alias-Tabelle, prozessweit geteilter Schriftarten-Bytecache und memoisiertes Namensverzeichnis, `rFonts`-Fallback, `themeFontLang`-Skriptsuche und Metriken je Schriftdatei (`em_height`, `ascent`, `descender`, `line_gap`). |
 | `layout.rs` | Zeilenumbruch, Kinsoku, Rastereinrastung, Zeilenabstand und Blocksatz, Seitenumbruch, Tabellen, Fußnoten, Tabstopps, Leader und Baseline-Platzierung. |
 | `subset.rs` | TrueType-`glyf`-Subsetting und Umwandlung kubischer CFF-Kurven in quadratische mit 1/500-em-Toleranz unter Ausgabe von TrueType-Konturen. |
 | `image.rs` · `pdf.rs` | JPEG/PNG-Erkennung und Dekodierung, PDF-1.7-Objektgraph, Inhaltsstreams, Type0-CID-Einbettung und Linkanmerkungen. |
@@ -84,6 +84,8 @@ Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `p
 
 ```sh
 ream convert input.docx output.pdf
+ream convert a.docx b.docx c.docx --out-dir out --jobs 4
+ream convert docs/ --out-dir out
 ream parse input.docx
 ream --help
 ream --version
@@ -94,16 +96,20 @@ ream --version
 | `--font <path>` | Basisschriftdatei (`.ttf`, `.ttc`, `.otf`). Rangfolge: `--font` > Umgebungsvariable `REAM_FONT` > Plattform-Kandidatenliste. |
 | `--size <pt>` | Schriftgrad, wenn das Dokument keinen angibt; Standard ist `10.5` pt. |
 | `--single` | Erzwingt eine einzige Schrift für alle Zeichen, für den Glyphen-für-Glyphe-Vergleich mit Word. |
+| `--out-dir <dir>` | Zielverzeichnis für die Stapelkonvertierung. Erforderlich bei mehreren Eingabedateien oder Ordnern; Ordner werden in ihre direkten `.docx`-Dateien erweitert (nicht rekursiv, pfadsortiert). Gleiche Stems werden zu `name-2.pdf`, `name-3.pdf`. |
+| `--jobs <n>` | Arbeits-Threads im Stapelmodus (`n >= 1`). Standard ist die verfügbare CPU-Parallelität, begrenzt durch die Anzahl der Aufgaben. Die Einzeldateikonvertierung `convert <input> <output>` bleibt single-threaded. |
 
 Plattform-Kandidatendateien werden in dieser Reihenfolge geprüft: DengXian / Microsoft YaHei / SimSun / SimHei unter Windows, PingFang / Hiragino Sans GB / Arial Unicode unter macOS, Noto Sans CJK / WenQuanYi Micro Hei / WenQuanYi Zen Hei unter Linux. `parse` gibt Strukturzählungen (Absätze, Tabellen, Runs, Zeichen, Schriftnamen, Größen, Farben) aus, ohne eine PDF zu schreiben.
+
+Der Stapelmodus teilt geladene Schriftartenbytes und Stem-Suchergebnisse innerhalb eines Prozesses über Dateien hinweg. Ergebniszeilen werden unabhängig von der Fertigstellungsreihenfolge in Eingabereihenfolge ausgegeben. Ein fehlgeschlagener Input stoppt die übrigen Dateien nicht; seine Zeile meldet `ERR` und erfolgreiche PDFs bleiben erhalten. Exit-Codes: `0` alles erfolgreich, `1` mindestens ein Fehler, `2` ungültige Argumente oder keine `.docx`-Dateien gefunden.
 
 Beispielausgabe eines einzelnen Laufs (jeder Befehl gibt eine Zeile mit Zählern und Phasenzeiten in ms aus; hier umbrochen, Einzellaufzeiten schwanken und Mediane stehen unter Messwerte):
 
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=163.9ms(scan=6.7,read=104.5) parse=9.0ms layout=9.4ms
-  subset=2.7ms write=22.1ms total=214.3ms
+  font=91444 bytes pdf=92223 bytes  load=171.5ms(scan=9.2,read=105.4) parse=9.5ms layout=10.3ms
+  subset=4.2ms write=23.3ms total=219.6ms
 ```
 
 ### Als Rust-Bibliothek
@@ -131,36 +137,97 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+`ream_core::convert` hält Dokument-, Fontslot- und Layoutzustand lokal zum jeweiligen Aufruf und verwendet keinen `unsafe`-Code. Mehrere Threads können die Funktion parallel aufrufen; bei gleichem Input und denselben Schriften entstehen PDFs, die byteweise mit einem seriellen Lauf übereinstimmen:
+
+```rust
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+fn main() {
+    let inputs = ["a.docx", "b.docx", "c.docx", "d.docx"];
+    let out_dir = Path::new("out");
+    let font = Path::new("C:/Windows/Fonts/msyh.ttc");
+    let next = AtomicUsize::new(0);
+
+    thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= inputs.len() {
+                    break;
+                }
+                let stem = inputs[i].trim_end_matches(".docx");
+                let output = out_dir.join(format!("{stem}.pdf"));
+                match ream_core::convert(Path::new(inputs[i]), &output, font, 10.5, false) {
+                    Ok(stats) => println!("{}: {} pages, {} bytes", inputs[i], stats.pages, stats.pdf_bytes),
+                    Err(e) => eprintln!("{}: {e}", inputs[i]),
+                }
+            });
+        }
+    });
+}
+```
+
+Schriftartenbytes (`Arc<[u8]>`, nur Dateien bis 256 MiB werden vorgehalten), Stem-zu-Pfad-Zuordnungen (einschließlich Fehltreffern) und der Schriftartenverzeichnis-Index werden pro Prozess einmal gecacht und aufrufübergreifend geteilt; gleichzeitige erste Fehlzugriffe auf dieselbe Datei teilen sich einen einzigen Lesevorgang. Der Cache setzt voraus, dass Schriftdateien und -verzeichnisse während der Laufzeit des Prozesses unverändert bleiben; nach dem Installieren oder Ersetzen von Schriften den Prozess neu starten.
+
 ## Messwerte
 
 ### Binärdatei, Speicher und Ausgabegröße
 
 | Kennzahl | Gemessen | Messgrundlage |
 |---|---|---|
-| Gestrippte Release-Binärdatei | 849,920 B (830.0 KiB) | `cargo build --release` unter Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Gestrippte Release-Binärdatei | 877,056 B (856.5 KiB) | `cargo build --release` unter Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Direkte / externe normale Crates | 4 / 16 | `cargo tree -p ream-core --edges normal` (ohne `ream-core` selbst) |
-| Maximaler physischer Speicher (`zh-10p`) | 145.9 MB | Maximaler `PeakWorkingSetSize` über 4 Aufwärm- und 10 Messläufe bei `zh-10p` mit Standardschriften; inklusive vorgeladener Fett/Kursiv-Schnitte |
-| Wanduhrzeit je Prozess (18 manuelle Beispiele) | 185.5–250.3 ms | Median der Prozess-Laufzeit je Beispiel über 10 Läufe nach 4 Aufwärmläufen, inklusive Prozessstart und -ende |
+| Maximaler physischer Speicher (`zh-10p`) | 143.5 MB | Maximaler `PeakWorkingSetSize` über 4 Aufwärm- und 10 Messläufe bei `zh-10p` mit Standardschriften; inklusive vorgeladener Fett/Kursiv-Schnitte |
+| Wanduhrzeit je Prozess (18 manuelle Beispiele) | 180.8–285.8 ms | Median der Prozess-Laufzeit je Beispiel über 10 Läufe nach 4 Aufwärmläufen, inklusive Prozessstart und -ende |
 | Byte-Verhältnis `pdf` / `docx` (Median / gesamt) | 0.47 / 0.63 | Byteverhältnis `pdf/docx` über die 115 gültigen Konvertierungen (Median und Gesamtverhältnis); maximales Einzelverhältnis 4.80 |
+| Prozess-interner Durchsatz (12 Threads) | 76.9 docs/s | 136-Task-Pool (34 Dokumente × 4), 12 Threads auf Ryzen 5 5500U: 513 MB maximaler privater Speicher, PDFs byteweise identisch zu 1 Thread |
 
 ### Zeiten nach Phase
 
 | Beispiel | Seiten / Glyphen | Laden (Lesen), ms | Parsen, ms | Layout, ms | Subset, ms | Schreib., ms | Gesamt, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 165.9 (104.3) | 9.5 | 9.6 | 2.8 | 22.4 | **219.2** |
-| `zh-toc` | 7 / 5,600 | 157.3 (17.8) | 3.2 | 3.6 | 0.7 | 5.2 | **176.7** |
-| `zh-sections` | 5 / 2,349 | 169.6 (108.5) | 9.6 | 1 | 0.6 | 3.0 | **191.6** |
-| `zh-table` | 2 / 1,067 | 167.4 (104.9) | 9.7 | 1 | 0.8 | 3.5 | **190.1** |
-| `zh-sample` | 1 / 898 | 154.1 (11.6) | 0.6 | 0.4 | 3 | 10.1 | **173.7** |
+| `zh-10p` | 14 / 12,572 | 174.0 (109.9) | 9.4 | 9.45 | 2.95 | 21.9 | **219.9** |
+| `zh-toc` | 7 / 5,600 | 154.5 (20.1) | 3.1 | 3.55 | 0.7 | 5.2 | **167.2** |
+| `zh-sections` | 5 / 2,349 | 176.3 (108.5) | 9.7 | 1 | 0.5 | 2.8 | **194.2** |
+| `zh-table` | 2 / 1,067 | 174.2 (108.5) | 9.1 | 1.1 | 0.8 | 3.8 | **189.2** |
+| `zh-sample` | 1 / 898 | 157.8 (16.8) | 0.5 | 0.6 | 3.15 | 9.6 | **172.3** |
 
-Median aus 10 Messläufen nach 4 Aufwärmläufen unter Windows mit Standardschriftauflösung (ohne `--font`). Das Laden der Schriften dominiert: `load` umfasst das Lesen des Schriftverzeichnisses und der Schnittdateien; in Klammern steht allein die reine Festplattenlesezeit. Das reine Layout der 14-seitigen `zh-10p` dauert 9.6 ms. `total` ist die Gesamtzeit der Engine und umfasst auch Schriftabdeckung und Zeichen-Slot-Auflösung ohne eigene Spalte.
+Median aus 10 Messläufen nach 4 Aufwärmläufen unter Windows mit Standardschriftauflösung (ohne `--font`). Das Laden der Schriften dominiert: `load` umfasst das Lesen des Schriftverzeichnisses und der Schnittdateien; in Klammern steht allein die reine Festplattenlesezeit. Das reine Layout der 14-seitigen `zh-10p` dauert 9.45 ms. `total` ist die Gesamtzeit der Engine und umfasst auch Schriftabdeckung und Zeichen-Slot-Auflösung ohne eigene Spalte.
+
+### Stapel- und Parallelverarbeitung
+
+Arbeitslast: 136 Konvertierungen von 34 viermal wiederholten Dokumenten (19 chinesische Layout-Samples und 15 Korpusdokumente, darunter eine 177-seitige Datei) unter Windows x86_64, AMD Ryzen 5 5500U (6 Kerne, 12 Threads, 16 GB RAM). Die Bibliothekszeilen rufen `ream_core::convert` aus einem Thread-Pool auf (Basisschrift `Deng.ttf`, vollständiges Font-Fallback aktiv). Die CLI-Zeilen führen `ream convert <dir> --out-dir <dir> --jobs N` pro Stufe in einem neuen Prozess auf 136 unterschiedlich benannten `.docx`-Dateien aus, mit Standard-Schriftauflösung (ohne `--font`). Werte sind Mediane der Läufe 2 bis 4 nach einem Warmlauf; Speedup ist das Verhältnis der Gesamtdauern gegenüber 1 Worker:
+
+Prozess-interner Bibliotheksaufruf (`ream_core::convert`):
+
+| Threads | Gesamtdauer | Durchsatz (Dok./s) | Max. privater Speicher | Speedup |
+|---|---|---|---|---|
+| 1 | 4.78 s | 28.4 | 295 MB | 1.00× |
+| 2 | 3.49 s | 38.9 | 365 MB | 1.37× |
+| 4 | 2.98 s | 45.6 | 487 MB | 1.60× |
+| 8 | 1.82 s | 74.6 | 514 MB | 2.63× |
+| 12 | 1.77 s | 76.9 | 513 MB | 2.70× |
+
+CLI-Ordnerstapel (`ream convert <dir> --out-dir <dir>`):
+
+| `--jobs` | Gesamtdauer | Durchsatz (Dateien/s) | Max. privater Speicher | Speedup |
+|---|---|---|---|---|
+| 1 | 4.86 s | 28.0 | 295 MB | 1.00× |
+| 2 | 3.00 s | 45.3 | 361 MB | 1.62× |
+| 4 | 2.13 s | 64.0 | 482 MB | 2.28× |
+| 8 | 1.91 s | 71.3 | 513 MB | 2.54× |
+| 12 | 1.89 s | 71.9 | 513 MB | 2.57× |
+
+Alle oben genannten Thread-Zahlen erzeugten byteweise identische PDFs (0 Byte-Unterschiede). Bei 1 Thread beträgt die durchschnittliche Engine-Zeit pro Task Schriften 2.7 ms, Parsen 11.9 ms, Layout 7.2 ms, Subsetting 1.0 ms und PDF-Schreiben 10.6 ms (gesamt 33.4 ms). Schriftartenbytes werden pro Datei und Prozess nur einmal gelesen, daher nutzen 12 Threads nur das 1.74-Fache des maximalen privaten Speichers von 1 Thread. Auf 6 physischen Kernen flacht der Durchsatz jenseits von 4–8 Workern ab, weil XML-Parsen, Layout-Heap-Allokation und der gemeinsame L3-Cache um Ressourcen konkurrieren und die Paginierung innerhalb eines Dokuments sequenziell ist; eine einzelne `.docx`-Datei wird intern nicht parallelisiert. Jeder neue CLI-Prozess liest Schriftarten beim Befüllen des Caches zunächst einmal ein, weshalb viele Dateien in einem Prozess schneller verarbeitet werden als über einen Prozess je Datei.
 
 ### Word-Übereinstimmung und Korpus
 
 | Testsuite | Ergebnis |
 |---|---|
 | Manuelle Regressionssuite (18 Beispiele mit Word-Referenz-PDF) | 18/18 Seitenzahlen stimmen mit Word überein; mittlere zeilenweise Zeichenüberlappung ohne Leerraum **100.00%** (18/18 Dokumente auf jeder Seite bei 100.00 %) |
-| Öffentlicher Korpus (128 Dateien aus Apache POI / ClusterFuzz) | **115** zu gültigen PDFs konvertiert (`pdf-fail=0`, null Panics); **13** fehlerhafte ClusterFuzz-Archive beim ZIP-EOCD/CDFH-Lesen abgelehnt; **154.5 ms** mittlere Engine-Zeit je konvertierter Datei |
+| Öffentlicher Korpus (128 Dateien aus Apache POI / ClusterFuzz) | **115** zu gültigen PDFs konvertiert (`pdf-fail=0`, null Panics); **13** fehlerhafte ClusterFuzz-Archive beim ZIP-EOCD/CDFH-Lesen abgelehnt; **156.1 ms** mittlere Engine-Zeit je konvertierter Datei |
 | Korpus-Teilmenge mit Word-Referenz-PDFs (15 Dokumente) | **15/15** Seitenzahlen stimmen mit Word überein; mittlere Dokument-Zeichenüberlappung **99.16 %** (`55966` erreicht 90.98 % durch die Darstellung des zweiten `w:showingPlcHdr`-Steuerelements in der Word-Oberfläche; siehe Known gaps) |
 | `bug65649` (15 `sectPr`, 21 Tabellen) | **177/177** Seiten; `ЛОКАЛЬНАЯ СМЕТА № 1–5` beginnen auf denselben Seiten wie Word (22, 35, 53, 70, 78), Nr. 6 beginnt auf Seite 87 (Word: 88); mittlere Zeichenüberlappung je Seite **96.45 %** |
 | Deterministische Ausgabe (SHA-256 der PDF) | **18/18** mit identischem SHA-256 bei zwei aufeinanderfolgenden Läufen mit Standardschriften |

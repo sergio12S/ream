@@ -8,7 +8,7 @@
 
 纯 Rust 排版引擎、TrueType/CFF 子集化器与 PDF 1.7 写出器，不依赖 Office、LibreOffice 或浏览器运行时。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-830.0%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream 以 **849,920 B（830.0 KiB）** 的单个精简二进制将 `.docx` 转换为 PDF 1.7。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
+Ream 以 **877,056 B（856.5 KiB）** 的单个精简二进制将 `.docx` 转换为 PDF 1.7。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -56,7 +56,7 @@ Ream 以 **849,920 B（830.0 KiB）** 的单个精简二进制将 `.docx` 转换
 | `styles.rs` · `theme.rs` | 样式级联（`basedOn` 继承链、`docDefaults`、`tblStyle` 的 `pPr`/`rPr` 与 `tblStylePr` 条件层）及按文字种属解析 `theme1.xml` 字体方案。 |
 | `model.rs` | 解析器、排版引擎与 PDF 写出器共享的内存文档结构。 |
 | `numbering.rs` | 解析 `word/numbering.xml` 列表编号：级别查找、`lvlOverride` 合并、计数器状态、标签模板、数字格式与段落缩进。 |
-| `font.rs` | 别名表、按需构建的字体目录索引、`rFonts` 回退、`themeFontLang` 脚本查询，以及各字体面的度量（`em_height`、`ascent`、`descender`、`line_gap`）。 |
+| `font.rs` | 别名表、进程级共享字体字节缓存与备忘 stem 索引、`rFonts` 回退、`themeFontLang` 脚本查询，以及各字体面的度量（`em_height`、`ascent`、`descender`、`line_gap`）。 |
 | `layout.rs` | 断行、避头尾禁则、网格吸附、行距与两端对齐、分页、表格、脚注、制表位、前导符与基线定位。 |
 | `subset.rs` | TrueType `glyf` 子集化与误差 1/500 em 的 CFF 三次曲线转二次曲线，输出纯 TrueType 轮廓。 |
 | `image.rs` · `pdf.rs` | JPEG/PNG 探测与解码、PDF 1.7 对象图、内容流、Type0 CID 字体嵌入与链接注释。 |
@@ -84,6 +84,8 @@ cargo build --release
 
 ```sh
 ream convert input.docx output.pdf
+ream convert a.docx b.docx c.docx --out-dir out --jobs 4
+ream convert docs/ --out-dir out
 ream parse input.docx
 ream --help
 ream --version
@@ -94,16 +96,20 @@ ream --version
 | `--font <path>` | 基础字体文件（`.ttf`、`.ttc`、`.otf`）。优先级：`--font` > 环境变量 `REAM_FONT` > 平台候选列表。 |
 | `--size <pt>` | 文档未声明字号时的默认字号，默认为 `10.5` pt。 |
 | `--single` | 强制所有字符使用同一字体，用于与 Word 做字形级对照。 |
+| `--out-dir <dir>` | 批量转换的输出目录。传入多个输入文件或目录时必需；目录展开为其直接子级中的 `.docx` 文件（不递归，按路径排序）。同名主文件名输出为 `name-2.pdf`、`name-3.pdf` 以避免覆盖。 |
+| `--jobs <n>` | 批量模式的工作线程数（`n >= 1`），默认为可用 CPU 并行度与任务数中的较小值。单文件 `convert <input> <output>` 仍保持单线程运行。 |
 
 平台候选字体文件按以下顺序检查：Windows 为等线 / 微软雅黑 / 宋体 / 黑体，macOS 为 PingFang / Hiragino Sans GB / Arial Unicode，Linux 为 Noto Sans CJK / 文泉驿微米黑 / 文泉驿正黑。`parse` 只输出结构统计（段落、表格、run、字符、字体名、字号、颜色），不写出 PDF。
+
+批量模式在同一进程内跨文件共享已加载的字体字节与 stem 查找结果。结果行始终按输入顺序输出，与完成先后无关。单个文件失败不会中断其余任务，该行输出 `ERR`，已生成的 PDF 保留。退出码：`0` 全部成功，`1` 至少一个输入失败，`2` 参数非法或未找到 `.docx` 文件。
 
 单次运行的原始输出示例（每条命令打印一行包含产物计数和各阶段毫秒耗时的统计；下方为便于阅读折行，逐次耗时存在波动，中位数见实测数据一节）：
 
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=163.9ms(scan=6.7,read=104.5) parse=9.0ms layout=9.4ms
-  subset=2.7ms write=22.1ms total=214.3ms
+  font=91444 bytes pdf=92223 bytes  load=171.5ms(scan=9.2,read=105.4) parse=9.5ms layout=10.3ms
+  subset=4.2ms write=23.3ms total=219.6ms
 ```
 
 ### 作为 Rust 库调用
@@ -131,36 +137,97 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+`ream_core::convert` 的文档、字体槽位与排版状态均为单次调用内的局部状态，不使用 `unsafe` 代码。多个线程可并发调用该函数，相同输入与字体条件下生成的 PDF 与串行执行逐字节一致：
+
+```rust
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+fn main() {
+    let inputs = ["a.docx", "b.docx", "c.docx", "d.docx"];
+    let out_dir = Path::new("out");
+    let font = Path::new("C:/Windows/Fonts/msyh.ttc");
+    let next = AtomicUsize::new(0);
+
+    thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= inputs.len() {
+                    break;
+                }
+                let stem = inputs[i].trim_end_matches(".docx");
+                let output = out_dir.join(format!("{stem}.pdf"));
+                match ream_core::convert(Path::new(inputs[i]), &output, font, 10.5, false) {
+                    Ok(stats) => println!("{}: {} pages, {} bytes", inputs[i], stats.pages, stats.pdf_bytes),
+                    Err(e) => eprintln!("{}: {e}", inputs[i]),
+                }
+            });
+        }
+    });
+}
+```
+
+字体文件字节（`Arc<[u8]>`，仅驻留不超过 256 MiB 的文件）、stem 到路径的查找结果（含未命中）以及字体目录索引在进程内缓存一次并跨调用共享；并发首次未命中同一文件时也只触发一次磁盘读取。缓存以进程运行期间字体文件与目录不被修改为语义前提，安装或替换字体后需重启进程。
+
 ## 实测数据
 
 ### 二进制、内存与产物体积
 
 | 指标 | 实测值 | 测量口径 |
 |---|---|---|
-| 剥离后的发布二进制 | 849,920 B (830.0 KiB) | Windows x86_64 上 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| 剥离后的发布二进制 | 877,056 B (856.5 KiB) | Windows x86_64 上 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接 / 外部常规依赖 crate 数 | 4 / 16 | `cargo tree -p ream-core --edges normal`（不含 `ream-core` 自身） |
-| 峰值常驻内存（`zh-10p`） | 145.9 MB | `zh-10p` 经 4 次预热与 10 次实测的最大 `PeakWorkingSetSize`（默认字体，含预加载粗斜体变体字形面） |
-| 进程墙钟耗时（18 份手工样本） | 185.5–250.3 ms | 每个样本 4 次预热后 10 次运行的进程墙钟时间中位数（含进程创建与退出） |
+| 峰值常驻内存（`zh-10p`） | 143.5 MB | `zh-10p` 经 4 次预热与 10 次实测的最大 `PeakWorkingSetSize`（默认字体，含预加载粗斜体变体字形面） |
+| 进程墙钟耗时（18 份手工样本） | 180.8–285.8 ms | 每个样本 4 次预热后 10 次运行的进程墙钟时间中位数（含进程创建与退出） |
 | 产物 `pdf` / 源 `docx` 字节比（中位数 / 总体） | 0.47 / 0.63 | 115 份有效语料的 `pdf/docx` 字节比（中位数与总比值）；单文件最大比值 4.80 |
+| 进程内并发吞吐（12 线程） | 76.9 docs/s | 136 任务集合（34 份文档 × 4），Ryzen 5 5500U 12 线程峰值私有内存 513 MB，输出 PDF 与 1 线程逐字节一致 |
 
 ### 分阶段耗时
 
 | 样本 | 页数 / 字形数 | 字体加载(读盘) ms | 解析 ms | 排版 ms | 子集化 ms | 写出 ms | 总计 ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 165.9 (104.3) | 9.5 | 9.6 | 2.8 | 22.4 | **219.2** |
-| `zh-toc` | 7 / 5,600 | 157.3 (17.8) | 3.2 | 3.6 | 0.7 | 5.2 | **176.7** |
-| `zh-sections` | 5 / 2,349 | 169.6 (108.5) | 9.6 | 1 | 0.6 | 3.0 | **191.6** |
-| `zh-table` | 2 / 1,067 | 167.4 (104.9) | 9.7 | 1 | 0.8 | 3.5 | **190.1** |
-| `zh-sample` | 1 / 898 | 154.1 (11.6) | 0.6 | 0.4 | 3 | 10.1 | **173.7** |
+| `zh-10p` | 14 / 12,572 | 174.0 (109.9) | 9.4 | 9.45 | 2.95 | 21.9 | **219.9** |
+| `zh-toc` | 7 / 5,600 | 154.5 (20.1) | 3.1 | 3.55 | 0.7 | 5.2 | **167.2** |
+| `zh-sections` | 5 / 2,349 | 176.3 (108.5) | 9.7 | 1 | 0.5 | 2.8 | **194.2** |
+| `zh-table` | 2 / 1,067 | 174.2 (108.5) | 9.1 | 1.1 | 0.8 | 3.8 | **189.2** |
+| `zh-sample` | 1 / 898 | 157.8 (16.8) | 0.5 | 0.6 | 3.15 | 9.6 | **172.3** |
 
-Windows 下默认字体解析（不传 `--font`）经 4 次预热后 10 次实测的中位数。字体加载占主要耗时：`load` 包含字体索引与字形面文件读取，括号内为纯磁盘读取时间。14 页的 `zh-10p` 纯排版（layout）耗时为 9.6 ms。`total` 为引擎内部总耗时，还包含未单列的字体覆盖扫描与字符字槽解析时间。
+Windows 下默认字体解析（不传 `--font`）经 4 次预热后 10 次实测的中位数。字体加载占主要耗时：`load` 包含字体索引与字形面文件读取，括号内为纯磁盘读取时间。14 页的 `zh-10p` 纯排版（layout）耗时为 9.45 ms。`total` 为引擎内部总耗时，还包含未单列的字体覆盖扫描与字符字槽解析时间。
+
+### 批量与并发实测
+
+工作负载为 34 份文档各重复 4 次共 136 次转换（19 份中文排版样本与 15 份语料文档，含一份 177 页长文档），环境为 Windows x86_64、AMD Ryzen 5 5500U（6 物理核、12 逻辑线程、16 GB 内存）。进程内库调用通过线程池并发调用 `ream_core::convert`（基础字体 `Deng.ttf`，开启完整字体回退）。CLI 批量在 136 个不同文件名的 `.docx` 文件上执行 `ream convert <dir> --out-dir <dir> --jobs N`，每档独立启动进程，使用默认字体解析（不指定 `--font`）。表中数值为 1 轮预热后第 2–4 轮的中位数，加速比按墙钟耗时相对 1 线程 / `--jobs 1` 计算：
+
+进程内库调用（`ream_core::convert`）：
+
+| 线程数 | 墙钟耗时 | 吞吐（文件/秒） | 峰值私有内存 | 加速比 |
+|---|---|---|---|---|
+| 1 | 4.78 s | 28.4 | 295 MB | 1.00× |
+| 2 | 3.49 s | 38.9 | 365 MB | 1.37× |
+| 4 | 2.98 s | 45.6 | 487 MB | 1.60× |
+| 8 | 1.82 s | 74.6 | 514 MB | 2.63× |
+| 12 | 1.77 s | 76.9 | 513 MB | 2.70× |
+
+CLI 目录批量（`ream convert <dir> --out-dir <dir>`）：
+
+| `--jobs` | 墙钟耗时 | 吞吐（文件/秒） | 峰值私有内存 | 加速比 |
+|---|---|---|---|---|
+| 1 | 4.86 s | 28.0 | 295 MB | 1.00× |
+| 2 | 3.00 s | 45.3 | 361 MB | 1.62× |
+| 4 | 2.13 s | 64.0 | 482 MB | 2.28× |
+| 8 | 1.91 s | 71.3 | 513 MB | 2.54× |
+| 12 | 1.89 s | 71.9 | 513 MB | 2.57× |
+
+以上所有线程档输出的 PDF 均逐字节一致（字节差异为 0）。1 线程下单个任务的平均引擎耗时为：字体 2.7 ms、解析 11.9 ms、排版 7.2 ms、子集化 1.0 ms、PDF 写出 10.6 ms（合计 33.4 ms）。字体字节在同一进程内每个文件只读取一次，因此 12 线程的峰值私有内存仅为 1 线程的 1.74 倍。在 6 个物理核上，线程数超过 4–8 后吞吐趋于平稳：XML 解析、排版堆分配与共享 L3 缓存争用增加，且单个文档内部的分页为顺序执行；单 `.docx` 文件转换本身不做内部并行。每个新启动的 CLI 进程在缓存填满前都要做一次初始字体读取，因此把大量文件交给同一个进程批量处理比每个文件单独启动一个进程更快。
 
 ### Word 一致性与语料鲁棒性
 
 | 测试集 | 结果 |
 |---|---|
 | 手工回归集（18 份带 Word 参照 PDF 的样本） | 18/18 页数与 Word 一致；逐页非空白字符重合率均值 **100.00%**（18/18 份样本每一页均达到 100.00%） |
-| 公开语料集（128 份 Apache POI / ClusterFuzz 文件） | **115** 份转出有效 PDF（`pdf-fail=0`，0 次 panic）；**13** 个 ClusterFuzz 畸形压缩包在 ZIP EOCD/CDFH 解析阶段被拒绝；单文件平均引擎耗时 **154.5 ms** |
+| 公开语料集（128 份 Apache POI / ClusterFuzz 文件） | **115** 份转出有效 PDF（`pdf-fail=0`，0 次 panic）；**13** 个 ClusterFuzz 畸形压缩包在 ZIP EOCD/CDFH 解析阶段被拒绝；单文件平均引擎耗时 **156.1 ms** |
 | 带 Word 参照 PDF 的语料子集（15 份） | **15/15** 页数与 Word 一致；文档字符重合率均值 **99.16%**（`55966` 为 90.98%，源于 Word GUI 对第二个 `w:showingPlcHdr` 控件的渲染方式，见已知差异） |
 | `bug65649` (15 个 `sectPr`、21 张表) | **177/177** 页；`ЛОКАЛЬНАЯ СМЕТА № 1–5` 起始页与 Word 完全一致（第 22、35、53、70、78 页），第 6 份落在第 87 页（Word 为第 88 页）；平均逐页字符重合率 **96.45%** |
 | 输出确定性（PDF 的 SHA-256） | 默认字体下连续两次生成的 SHA-256 逐字节一致：**18/18** |

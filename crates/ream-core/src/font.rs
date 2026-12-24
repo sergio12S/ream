@@ -1,11 +1,60 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use ttf_parser::Face;
 
+/// Font files larger than this are read per call instead of held for the process lifetime.
+const MAX_CACHED_FONT_BYTES: u64 = 256 * 1024 * 1024;
+
+type SharedBytes = Arc<OnceLock<Option<Arc<[u8]>>>>;
+
+fn font_byte_cache() -> &'static Mutex<HashMap<PathBuf, SharedBytes>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, SharedBytes>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn byte_slot(path: &Path) -> Option<SharedBytes> {
+    let cache = font_byte_cache();
+    let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(slot) = guard.get(path) {
+        return Some(slot.clone());
+    }
+    // Oversized files are read per call rather than retained for the process lifetime.
+    let oversize = std::fs::metadata(path)
+        .map(|m| m.len() > MAX_CACHED_FONT_BYTES)
+        .unwrap_or(false);
+    if oversize {
+        return None;
+    }
+    let slot: SharedBytes = Arc::new(OnceLock::new());
+    guard.insert(path.to_path_buf(), slot.clone());
+    Some(slot)
+}
+
+/// Return a font buffer already loaded into the process cache without blocking or touching disk.
+fn peek_font_arc(path: &Path) -> Option<Arc<[u8]>> {
+    let cache = font_byte_cache();
+    let slot = {
+        let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        guard.get(path).cloned()
+    }?;
+    slot.get().and_then(|b| b.clone())
+}
+
+/// Read a font file once per process into a shared buffer; concurrent misses on one path share one read.
+fn read_font_arc(path: &Path) -> Option<Arc<[u8]>> {
+    let Some(slot) = byte_slot(path) else {
+        let data = std::fs::read(path).ok()?;
+        return Some(Arc::from(data));
+    };
+    slot.get_or_init(|| std::fs::read(path).ok().map(Arc::from))
+        .clone()
+}
+
 /// A font file plus the sub-font index inside a TTC.
 pub struct Slot {
-    pub data: Vec<u8>,
+    pub data: Arc<[u8]>,
     pub index: u32,
     /// Normalized file stem, used to locate bold and italic siblings.
     pub stem: String,
@@ -25,7 +74,6 @@ pub struct FontSet {
     msmincho_cov: Option<usize>,
     /// Font directories. A file-name hit comes first; only a miss builds the directory index.
     dirs: Vec<PathBuf>,
-    files: Option<HashMap<String, PathBuf>>,
 }
 
 /// Map from Chinese font names to font file stems. The third field is the index inside a TTC.
@@ -233,7 +281,7 @@ fn scan(dir: &Path, out: &mut HashMap<String, PathBuf>, depth: usize) {
 
 impl FontSet {
     pub fn new(default: &Path) -> Option<FontSet> {
-        let data = std::fs::read(default).ok()?;
+        let data = read_font_arc(default)?;
         let mut by_name = HashMap::new();
         let mut stem = String::new();
         if let Some(s) = default.file_stem().and_then(|s| s.to_str()) {
@@ -252,7 +300,6 @@ impl FontSet {
             msmincho_sub: None,
             msmincho_cov: None,
             dirs: font_dirs(),
-            files: None,
         })
     }
 
@@ -270,22 +317,41 @@ impl FontSet {
     }
 
     fn lookup_stem(&mut self, stem: &str) -> Option<PathBuf> {
-        for d in &self.dirs {
-            for ext in ["ttf", "ttc", "otf", "TTF", "TTC", "OTF"] {
-                let p = d.join(format!("{}.{}", stem, ext));
-                if p.is_file() {
-                    return Some(p);
+        type StemSlot = Arc<OnceLock<Option<PathBuf>>>;
+        fn stem_cache() -> &'static Mutex<HashMap<String, StemSlot>> {
+            static CACHE: OnceLock<Mutex<HashMap<String, StemSlot>>> = OnceLock::new();
+            CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+        }
+        fn dir_index(dirs: &[PathBuf]) -> &'static HashMap<String, PathBuf> {
+            static INDEX: OnceLock<HashMap<String, PathBuf>> = OnceLock::new();
+            INDEX.get_or_init(|| {
+                let mut idx = HashMap::new();
+                for d in dirs {
+                    scan(d, &mut idx, 0);
+                }
+                idx
+            })
+        }
+
+        let slot = {
+            let mut guard = stem_cache().lock().unwrap_or_else(|e| e.into_inner());
+            guard
+                .entry(stem.to_string())
+                .or_insert_with(|| Arc::new(OnceLock::new()))
+                .clone()
+        };
+        slot.get_or_init(|| {
+            for d in &self.dirs {
+                for ext in ["ttf", "ttc", "otf", "TTF", "TTC", "OTF"] {
+                    let p = d.join(format!("{}.{}", stem, ext));
+                    if p.is_file() {
+                        return Some(p);
+                    }
                 }
             }
-        }
-        if self.files.is_none() {
-            let mut idx = HashMap::new();
-            for d in &self.dirs {
-                scan(d, &mut idx, 0);
-            }
-            self.files = Some(idx);
-        }
-        self.files.as_ref().and_then(|m| m.get(stem).cloned())
+            dir_index(&self.dirs).get(stem).cloned()
+        })
+        .clone()
     }
 
     /// Resolve font names in bulk with parallel reads. Names missing from the index use the default font.
@@ -308,22 +374,32 @@ impl FontSet {
         if todo.is_empty() {
             return;
         }
-        let mut data: Vec<Option<(PathBuf, Vec<u8>)>> = vec![None; todo.len()];
-        std::thread::scope(|s| {
-            let mut handles = Vec::new();
-            for (i, (_, _, path)) in todo.iter().enumerate() {
-                handles.push((
-                    i,
-                    s.spawn(move || {
-                        path.as_ref()
-                            .and_then(|p| std::fs::read(p).ok().map(|b| (p.clone(), b)))
-                    }),
-                ));
+        let mut data: Vec<Option<(PathBuf, Arc<[u8]>)>> = vec![None; todo.len()];
+        let mut cold: Vec<(usize, PathBuf)> = Vec::new();
+        for (i, (_, _, p)) in todo.iter().enumerate() {
+            let Some(p) = p else { continue };
+            if let Some(buf) = peek_font_arc(p) {
+                data[i] = Some((p.clone(), buf));
+            } else {
+                cold.push((i, p.clone()));
             }
-            for (i, h) in handles {
-                data[i] = h.join().unwrap_or(None);
-            }
-        });
+        }
+        if !cold.is_empty() {
+            std::thread::scope(|s| {
+                let mut handles = Vec::new();
+                for (i, p) in cold {
+                    handles.push(s.spawn(move || {
+                        let bytes = read_font_arc(&p).map(|b| (p, b));
+                        (i, bytes)
+                    }));
+                }
+                for h in handles {
+                    if let Ok((i, bytes)) = h.join() {
+                        data[i] = bytes;
+                    }
+                }
+            });
+        }
         let mut by_file: HashMap<String, usize> = self
             .slots
             .iter()
@@ -380,7 +456,7 @@ impl FontSet {
         };
         let slot = match self
             .lookup(&stem)
-            .and_then(|p| std::fs::read(p).ok().map(|b| (stem.clone(), b)))
+            .and_then(|p| read_font_arc(&p).map(|b| (stem.clone(), b)))
         {
             Some((stem, data)) if ttf_parser::Face::parse(&data, index).is_ok() => {
                 let fkey = format!("{}#{}", stem, index);
@@ -420,7 +496,7 @@ impl FontSet {
         };
         let fkey = format!("{}#0", path.display());
         let slot = self.slots.iter().position(|s| s.key == fkey).or_else(|| {
-            let data = std::fs::read(&path).ok()?;
+            let data = read_font_arc(&path)?;
             ttf_parser::Face::parse(&data, 0).ok()?;
             self.slots.push(Slot {
                 data,
@@ -486,9 +562,8 @@ impl FontSet {
                 }
                 continue;
             }
-            let data = match std::fs::read(&path) {
-                Ok(d) => d,
-                Err(_) => continue,
+            let Some(data) = read_font_arc(&path) else {
+                continue;
             };
             // A face that draws none of the missing characters is read and discarded,
             // so a document of one unsupported script costs one pass, not nine slots.
@@ -568,16 +643,28 @@ impl FontSet {
                 }
             }
         }
-        let mut data: Vec<Option<Vec<u8>>> = vec![None; uniq.len()];
-        std::thread::scope(|s| {
-            let mut handles = Vec::new();
-            for (i, p) in uniq.iter().enumerate() {
-                handles.push((i, s.spawn(move || std::fs::read(p).ok())));
+        let mut data: Vec<Option<Arc<[u8]>>> = vec![None; uniq.len()];
+        let mut cold: Vec<(usize, PathBuf)> = Vec::new();
+        for (i, p) in uniq.iter().enumerate() {
+            if let Some(buf) = peek_font_arc(p) {
+                data[i] = Some(buf);
+            } else {
+                cold.push((i, p.clone()));
             }
-            for (i, h) in handles {
-                data[i] = h.join().unwrap_or(None);
-            }
-        });
+        }
+        if !cold.is_empty() {
+            std::thread::scope(|s| {
+                let mut handles = Vec::new();
+                for (i, p) in cold {
+                    handles.push(s.spawn(move || (i, read_font_arc(&p))));
+                }
+                for h in handles {
+                    if let Ok((i, bytes)) = h.join() {
+                        data[i] = bytes;
+                    }
+                }
+            });
+        }
         let index_of: HashMap<&Path, usize> = uniq
             .iter()
             .enumerate()
