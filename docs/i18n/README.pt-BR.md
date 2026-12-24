@@ -230,8 +230,8 @@ Todas as contagens de threads acima geraram PDFs idênticos byte a byte (0 difer
 |---|---|
 | Conjunto manual (18 amostras com PDF de referência do Word) | 18/18 contagens de páginas iguais às do Word; sobreposição média por página de caracteres não brancos **100.00%** (18/18 documentos com 100.00% em todas as páginas) |
 | Corpus público (128 arquivos Apache POI / ClusterFuzz) | **115** convertidos para PDFs válidos (`pdf-fail=0`, zero pânicos); **13** arquivos ClusterFuzz malformados rejeitados na análise de EOCD/CDFH do ZIP; **156.1 ms** de tempo médio de motor por arquivo |
-| Subconjunto do corpus com PDF do Word (15 documentos) | **15/15** contagens de páginas iguais às do Word; sobreposição média de caracteres por documento **99.16%** (`55966` fica em 90.98% devido à forma como a interface do Word desenha o segundo controle `w:showingPlcHdr`; ver Known gaps) |
-| `bug65649` (15 `sectPr`, 21 tabelas) | **177/177** páginas; `ЛОКАЛЬНАЯ СМЕТА № 1–5` começam nas páginas exatas do Word (22, 35, 53, 70, 78) e a n.º 6 começa na página 87 (Word: 88); sobreposição média por página **96.45%** |
+| Subconjunto do corpus com PDF do Word (15 documentos) | **15/15** contagens de páginas iguais às do Word; sobreposição média de caracteres por documento **99.32%** (`55966` fica em 90.98% devido à forma como a interface do Word desenha o segundo controle `w:showingPlcHdr`; ver Known gaps) |
+| `bug65649` (15 `sectPr`, 21 tabelas) | **177/177** páginas; os seis títulos de seção (`ЛОКАЛЬНАЯ СМЕТА № 1–6`) começam nas páginas exatas do Word (22, 35, 53, 70, 78, 88); sobreposição média de caracteres por página **98.80%** (98/177 páginas em 100 %) |
 | Determinismo da saída (SHA-256 do PDF) | **18/18** com o mesmo SHA-256 em duas execuções consecutivas com fontes padrão |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -284,7 +284,7 @@ A altura da linha depende apenas das métricas da fonte e de `w:spacing`, sem de
 
 | Área | Estado |
 |---|---|
-| Posição das seções em `bug65649` | O total de páginas corresponde ao Word (177 páginas) e as seções 1–5 começam nas páginas do Word (22, 35, 53, 70, 78), mas a seção 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) começa na página 87 em vez da página 88 do Word (sobreposição média por página 96.45%). |
+| Fase de quebra de página em `bug65649` | Os seis títulos de seção ficam nas páginas do Word (22, 35, 53, 70, 78, 88) e 98 das 177 páginas correspondem 100% ao texto por página do Word. Em 6 páginas de tabelas de especificações (148, 155, 156 e 170–172), uma quebra de linha diferente em colunas de descrição estreitas desloca algumas linhas em uma linha em relação ao Word. |
 | Notas de rodapé em tabelas | Referências de notas de rodapé dentro de células de tabela não entram na área de notas de rodapé da página. |
 | Controles de conteúdo com texto de espaço reservado (`w:sdt`) | Controles com `w:showingPlcHdr` desenham seus runs `sdtContent` armazenados. Em `55966`, a exportação PDF da interface do Word repete o texto do primeiro controle dentro do segundo (que contém `<w:br/>` e não tem o estilo `PlaceholderText`) e omite a quebra de linha em vez de desenhar a segunda linha armazenada (correspondência de 1/1 página, sobreposição de 90.98%). |
 | Larguras de coluna | Em tabelas manuais de largura fixa (`zh-table`, `zh-table2`), as bordas verticais ficam a menos de 0.15 pt do Word; o posicionamento de `tblInd` por modo de compatibilidade e `w:jc` deixa as bordas de `bug65649` página 100 a 0.18–0.33 pt do Word e as bordas externas de tabelas centralizadas a até 0.12 pt. O ajuste automático ao conteúdo (`tblLayout="auto"`) não é modelado: as colunas vêm de `tblGrid` e `tcW`, ou de uma divisão igual de `tblW` (ou da largura do corpo) sem `tblGrid`. |

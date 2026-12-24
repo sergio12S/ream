@@ -82,6 +82,7 @@ struct TblBuild {
     in_tc_borders: bool,
     outer: Option<f32>,
     inner: Option<f32>,
+    inner_h_explicit: bool,
     tbl_style: Option<String>,
     look: TblLook,
 }
@@ -102,6 +103,7 @@ impl TblBuild {
             in_tc_borders: false,
             outer: None,
             inner: None,
+            inner_h_explicit: false,
             tbl_style: None,
             look: TblLook::default(),
         }
@@ -997,6 +999,9 @@ impl State {
                                 c.borders[idx] = Some(w);
                             }
                         } else {
+                            if name == b"insideH" {
+                                t.inner_h_explicit = true;
+                            }
                             let inner = name == b"insideH" || name == b"insideV";
                             let slot = if inner { &mut t.inner } else { &mut t.outer };
                             *slot = Some(slot.unwrap_or(0.0).max(w));
@@ -1264,6 +1269,7 @@ impl State {
                         t.table.border = Border {
                             outer: t.outer.unwrap_or(0.5),
                             inner: t.inner.unwrap_or(0.5),
+                            inner_h_explicit: t.inner_h_explicit,
                         };
                         self.blocks.push(Block::Table(t.table));
                     }

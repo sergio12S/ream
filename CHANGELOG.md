@@ -6,6 +6,15 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Table pagination and row slicing (`crates/ream-core/src/layout.rs`, `doc.rs`, `model.rs`):
+  - Empty paragraphs outside table cells and inside `wrap_para_avail` lookahead now size their line box from the paragraph mark (`w:pPr/w:rPr` font size and font slot), and `RawLine` carries its font slot through `line_box` so pagination lookahead and placement compute identical line heights.
+  - Row heights reserve the bottom shared border width (`max(own bottom, next top)`), while a row's starting top border on a page or continuation segment is positioned outside the content box (first-row inner-top offset on a fresh page and explicit border rectangles centred on the top/bottom inner rule).
+  - `Border.inner_h_explicit` records whether `tblBorders/insideH` was declared in the document so bottom-rule reservation treats the next row's inherited inside-border width as a drawn shared border on explicit-edge tables.
+  - `atLeast` row slices reserve their remaining `trHeight` minimum (`slice_min_h`) and reserve room for the bottom border on non-final slices; a slice whose framed height (`seg_h`) exceeds the remaining page height moves whole to a fresh page once instead of painting past the bottom margin.
+- Result on `bug65649` (177/177 pages matching Word): all six section titles (`ЛОКАЛЬНАЯ СМЕТА № 1–6`) now start on Word's exact pages (22, 35, 53, 70, 78, 88) with top coordinates within 0.82 pt of Word; mean per-page character overlap rises from 96.45% to 98.80% and pages at 100.00% overlap rise from 48 to 98 (pages 22–34 and 53–88 all at 100.00%). The 15-document Word-reference corpus mean stays at 99.32% with 15/15 page counts matching and zero page-count changes on the other 14 documents; the 18 Word-reference manual samples all remain at 100.00% overlap and page-count parity (all 21 tracked manual fixtures match page counts and score 100.00%). Six equipment-table pages (148, 155, 156, 170–172) shift by one line relative to Word due to narrow-column word-wrap differences; see Known gaps.
+
 ## [0.1.0] - 2026-12-24
 
 First tagged release. The Windows x86_64 release binary is 877,056 B (856.5 KiB), below the 2 MiB (`2,097,152` B) CI limit.

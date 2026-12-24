@@ -164,6 +164,8 @@ struct RawLine {
     /// Tallest inline image in the line, used for baseline placement.
     img_h: f32,
     size: f32,
+    /// Font slot sizing an empty line's line box; glyph-bearing lines take their first glyph's slot.
+    slot_hint: usize,
     /// Line height: the largest per-glyph font metric in the line.
     lh: f32,
     align: Align,
@@ -512,6 +514,7 @@ fn wrap_runs(
             images: std::mem::take(images),
             img_h: std::mem::take(img_h),
             size,
+            slot_hint: 0,
             lh: lh.max(size * base),
             align: Align::Left,
         });
@@ -1348,6 +1351,10 @@ impl Ctx {
     /// Line box of one wrapped line: height, ascent, the half-leading above the baseline,
     /// and the height of the text alone.
     fn line_box(&self, line: &RawLine, size: f32, img_h: f32) -> LineBox {
+        self.line_box_slot(line, size, img_h, line.slot_hint)
+    }
+
+    fn line_box_slot(&self, line: &RawLine, size: f32, img_h: f32, slot_hint: usize) -> LineBox {
         // One line box per line, sized by the tallest font it holds: a Latin-only line is
         // shorter than a CJK line even inside the same paragraph.
         let mut font_lh = 0.0f32;
@@ -1359,7 +1366,11 @@ impl Ctx {
             ascent = ascent.max(g.size * self.ascent.get(s).copied().unwrap_or(0.75));
             descent = descent.max(g.size * self.descent.get(s).copied().unwrap_or(0.2));
         }
-        let fallback_slot = line.glyphs.first().map(|g| g.slot as usize).unwrap_or(0);
+        let fallback_slot = line
+            .glyphs
+            .first()
+            .map(|g| g.slot as usize)
+            .unwrap_or(slot_hint);
         if font_lh <= 0.0 {
             font_lh = size * self.base_lh.get(fallback_slot).copied().unwrap_or(1.0);
             ascent = size * self.ascent.get(fallback_slot).copied().unwrap_or(0.75);
@@ -1442,12 +1453,14 @@ impl Ctx {
         align: Align,
         avail: f32,
         left: f32,
+        slot_hint: usize,
     ) {
         let probe = RawLine {
             glyphs: glyphs.clone(),
             images: Vec::new(),
             img_h,
             size,
+            slot_hint,
             lh: 0.0,
             align: Align::Left,
             width: 0.0,
@@ -1600,13 +1613,34 @@ fn resolve_cols(tbl: &Table, body_w: f32) -> Vec<f32> {
     cols
 }
 
-fn new_page(ctx: &mut Ctx, tbl: &Table, head: &[(Vec<CellBox>, f32)], cols_total: f32) {
+fn row_top_rule(boxes: &[CellBox]) -> f32 {
+    boxes
+        .iter()
+        .filter(|b| !b.vm_group)
+        .map(|b| b.edges[0])
+        .fold(0.0f32, f32::max)
+        .max(0.0)
+}
+
+fn new_page(
+    ctx: &mut Ctx,
+    tbl: &Table,
+    head: &[(Vec<CellBox>, f32)],
+    cols_total: f32,
+    next_top_rule: f32,
+) {
     ctx.end_page();
+    if let Some((first, _)) = head.first() {
+        ctx.y -= row_top_rule(first);
+    }
     for (boxes, h) in head {
         let takes: Vec<usize> = boxes.iter().map(|b| b.lines.len()).collect();
         let mut cur = vec![0usize; boxes.len()];
         place_segment(ctx, tbl, boxes, &takes, &mut cur, *h, cols_total, true);
         ctx.y -= *h;
+    }
+    if head.is_empty() {
+        ctx.y -= next_top_rule;
     }
 }
 
@@ -1758,6 +1792,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         images: Vec::new(),
                         img_h: 0.0,
                         size,
+                        slot_hint: slot,
                         lh: size * fonts.base_lh[slot],
                         align: p.align,
                         width: 0.0,
@@ -1788,6 +1823,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         images: Vec::new(),
                         img_h: 0.0,
                         size: default_pt,
+                        slot_hint: 0,
                         lh: default_pt * fonts.base_lh[0],
                         align: Align::Left,
                         width: 0.0,
@@ -1842,8 +1878,32 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             .iter()
             .any(|b| b.lines.iter().any(|cl| !cl.raw.glyphs.is_empty()));
         let explicit_edges_row = boxes.iter().any(|b| b.explicit_edges);
+        // A shared boundary is stroked by either side's border: a nil bottom border above an
+        // explicit top border still reserves the drawn rule below this row's interior.
+        let own_bot = boxes.iter().map(|b| b.edges[2]).fold(0.0f32, f32::max);
+        let next_top = all_boxes
+            .get(ri + 1)
+            .zip(tbl.row_items.get(ri + 1))
+            .map(|(nboxes, nrow)| {
+                nboxes
+                    .iter()
+                    .zip(&nrow.cells)
+                    .map(|(b, c)| {
+                        if b.vm_group {
+                            0.0
+                        } else if let Some(w) = c.borders[0] {
+                            w
+                        } else if tbl.border.inner_h_explicit {
+                            b.edges[0]
+                        } else {
+                            0.0
+                        }
+                    })
+                    .fold(0.0f32, f32::max)
+            })
+            .unwrap_or(0.0);
         let bot_rule = if explicit_edges_row {
-            boxes.iter().map(|b| b.edges[2]).fold(0.0, f32::max)
+            own_bot.max(next_top)
         } else if inked && ri + 1 < tbl.row_items.len() {
             tbl.border.inner.min(0.5)
         } else {
@@ -1926,9 +1986,33 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             + pad_tb * 2.0
     };
 
+    let mut deferred_vm: Vec<Vec<(usize, Vec<CellLine>)>> = vec![Vec::new(); tbl.row_items.len()];
+    let mut vm_next_slot: Vec<Vec<Option<usize>>> = tbl
+        .row_items
+        .iter()
+        .map(|r| vec![None; r.cells.len()])
+        .collect();
+    for (start, indices) in &vm_groups {
+        for k in 0..indices.len().saturating_sub(1) {
+            vm_next_slot[start + k][indices[k]] = Some(indices[k + 1]);
+        }
+    }
+
     let mut in_head = true;
     for (ri, row) in tbl.row_items.iter().enumerate() {
         let row_h = all_row_h[ri];
+        // On a fresh page the top border is drawn inside the page top margin, so the first row's
+        // inner top starts below that top rule rather than on the page margin line.
+        if head_rows.is_empty()
+            && ctx.lines.is_empty()
+            && ctx.rects.is_empty()
+            && (ctx.y - ctx.top).abs() < 0.01
+            && row_top_rule(&all_boxes[ri]) > 0.0
+            && deferred_vm[ri].is_empty()
+        {
+            // Only adjust when this row was not already offset by new_page (which resets ctx.y below ctx.top).
+            ctx.y -= row_top_rule(&all_boxes[ri]);
+        }
         let page_h = ctx.top - ctx.limit();
         let avail_now = ctx.y - ctx.limit();
         if row_keep_next[ri] && !ctx.lines.is_empty() {
@@ -1952,9 +2036,84 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 && need > avail_now + 0.01
                 && (!ctx.lines.is_empty() || !ctx.rects.is_empty())
             {
-                new_page(ctx, tbl, &head_rows, cols_total);
+                new_page(
+                    ctx,
+                    tbl,
+                    &head_rows,
+                    cols_total,
+                    row_top_rule(&all_boxes[ri]),
+                );
             }
         }
+        // Deliver merged-cell lines deferred from the previous page onto this continuation row.
+        for (slot, mut lines) in deferred_vm[ri].drain(..) {
+            if slot >= all_boxes[ri].len() || lines.is_empty() {
+                continue;
+            }
+            let b = &mut all_boxes[ri][slot];
+            if b.lines.iter().all(|cl| cl.raw.glyphs.is_empty()) {
+                b.lines = lines;
+            } else {
+                b.lines.append(&mut lines);
+            }
+            b.height = b.lines.iter().map(|cl| cl.raw.lh).sum();
+            b.valign = VAlign::Top;
+            b.vm_offset_y = 0.0;
+            let need_h = b.height + b.pad_tb * 2.0 + 0.75;
+            if all_row_h[ri] < need_h {
+                all_row_h[ri] = need_h;
+            }
+        }
+
+        // A vertical-merge cell starts its text in the restart row and flows down across the merged
+        // band. If that band crosses a page boundary, lines that fall below the current page bottom
+        // continue on the next page inside the first continuation row rather than past the margin.
+        // Only partial spills move; rows whose first merged line also sits at the margin keep the
+        // normal row placement untouched.
+        if all_row_h[ri] <= ctx.y - ctx.limit() + 0.01 {
+            for slot in 0..all_boxes[ri].len() {
+                let Some(next_slot) = vm_next_slot[ri][slot] else {
+                    continue;
+                };
+                if ri + 1 >= tbl.row_items.len() {
+                    continue;
+                }
+                let (avail_y, shift_y_orig) = {
+                    let b = &all_boxes[ri][slot];
+                    let slack = (all_row_h[ri] - b.pad_tb * 2.0 - b.height).max(0.0);
+                    let shift_y = match b.valign {
+                        VAlign::Top => 0.0,
+                        VAlign::Center => slack * 0.5,
+                        VAlign::Bottom => slack,
+                    };
+                    (
+                        (ctx.y - b.pad_tb - shift_y - b.vm_offset_y - ctx.limit()).max(0.0),
+                        shift_y,
+                    )
+                };
+                let mut acc = 0.0f32;
+                let mut n_fit = 0usize;
+                for cl in &all_boxes[ri][slot].lines {
+                    acc += cl.raw.lh;
+                    if acc <= avail_y + 0.01 {
+                        n_fit += 1;
+                    } else {
+                        break;
+                    }
+                }
+                let total = all_boxes[ri][slot].lines.len();
+                if n_fit > 0 && n_fit < total {
+                    let b = &mut all_boxes[ri][slot];
+                    let rest = b.lines.split_off(n_fit);
+                    let rest_h: f32 = rest.iter().map(|cl| cl.raw.lh).sum();
+                    b.height = (b.height - rest_h).max(0.0);
+                    b.valign = VAlign::Top;
+                    b.vm_offset_y += shift_y_orig;
+                    deferred_vm[ri + 1].push((next_slot, rest));
+                }
+            }
+        }
+
         let boxes = std::mem::take(&mut all_boxes[ri]);
 
         if in_head && row.header {
@@ -1984,7 +2143,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             // The row must stay whole: exact height, or cantSplit. A row taller than the page
             // still splits, or it would never fit.
             if !ctx.lines.is_empty() || !ctx.rects.is_empty() {
-                new_page(ctx, tbl, &head_rows, cols_total);
+                new_page(ctx, tbl, &head_rows, cols_total, row_top_rule(&boxes));
             }
             let takes: Vec<usize> = boxes.iter().map(|b| b.lines.len()).collect();
             place_segment(
@@ -2049,7 +2208,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 let seg_inner = if all_zero || orphan_first {
                     if !retried {
                         retried = true;
-                        new_page(ctx, tbl, &head_rows, cols_total);
+                        new_page(ctx, tbl, &head_rows, cols_total, row_top_rule(&boxes));
                         continue;
                     }
                     // Fresh page still cannot hold one line (line taller than the text area): force one.
@@ -2070,24 +2229,39 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     .iter()
                     .enumerate()
                     .all(|(i, b)| cursors[i] + takes[i] >= b.lines.len());
-                // For an explicit-bordered at-least row whose minimum bounds a taller content box,
-                // a non-final slice narrower than that minimum moves whole to the next page.
+                // For an explicit-bordered at-least row, each page slice honors the row's minimum
+                // height. A non-final slice narrower than that minimum moves whole to the next page.
+                let slice_min_h = row
+                    .height
+                    .filter(|h| row.at_least && explicit_edges_row && *h <= content_h_row + 1.0)
+                    .map(|h| h + pad + seg_rule);
                 let below_min_slice = !finished
                     && row.at_least
                     && explicit_edges_row
                     && row
                         .height
-                        .is_some_and(|h| h <= content_h_row + 0.01 && base_h + 0.75 < h);
+                        .is_some_and(|h| h <= content_h_row + 1.0 && base_h + seg_rule + 0.02 < h);
                 if below_min_slice && !retried {
                     retried = true;
-                    new_page(ctx, tbl, &head_rows, cols_total);
+                    new_page(ctx, tbl, &head_rows, cols_total, row_top_rule(&boxes));
                     continue;
                 }
-                let seg_h = if finished {
+                let seg_h = if let Some(min_h) = slice_min_h {
+                    base_h.max(min_h)
+                } else if finished {
                     (row_h - placed_h).max(base_h)
                 } else {
                     base_h
                 };
+                // Framed slice exceeds the space left on the page while a fresh page holds it
+                // whole: move the row once instead of painting past the bottom margin.
+                if seg_h > avail + 0.01 && !retried {
+                    retried = true;
+                    if !ctx.lines.is_empty() || !ctx.rects.is_empty() {
+                        new_page(ctx, tbl, &head_rows, cols_total, row_top_rule(&boxes));
+                    }
+                    continue;
+                }
                 place_segment(
                     ctx,
                     tbl,
@@ -2225,11 +2399,19 @@ fn place_segment(
             });
         }
         if b.explicit_edges {
+            let v_bot = top - seg_h + b.edges[2] * 0.5;
+            let v_h = (seg_h - (b.edges[0] + b.edges[2]) * 0.5).max(0.0);
             for (x, y, w, h, lw) in [
-                (b.x + dx, top, b.w, 0.0, b.edges[0]),
-                (b.x + dx, top - seg_h, b.w, 0.0, b.edges[2]),
-                (b.x + dx, top - seg_h, 0.0, seg_h, b.edges[1]),
-                (b.x + dx + b.w, top - seg_h, 0.0, seg_h, b.edges[3]),
+                (b.x + dx, top + b.edges[0] * 0.5, b.w, 0.0, b.edges[0]),
+                (
+                    b.x + dx,
+                    top - seg_h + b.edges[2] * 0.5,
+                    b.w,
+                    0.0,
+                    b.edges[2],
+                ),
+                (b.x + dx, v_bot, 0.0, v_h, b.edges[1]),
+                (b.x + dx + b.w, v_bot, 0.0, v_h, b.edges[3]),
             ] {
                 if lw > 0.0 {
                     ctx.rects.push(Rect {
@@ -2303,11 +2485,19 @@ fn wrap_para_avail(
         .iter()
         .all(|r| r.text.is_empty() && r.image.is_none())
     {
+        let mark_pt = p.mark.size_hp.map(|v| v as f32 / 2.0).unwrap_or(size);
+        let mark_slot = p
+            .mark
+            .font_ascii
+            .as_deref()
+            .and_then(|n| fonts.names.get(n).copied())
+            .unwrap_or(0);
         return vec![RawLine {
             glyphs: Vec::new(),
             images: Vec::new(),
             img_h: 0.0,
-            size,
+            size: mark_pt,
+            slot_hint: mark_slot,
             lh: 0.0,
             align: Align::Left,
             width: 0.0,
@@ -2658,14 +2848,24 @@ fn layout_blocks(
                     .iter()
                     .all(|r| r.text.is_empty() && r.image.is_none())
                 {
+                    // An empty paragraph's line box is sized by its paragraph mark (w:pPr/w:rPr),
+                    // not by a neighbouring run's size or the document default font.
+                    let mark_pt = p.mark.size_hp.map(|v| v as f32 / 2.0).unwrap_or(size);
+                    let mark_slot = p
+                        .mark
+                        .font_ascii
+                        .as_deref()
+                        .and_then(|n| fonts.names.get(n).copied())
+                        .unwrap_or(0);
                     ctx.push_line(
                         Vec::new(),
                         Vec::new(),
                         0.0,
-                        size,
+                        mark_pt,
                         Align::Left,
                         body_w - p.right_indent,
                         left,
+                        mark_slot,
                     );
                 } else {
                     let tab = TabCfg {
@@ -2744,6 +2944,7 @@ fn layout_blocks(
                                 p.align,
                                 body_w - p.right_indent,
                                 left,
+                                0,
                             );
                         }
                     }
@@ -2875,6 +3076,7 @@ fn wrap_footnotes(
                     images: Vec::new(),
                     img_h: 0.0,
                     size: default_pt,
+                    slot_hint: 0,
                     lh: default_pt * fonts.base_lh[0],
                     align: p.align,
                     width: 0.0,

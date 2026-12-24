@@ -230,8 +230,8 @@ Alle oben genannten Thread-Zahlen erzeugten byteweise identische PDFs (0 Byte-Un
 |---|---|
 | Manuelle Regressionssuite (18 Beispiele mit Word-Referenz-PDF) | 18/18 Seitenzahlen stimmen mit Word überein; mittlere zeilenweise Zeichenüberlappung ohne Leerraum **100.00%** (18/18 Dokumente auf jeder Seite bei 100.00 %) |
 | Öffentlicher Korpus (128 Dateien aus Apache POI / ClusterFuzz) | **115** zu gültigen PDFs konvertiert (`pdf-fail=0`, null Panics); **13** fehlerhafte ClusterFuzz-Archive beim ZIP-EOCD/CDFH-Lesen abgelehnt; **156.1 ms** mittlere Engine-Zeit je konvertierter Datei |
-| Korpus-Teilmenge mit Word-Referenz-PDFs (15 Dokumente) | **15/15** Seitenzahlen stimmen mit Word überein; mittlere Dokument-Zeichenüberlappung **99.16 %** (`55966` erreicht 90.98 % durch die Darstellung des zweiten `w:showingPlcHdr`-Steuerelements in der Word-Oberfläche; siehe Known gaps) |
-| `bug65649` (15 `sectPr`, 21 Tabellen) | **177/177** Seiten; `ЛОКАЛЬНАЯ СМЕТА № 1–5` beginnen auf denselben Seiten wie Word (22, 35, 53, 70, 78), Nr. 6 beginnt auf Seite 87 (Word: 88); mittlere Zeichenüberlappung je Seite **96.45 %** |
+| Korpus-Teilmenge mit Word-Referenz-PDFs (15 Dokumente) | **15/15** Seitenzahlen stimmen mit Word überein; mittlere Dokument-Zeichenüberlappung **99.32 %** (`55966` erreicht 90.98 % durch die Darstellung des zweiten `w:showingPlcHdr`-Steuerelements in der Word-Oberfläche; siehe Known gaps) |
+| `bug65649` (15 `sectPr`, 21 Tabellen) | **177/177** Seiten; alle sechs Abschnittstitel (`ЛОКАЛЬНАЯ СМЕТА № 1–6`) beginnen auf den exakten Word-Seiten (22, 35, 53, 70, 78, 88); durchschnittliche Zeichenüberlappung pro Seite **98.80%** (98/177 Seiten bei 100 %) |
 | Deterministische Ausgabe (SHA-256 der PDF) | **18/18** mit identischem SHA-256 bei zwei aufeinanderfolgenden Läufen mit Standardschriften |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -284,7 +284,7 @@ Die Zeilenhöhe hängt nur von Schriftmetriken und `w:spacing` ab, unabhängig v
 
 | Bereich | Stand |
 |---|---|
-| Abschnittsposition in `bug65649` | Die Gesamtseitenzahl stimmt mit Word überein (177 Seiten) und die Abschnitte 1–5 beginnen auf denselben Seiten wie Word (22, 35, 53, 70, 78), doch Abschnitt 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) beginnt auf Seite 87 statt Wort-Seite 88 (mittlere Überlappung je Seite 96.45 %). |
+| Seitenumbruch-Phase in `bug65649` | Alle sechs Abschnittstitel stehen auf Word-Seiten (22, 35, 53, 70, 78, 88) und 98 der 177 Seiten stimmen seitenweise zu 100 % im Text mit Word überein. Auf 6 Seiten mit Gerätetabellen (148, 155, 156 und 170–172) verschiebt ein abweichender Zeilenumbruch in schmalen Beschreibungsspalten einige Zeilen um eine Zeile gegenüber Word. |
 | Fußnoten in Tabellenzellen | Fußnotenverweise in Tabellenzellen werden nicht dem Fußnotenbereich der Seite zugeordnet. |
 | Inhaltssteuerelemente mit Platzhalter (`w:sdt`) | Steuerelemente mit `w:showingPlcHdr` zeichnen ihre gespeicherten `sdtContent`-Runs. Bei `55966` wiederholt der PDF-Export über die Word-Oberfläche den Text des ersten Steuerelements im zweiten (das `<w:br/>` enthält und keinen `PlaceholderText`-Stil besitzt) und lässt den Zeilenumbruch weg, statt die gespeicherte zweite Zeile zu zeichnen (1/1 Seite gleich, Zeichenüberlappung 90.98 %). |
 | Spaltenbreiten | Bei manuellen Festbreitentabellen (`zh-table`, `zh-table2`) liegen vertikale Rahmen innerhalb von 0.15 pt zu Word; kompatibles `tblInd` und `w:jc` positionieren die Rahmen auf `bug65649` Seite 100 bei 0.18–0.33 pt und die Außenrahmen zentrierter Tabellen innerhalb von 0.12 pt. Inhaltbasierte automatische Spaltenbreite (`tblLayout="auto"`) wird nicht modelliert: Spalten stammen aus `tblGrid` und `tcW`, ohne `tblGrid` aus gleichmäßiger Aufteilung von `tblW` (oder Textbreite). |

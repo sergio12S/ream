@@ -230,8 +230,8 @@ Every worker count above produced byte-identical PDFs (0 byte differences). At 1
 |---|---|
 | Manual suite (18 samples with Word reference PDFs) | 18/18 page counts match Word; mean per-page non-whitespace character overlap **100.00%** (18/18 documents at 100.00% on every page) |
 | Public corpus (128 Apache POI / ClusterFuzz files) | **115** converted to valid PDFs (`pdf-fail=0`, zero panics); **13** malformed ClusterFuzz archives rejected at ZIP EOCD/CDFH parsing; **156.1 ms** mean engine time per converted file |
-| Corpus subset with Word reference PDFs (15 documents) | **15/15** page counts match Word; mean per-document character overlap **99.16%** (`55966` scores 90.98% due to Word's GUI rendering of a second `w:showingPlcHdr` control; see Known gaps) |
-| `bug65649` (15 `sectPr`, 21 tables) | **177/177** pages; `ЛОКАЛЬНАЯ СМЕТА № 1–5` start on Word's exact pages (22, 35, 53, 70, 78) and № 6 starts on page 87 (Word: 88); mean per-page character overlap **96.45%** |
+| Corpus subset with Word reference PDFs (15 documents) | **15/15** page counts match Word; mean per-document character overlap **99.32%** (`55966` scores 90.98% due to Word's GUI rendering of a second `w:showingPlcHdr` control; see Known gaps) |
+| `bug65649` (15 `sectPr`, 21 tables) | **177/177** pages; all six section titles (`ЛОКАЛЬНАЯ СМЕТА № 1–6`) start on Word's exact pages (22, 35, 53, 70, 78, 88); mean per-page character overlap **98.80%** (98/177 pages at 100.00%) |
 | Deterministic output (`sha256` of generated PDFs) | **18/18** byte-identical SHA-256 across consecutive runs with default fonts |
 
 ![Detail crops](docs/assets/detail-crops.png)
@@ -284,7 +284,7 @@ Line height is computed from font metrics and `w:spacing`, independent of any re
 
 | Area | Status |
 |---|---|
-| `bug65649` section placement | Total page count matches Word (177 pages), sections 1–5 start on Word's pages (22, 35, 53, 70, 78), but section 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) starts on page 87 instead of Word's 88 (mean per-page character overlap 96.45%). |
+| `bug65649` page-break phase | All six section titles land on Word's pages (22, 35, 53, 70, 78, 88) and 98 of 177 pages match Word's text 100% per page. On 6 equipment-table pages (148, 155, 156 and 170–172) a different word-wrap break in narrow description columns shifts rows by one line relative to Word. |
 | Footnotes inside tables | Footnote references inside table cells are not attached to the page footnote area. |
 | Placeholder content controls (`w:sdt`) | Controls marked `w:showingPlcHdr` render their stored `sdtContent` runs. On `55966`, Word's GUI export repeats the preceding control's text inside the second control (which contains `<w:br/>` and lacks the `PlaceholderText` style) and drops the line break instead of drawing the stored second line (90.98% character overlap on a 1/1 page match). |
 | Table column widths | Manual fixed-width tables (`zh-table`, `zh-table2`) place vertical borders within 0.15 pt of Word; `tblInd` placement and `w:jc` alignment put `bug65649` page 100 borders at 0.18–0.33 pt from Word and centered-table outer borders within 0.12 pt. Content-based auto-fit (`tblLayout="auto"`) is not modelled: columns come from `tblGrid` and `tcW`, or an equal split of `tblW` (or body width) when `tblGrid` is absent. |

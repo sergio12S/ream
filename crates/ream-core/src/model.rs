@@ -292,6 +292,8 @@ pub enum VAlign {
 pub struct Border {
     pub outer: f32,
     pub inner: f32,
+    /// True when `insideH` was explicitly declared rather than defaulted.
+    pub inner_h_explicit: bool,
 }
 
 #[derive(Debug, Clone)]
