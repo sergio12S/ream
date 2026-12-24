@@ -1258,3 +1258,194 @@ fn table_auto_pct_cells_respect_nonuniform_tblgrid_proportions() {
         "table total width {total} vs expected {want_total}"
     );
 }
+
+fn calibrate_line_pitch() -> Option<f32> {
+    let xml = body(
+        r#"<w:tbl><w:tblGrid><w:gridCol w:w="8000"/></w:tblGrid>
+        <w:tr><w:tc><w:tcPr><w:tcW w:w="8000" w:type="dxa"/></w:tcPr>
+        <w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:widowControl w:val="0"/><w:rPr><w:sz w:val="22"/></w:rPr></w:pPr>
+        <w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>CALA</w:t><w:br/><w:t>CALB</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#,
+    );
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let (lo, _) = lay(&doc)?;
+    let mut b_a = None;
+    let mut b_b = None;
+    for pg in &lo.pages {
+        for l in &pg.lines {
+            let t: String = l.glyphs.iter().map(|g| g.ch).collect();
+            if t.contains("CALA") {
+                b_a = Some(l.baseline);
+            }
+            if t.contains("CALB") {
+                b_b = Some(l.baseline);
+            }
+        }
+    }
+    Some((b_a? - b_b?).abs())
+}
+
+fn find_baseline(lo: &ream_core::layout::Layout, needle: &str) -> Option<(usize, f32)> {
+    for (pi, pg) in lo.pages.iter().enumerate() {
+        for l in &pg.lines {
+            let t: String = l.glyphs.iter().map(|g| g.ch).collect();
+            if t.contains(needle) {
+                return Some((pi, l.baseline));
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn vmerge_split_loop_keeps_single_row_band_for_next_row() {
+    let Some(lh) = calibrate_line_pitch() else {
+        return;
+    };
+    // Page 500pt x 300pt, margins 20pt all round: text band height = 260pt.
+    // Place the table so only 0.6*lh of page 1 remains before its bottom margin:
+    // the 1-line non-vm row cannot fit and enters the row-split loop's new_page retry.
+    let avail_page1 = 0.6 * lh;
+    let f_twips = ((260.0 - avail_page1) * 20.0).round() as i32;
+    let trh_twips = (lh * 20.0).round() as i32;
+    let xml = body(&format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{f_twips}" w:lineRule="exact"/></w:pPr></w:p>
+        <w:tbl>
+          <w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblLayout w:type="fixed"/>
+            <w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>
+          </w:tblPr>
+          <w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>
+          <w:tr><w:trPr><w:trHeight w:val="{trh_twips}"/></w:trPr>
+            <w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/><w:vMerge w:val="restart"/></w:tcPr>
+              <w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>MV1</w:t><w:br/><w:t>MV2</w:t></w:r></w:p></w:tc>
+            <w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>
+              <w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>R21</w:t></w:r></w:p></w:tc>
+          </w:tr>
+          <w:tr><w:trPr><w:trHeight w:val="{trh_twips}"/></w:trPr>
+            <w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/><w:vMerge/></w:tcPr><w:p/></w:tc>
+            <w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>
+              <w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>R22</w:t></w:r></w:p></w:tc>
+          </w:tr>
+        </w:tbl>
+        <w:sectPr><w:pgSz w:w="10000" w:h="6000"/><w:pgMar w:top="400" w:right="400" w:bottom="400" w:left="400" w:header="200" w:footer="200"/></w:sectPr>"#
+    ));
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let Some((lo, _)) = lay(&doc) else { return };
+    let (p_mv1, b_mv1) = find_baseline(&lo, "MV1").expect("MV1 line");
+    let (p_mv2, b_mv2) = find_baseline(&lo, "MV2").expect("MV2 line");
+    let (p_r21, b_r21) = find_baseline(&lo, "R21").expect("R21 line");
+    let (p_r22, b_r22) = find_baseline(&lo, "R22").expect("R22 line");
+    assert!(
+        p_mv1 > 0,
+        "merged row should move to page 2, got page {p_mv1}"
+    );
+    assert_eq!(
+        (p_mv1, p_mv2),
+        (p_r21, p_r21),
+        "merged lines share row 1 page"
+    );
+    assert_eq!(p_r22, p_r21, "next row stays on same page");
+    assert!(
+        (b_mv1 - b_r21).abs() < 1.5,
+        "merged first line aligns with row band 1: {b_mv1} vs {b_r21}"
+    );
+    assert!(
+        (b_mv2 - b_r22).abs() < 1.5,
+        "merged second line aligns with next row band instead of pushing it down: {b_mv2} vs {b_r22}"
+    );
+    assert!(
+        ((b_r21 - b_r22).abs() - lh).abs() < 1.5,
+        "next row band pitch should be one row height ({lh}pt), got {}",
+        (b_r21 - b_r22).abs()
+    );
+}
+
+#[test]
+fn atleast_trheight_row_splits_when_page_space_reaches_min_height() {
+    let Some(lh) = calibrate_line_pitch() else {
+        return;
+    };
+    let h_min_pt = 2.5 * lh;
+    let trh_twips = (h_min_pt * 20.0).round() as i32;
+
+    let run_case = |avail_target: f32| -> Option<Vec<(usize, String)>> {
+        let f_twips = ((260.0 - avail_target) * 20.0).round() as i32;
+        let xml = body(&format!(
+            r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{f_twips}" w:lineRule="exact"/></w:pPr></w:p>
+            <w:tbl>
+              <w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblLayout w:type="fixed"/>
+                <w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>
+              </w:tblPr>
+              <w:tblGrid><w:gridCol w:w="8000"/></w:tblGrid>
+              <w:tr><w:trPr><w:trHeight w:val="{trh_twips}"/></w:trPr>
+                <w:tc><w:tcPr><w:tcW w:w="8000" w:type="dxa"/>
+                  <w:tcBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tcBorders>
+                </w:tcPr>
+                  <w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:widowControl w:val="0"/></w:pPr>
+                    <w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>RL1</w:t><w:br/><w:t>RL2</w:t><w:br/><w:t>RL3</w:t><w:br/><w:t>RL4</w:t></w:r>
+                  </w:p>
+                </w:tc>
+              </w:tr>
+            </w:tbl>
+            <w:sectPr><w:pgSz w:w="10000" w:h="6000"/><w:pgMar w:top="400" w:right="400" w:bottom="400" w:left="400" w:header="200" w:footer="200"/></w:sectPr>"#
+        ));
+        let doc = parse_document(
+            &xml,
+            &StyleTable::default(),
+            &Theme::default(),
+            &std::collections::HashMap::<String, usize>::new(),
+        );
+        let (lo, _) = lay(&doc)?;
+        let mut found = Vec::new();
+        for (pi, pg) in lo.pages.iter().enumerate() {
+            for l in &pg.lines {
+                let t: String = l.glyphs.iter().map(|g| g.ch).collect();
+                for k in 1..=4 {
+                    let tag = format!("RL{k}");
+                    if t.contains(&tag) {
+                        found.push((pi, tag));
+                    }
+                }
+            }
+        }
+        Some(found)
+    };
+
+    // Available space 3.4*lh exceeds the 2.5*lh trHeight minimum but is smaller than
+    // the full 4-line row: Word splits 3 lines on page 1 and 1 line on page 2.
+    let Some(split_found) = run_case(3.4 * lh) else {
+        return;
+    };
+    let on_first: Vec<&String> = split_found
+        .iter()
+        .filter(|(pi, _)| *pi == 0)
+        .map(|(_, t)| t)
+        .collect();
+    assert_eq!(
+        on_first.len(),
+        3,
+        "3 lines should stay on page 1 when avail >= trHeight min: {split_found:?}"
+    );
+    assert!(
+        split_found.iter().any(|(pi, t)| *pi == 1 && t == "RL4"),
+        "last line continues on page 2: {split_found:?}"
+    );
+
+    // Available space below the trHeight minimum moves the row whole to page 2.
+    let Some(whole_found) = run_case(2.2 * lh) else {
+        return;
+    };
+    assert!(
+        whole_found.iter().all(|(pi, _)| *pi == 1),
+        "row moves whole to page 2 when avail < trHeight min: {whole_found:?}"
+    );
+}

@@ -1343,8 +1343,6 @@ impl Ctx {
 
     /// A body line fits when it leaves room either for all page notes or for the note prefix
     /// that keeps at least one line of each referenced note on the page.
-    /// A body line fits when it leaves room either for all page notes or for the note prefix
-    /// that keeps at least one line of each referenced note on the page.
     fn body_line_fits(&self, y: f32, edge: f32, area: f32, min_area: f32) -> bool {
         let room = y - edge - self.bottom;
         room >= area.min(min_area) - 0.01
@@ -2829,7 +2827,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             }
         }
 
-        let boxes = std::mem::take(&mut all_boxes[ri]);
+        let mut boxes = std::mem::take(&mut all_boxes[ri]);
 
         if in_head && row.header {
             head_rows.push((boxes.clone(), row_h));
@@ -2912,6 +2910,13 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     takes.fill(0);
                     for (i, b) in boxes.iter().enumerate() {
                         let cursor = cursors[i];
+                        if b.vm_group {
+                            // Merged-band lines flow down from this row's top across the merge band
+                            // and never inflate the slice height of a single row.
+                            takes[i] = b.lines.len() - cursor;
+                            heights[i] = 0.0;
+                            continue;
+                        }
                         let mut h = 0.0f32;
                         while cursor + takes[i] < b.lines.len() {
                             let lh = b.lines[cursor + takes[i]].raw.lh;
@@ -2959,13 +2964,20 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 }
                 let avail = (ctx.y - ctx.bottom - slice_area).max(0.0);
                 // The first line band of a row stays whole across cells; never cut inside line one.
-                let first_seg = cursors.iter().all(|&c| c == 0);
+                let first_seg = cursors
+                    .iter()
+                    .enumerate()
+                    .all(|(i, &c)| boxes[i].vm_group || c == 0);
                 let orphan_first = first_seg
                     && boxes
                         .iter()
                         .enumerate()
-                        .any(|(i, b)| cursors[i] < b.lines.len() && takes[i] == 0);
-                let all_zero = takes.iter().all(|&t| t == 0);
+                        .any(|(i, b)| !b.vm_group && cursors[i] < b.lines.len() && takes[i] == 0);
+                let all_zero = boxes
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, b)| !b.vm_group && cursors[*i] < b.lines.len())
+                    .all(|(i, _)| takes[i] == 0);
                 let seg_inner = if all_zero || orphan_first {
                     if !retried {
                         retried = true;
@@ -2975,14 +2987,17 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     // Fresh page still cannot hold one line (line taller than the text area): force one.
                     let mut mx = 0.0f32;
                     for (i, b) in boxes.iter().enumerate() {
-                        if cursors[i] < b.lines.len() {
+                        if !b.vm_group && cursors[i] < b.lines.len() {
                             takes[i] = 1;
                             mx = mx.max(b.lines[cursors[i]].raw.lh);
                         }
                     }
                     mx
                 } else {
-                    heights.iter().cloned().fold(0.0f32, f32::max)
+                    (0..boxes.len())
+                        .filter(|&i| !boxes[i].vm_group)
+                        .map(|i| heights[i])
+                        .fold(0.0f32, f32::max)
                 };
                 // The final slice still honors the row's minimum height (`atLeast` trHeight) and bottom rule.
                 let base_h = seg_inner + pad + seg_rule;
@@ -2990,18 +3005,16 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     .iter()
                     .enumerate()
                     .all(|(i, b)| cursors[i] + takes[i] >= b.lines.len());
-                // For an explicit-bordered at-least row, each page slice honors the row's minimum
-                // height. A non-final slice narrower than that minimum moves whole to the next page.
                 let slice_min_h = row
                     .height
                     .filter(|h| row.at_least && explicit_edges_row && *h <= content_h_row + 1.0)
                     .map(|h| h + pad + seg_rule);
-                let below_min_slice = !finished
-                    && row.at_least
-                    && explicit_edges_row
-                    && row
-                        .height
-                        .is_some_and(|h| h <= content_h_row + 1.0 && base_h + seg_rule + 0.02 < h);
+                // A framed `atLeast` row splits on the current page once the remaining space
+                // covers its minimum outer slice height (trHeight plus both horizontal rules);
+                // otherwise the whole row moves to the next page. Continuation slices keep the
+                // minimum height via `slice_min_h`.
+                let below_min_slice =
+                    !finished && slice_min_h.is_some_and(|min_h| avail + 0.02 < min_h + seg_rule);
                 if below_min_slice && !retried {
                     retried = true;
                     new_page(ctx, tbl, &head_rows, cols_total, row_top_rule(&boxes));
@@ -3022,6 +3035,33 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         new_page(ctx, tbl, &head_rows, cols_total, row_top_rule(&boxes));
                     }
                     continue;
+                }
+                // Commit step (all page-break retries are done): merged lines that fall below
+                // this page's bottom continue in the next row's continuation slot.
+                for (i, b) in boxes.iter_mut().enumerate() {
+                    if !b.vm_group || cursors[i] >= b.lines.len() {
+                        continue;
+                    }
+                    let vm_room = (ctx.y - ctx.limit() - b.pad_tb - b.vm_offset_y).max(0.0);
+                    let mut vh = 0.0f32;
+                    let mut keep = 0usize;
+                    while cursors[i] + keep < b.lines.len() {
+                        let lh = b.lines[cursors[i] + keep].raw.lh;
+                        if vh + lh > vm_room + 0.01 {
+                            break;
+                        }
+                        vh += lh;
+                        keep += 1;
+                    }
+                    if keep < b.lines.len() - cursors[i] {
+                        if let Some(next_slot) =
+                            vm_next_slot[ri][i].filter(|_| ri + 1 < tbl.row_items.len())
+                        {
+                            let rest = b.lines.split_off(cursors[i] + keep);
+                            takes[i] = keep;
+                            deferred_vm[ri + 1].push((next_slot, rest));
+                        }
+                    }
                 }
                 commit_notes(ctx, &segment_notes(ctx, &boxes, &cursors, &takes));
                 place_segment(
