@@ -8,7 +8,7 @@
 
 純 Rust 排版引擎、TrueType/CFF 子集化器與 PDF 1.7 寫出器，不依賴 Office、LibreOffice 或瀏覽器執行環境。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-829.5%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-830.0%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream 以 **849,408 B（829.5 KiB）** 的單一精簡二進位檔將 `.docx` 轉換為 PDF 1.7。容器解析、樣式層疊、字型解析、排版、子集化與 PDF 寫出皆位於 `ream-core`，僅連結 **4 個直接依賴**（`zip` 僅啟用 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依賴樹共 16 個外部 crate）。全工作區 `unsafe_code = "forbid"`，搭配 `BTreeSet`/`BTreeMap` 有序迭代，相同輸入與相同字型檔重複轉換會產生逐位元組相同的 PDF。
+Ream 以 **849,920 B（830.0 KiB）** 的單一精簡二進位檔將 `.docx` 轉換為 PDF 1.7。容器解析、樣式層疊、字型解析、排版、子集化與 PDF 寫出皆位於 `ream-core`，僅連結 **4 個直接依賴**（`zip` 僅啟用 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依賴樹共 16 個外部 crate）。全工作區 `unsafe_code = "forbid"`，搭配 `BTreeSet`/`BTreeMap` 有序迭代，相同輸入與相同字型檔重複轉換會產生逐位元組相同的 PDF。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -102,8 +102,8 @@ ream --version
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=171.7ms(scan=6.0,read=113.7) parse=8.7ms layout=9.9ms
-  subset=2.7ms write=24.0ms total=224.3ms
+  font=91444 bytes pdf=92223 bytes  load=163.9ms(scan=6.7,read=104.5) parse=9.0ms layout=9.4ms
+  subset=2.7ms write=22.1ms total=214.3ms
 ```
 
 ### 作為 Rust 函式庫呼叫
@@ -137,32 +137,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | 指標 | 實測值 | 測量口徑 |
 |---|---|---|
-| 精簡後的發布二進位檔 | 849,408 B (829.5 KiB) | Windows x86_64 上的 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| 精簡後的發布二進位檔 | 849,920 B (830.0 KiB) | Windows x86_64 上的 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接 / 外部常規依賴 crate 數 | 4 / 16 | `cargo tree -p ream-core --edges normal`（不含 `ream-core` 本身） |
 | 峰值常駐記憶體（`zh-10p`） | 145.9 MB | `zh-10p` 在 4 次預熱與 10 次實測間的最大 `PeakWorkingSetSize`（預設字型，含預先載入的粗斜體變體字型面） |
-| 程序牆鐘耗時（18 份手工樣本） | 195.4–253.4 ms | 各樣本在 4 次預熱後 10 次執行的行程牆鐘時間中位數（含行程建立與結束） |
+| 程序牆鐘耗時（18 份手工樣本） | 185.5–250.3 ms | 各樣本在 4 次預熱後 10 次執行的行程牆鐘時間中位數（含行程建立與結束） |
 | 產物 `pdf` / 原始 `docx` 位元組比（中位數 / 整體） | 0.47 / 0.63 | 115 份有效語料的 `pdf/docx` 位元組比（中位數與總比值）；單檔最大比值 4.80 |
 
 ### 分階段耗時
 
 | 樣本 | 頁數 / 字形數 | 字型載入(讀檔) ms | 解析 ms | 排版 ms | 子集化 ms | 寫出 ms | 總計 ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 173.7 (114.4) | 8.9 | 9.85 | 2.9 | 22.4 | **225.2** |
-| `zh-toc` | 7 / 5,600 | 165.1 (17.4) | 3.6 | 3.45 | 0.7 | 5.0 | **183.9** |
-| `zh-sections` | 5 / 2,349 | 176.6 (116.5) | 9.3 | 1 | 0.4 | 4.4 | **197.9** |
-| `zh-table` | 2 / 1,067 | 171.2 (112.1) | 8.9 | 1.1 | 0.9 | 3.6 | **192.8** |
-| `zh-sample` | 1 / 898 | 158.8 (10.2) | 0.6 | 0.55 | 2.9 | 9.9 | **177.8** |
+| `zh-10p` | 14 / 12,572 | 165.9 (104.3) | 9.5 | 9.6 | 2.8 | 22.4 | **219.2** |
+| `zh-toc` | 7 / 5,600 | 157.3 (17.8) | 3.2 | 3.6 | 0.7 | 5.2 | **176.7** |
+| `zh-sections` | 5 / 2,349 | 169.6 (108.5) | 9.6 | 1 | 0.6 | 3.0 | **191.6** |
+| `zh-table` | 2 / 1,067 | 167.4 (104.9) | 9.7 | 1 | 0.8 | 3.5 | **190.1** |
+| `zh-sample` | 1 / 898 | 154.1 (11.6) | 0.6 | 0.4 | 3 | 10.1 | **173.7** |
 
-Windows 下預設字型解析（不帶 `--font`）於 4 次預熱後 10 次實測的中位數。字型載入占主要耗時：`load` 包含字型索引與字型面檔案讀取，括號內為純磁碟讀取時間。14 頁的 `zh-10p` 純排版（layout）耗時為 9.85 ms。`total` 為引擎內部總耗時，還包含未單列的字型涵蓋掃描與字元字槽解析時間。
+Windows 下預設字型解析（不帶 `--font`）於 4 次預熱後 10 次實測的中位數。字型載入占主要耗時：`load` 包含字型索引與字型面檔案讀取，括號內為純磁碟讀取時間。14 頁的 `zh-10p` 純排版（layout）耗時為 9.6 ms。`total` 為引擎內部總耗時，還包含未單列的字型涵蓋掃描與字元字槽解析時間。
 
 ### Word 一致性與語料穩健性
 
 | 測試集 | 結果 |
 |---|---|
 | 手工回歸集（18 份附 Word 參照 PDF 的樣本） | 18/18 頁數與 Word 一致；逐頁非空白字元重合率均值 **100.00%**（18/18 份樣本每一頁皆達 100.00%） |
-| 公開語料集（128 份 Apache POI / ClusterFuzz 檔案） | **115** 份轉出有效 PDF（`pdf-fail=0`，0 次 panic）；**13** 個 ClusterFuzz 畸形封存檔在 ZIP EOCD/CDFH 解析階段被拒絕；單檔平均引擎耗時 **161.3 ms** |
-| 附 Word 參照 PDF 的語料子集（15 份） | **15/15** 頁數與 Word 一致；文件字元重合率均值 **99.08%**（`55966` 為 90.98%，源於 Word GUI 對第二個 `w:showingPlcHdr` 控制項的呈現方式，見已知差異） |
-| `bug65649` (15 個 `sectPr`、21 張表) | **177/177** 頁；`ЛОКАЛЬНАЯ СМЕТА № 1–5` 起始頁與 Word 完全一致（第 22、35、53、70、78 頁），第 6 份落在第 87 頁（Word 為第 88 頁）；平均逐頁字元重合率 **95.28%** |
+| 公開語料集（128 份 Apache POI / ClusterFuzz 檔案） | **115** 份轉出有效 PDF（`pdf-fail=0`，0 次 panic）；**13** 個 ClusterFuzz 畸形封存檔在 ZIP EOCD/CDFH 解析階段被拒絕；單檔平均引擎耗時 **154.5 ms** |
+| 附 Word 參照 PDF 的語料子集（15 份） | **15/15** 頁數與 Word 一致；文件字元重合率均值 **99.16%**（`55966` 為 90.98%，源於 Word GUI 對第二個 `w:showingPlcHdr` 控制項的呈現方式，見已知差異） |
+| `bug65649` (15 個 `sectPr`、21 張表) | **177/177** 頁；`ЛОКАЛЬНАЯ СМЕТА № 1–5` 起始頁與 Word 完全一致（第 22、35、53、70、78 頁），第 6 份落在第 87 頁（Word 為第 88 頁）；平均逐頁字元重合率 **96.45%** |
 | 輸出確定性（PDF 的 SHA-256） | 預設字型下連續兩次產生的 SHA-256 逐位元組一致：**18/18** |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -215,7 +215,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 | 範圍 | 現狀 |
 |---|---|
-| `bug65649` 章節落頁 | 總頁數與 Word 一致（177 頁），第 1–5 節起始頁與 Word 完全相同（第 22、35、53、70、78 頁），但第 6 節（`ЛОКАЛЬНАЯ СМЕТА № 6`）落在第 87 頁而非 Word 的第 88 頁（平均逐頁字元重合率 95.28%）。 |
+| `bug65649` 章節落頁 | 總頁數與 Word 一致（177 頁），第 1–5 節起始頁與 Word 完全相同（第 22、35、53、70、78 頁），但第 6 節（`ЛОКАЛЬНАЯ СМЕТА № 6`）落在第 87 頁而非 Word 的第 88 頁（平均逐頁字元重合率 96.45%）。 |
 | 表格儲存格內註腳 | 表格儲存格內的註腳參照尚未接入頁面底部註腳區。 |
 | 佔位內容控制項（`w:sdt`） | 帶 `w:showingPlcHdr` 的控制項依儲存的 `sdtContent` run 呈現。在 `55966` 上，Word GUI 匯出 PDF 時會在第二個控制項（含 `<w:br/>` 且無 `PlaceholderText` 字元樣式）內重複前一個控制項的文字並略去換行，而不繪製儲存的第二行文字（1/1 頁數一致，字元重合率 90.98%）。 |
 | 表格欄寬 | 固定欄寬手寫表（`zh-table`、`zh-table2`）直向邊框與 Word 偏差不超過 0.15 pt；依相容模式處理的 `tblInd` 與 `w:jc` 對齊使 `bug65649` 第 100 頁邊框偏差為 0.18–0.33 pt、置中表外框偏差不超過 0.12 pt。尚未實作依內容自動調整欄寬（`tblLayout="auto"`）：欄寬取自 `tblGrid` 與 `tcW`，缺少 `tblGrid` 時在 `tblW`（或版心寬度）內等分。 |

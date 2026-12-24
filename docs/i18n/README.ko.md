@@ -8,7 +8,7 @@
 
 순수 Rust 레이아웃 엔진, TrueType/CFF 서브셋터, PDF 1.7 라이터 — Office, LibreOffice, 브라우저 런타임이 필요 없다.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-829.5%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-830.0%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어**<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream은 **849,408 B(829.5 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
+Ream은 **849,920 B(830.0 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -102,8 +102,8 @@ ream --version
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=171.7ms(scan=6.0,read=113.7) parse=8.7ms layout=9.9ms
-  subset=2.7ms write=24.0ms total=224.3ms
+  font=91444 bytes pdf=92223 bytes  load=163.9ms(scan=6.7,read=104.5) parse=9.0ms layout=9.4ms
+  subset=2.7ms write=22.1ms total=214.3ms
 ```
 
 ### 라이브러리로 사용
@@ -137,32 +137,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | 항목 | 실측값 | 측정 기준 |
 |---|---|---|
-| 스트립된 릴리스 바이너리 | 849,408 B (829.5 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
+| 스트립된 릴리스 바이너리 | 849,920 B (830.0 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
 | 직접 / 외부 일반 의존성 크레이트 수 | 4 / 16 | `cargo tree -p ream-core --edges normal`(`ream-core` 자체 제외) |
 | 최대 상주 메모리(`zh-10p`) | 145.9 MB | `zh-10p`에서 예열 4회와 실측 10회 동안의 최대 `PeakWorkingSetSize`(기본 글꼴, 미리 로드한 굵기·기울임 글꼴 포함) |
-| 프로세스 실제 경과 시간(수기 18개 샘플) | 195.4–253.4 ms | 샘플별로 예열 4회 후 실측 10회 실행한 프로세스 실시간 중앙값(프로세스 생성과 종료 포함) |
+| 프로세스 실제 경과 시간(수기 18개 샘플) | 185.5–250.3 ms | 샘플별로 예열 4회 후 실측 10회 실행한 프로세스 실시간 중앙값(프로세스 생성과 종료 포함) |
 | 출력 `pdf` / 입력 `docx` 바이트 비율(중앙값 / 전체 합계) | 0.47 / 0.63 | 유효한 115개 코퍼스의 `pdf/docx` 바이트 비율(중앙값과 총합 비율). 파일당 최대 비율 4.80 |
 
 ### 단계별 소요 시간
 
 | 샘플 | 페이지 / 글리프 | 글꼴 로딩(I/O) ms | 파싱 ms | 레이아웃 ms | 서브셋 ms | 쓰기 ms | 합계 ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 173.7 (114.4) | 8.9 | 9.85 | 2.9 | 22.4 | **225.2** |
-| `zh-toc` | 7 / 5,600 | 165.1 (17.4) | 3.6 | 3.45 | 0.7 | 5.0 | **183.9** |
-| `zh-sections` | 5 / 2,349 | 176.6 (116.5) | 9.3 | 1 | 0.4 | 4.4 | **197.9** |
-| `zh-table` | 2 / 1,067 | 171.2 (112.1) | 8.9 | 1.1 | 0.9 | 3.6 | **192.8** |
-| `zh-sample` | 1 / 898 | 158.8 (10.2) | 0.6 | 0.55 | 2.9 | 9.9 | **177.8** |
+| `zh-10p` | 14 / 12,572 | 165.9 (104.3) | 9.5 | 9.6 | 2.8 | 22.4 | **219.2** |
+| `zh-toc` | 7 / 5,600 | 157.3 (17.8) | 3.2 | 3.6 | 0.7 | 5.2 | **176.7** |
+| `zh-sections` | 5 / 2,349 | 169.6 (108.5) | 9.6 | 1 | 0.6 | 3.0 | **191.6** |
+| `zh-table` | 2 / 1,067 | 167.4 (104.9) | 9.7 | 1 | 0.8 | 3.5 | **190.1** |
+| `zh-sample` | 1 / 898 | 154.1 (11.6) | 0.6 | 0.4 | 3 | 10.1 | **173.7** |
 
-Windows 기본 글꼴 해석(`--font` 미지정)에서 예열 4회 후 실측 10회의 중앙값입니다. 시간은 글꼴 로딩이 좌우하며, `load`에는 글꼴 인덱스와 서체 파일 읽기가 포함됩니다(괄호 안은 순수 디스크 읽기 시간). 14쪽 `zh-10p`의 레이아웃 단독 시간은 9.85 ms입니다. `total`은 엔진 전체 시간으로 별도 열에 없는 글꼴 범위 판정과 문자 슬롯 해석 시간도 포함합니다.
+Windows 기본 글꼴 해석(`--font` 미지정)에서 예열 4회 후 실측 10회의 중앙값입니다. 시간은 글꼴 로딩이 좌우하며, `load`에는 글꼴 인덱스와 서체 파일 읽기가 포함됩니다(괄호 안은 순수 디스크 읽기 시간). 14쪽 `zh-10p`의 레이아웃 단독 시간은 9.6 ms입니다. `total`은 엔진 전체 시간으로 별도 열에 없는 글꼴 범위 판정과 문자 슬롯 해석 시간도 포함합니다.
 
 ### Word와의 일치도와 코퍼스
 
 | 테스트 세트 | 결과 |
 |---|---|
 | 수기 회귀 스위트(Word 기준 PDF가 있는 18개) | 페이지 수가 Word와 일치: 18/18. 쪽별 공백 제외 문자 일치율 평균 **100.00%**(18/18개 문서가 모든 쪽에서 100.00%) |
-| 공개 코퍼스(Apache POI / ClusterFuzz 128개 파일) | 유효한 PDF 변환 성공 **115**개(`pdf-fail=0`, 패닉 0건), ClusterFuzz 손상 압축 파일 **13**개를 ZIP EOCD/CDFH 파싱 단계에서 거부, 파일당 평균 엔진 시간 **161.3 ms** |
-| Word 기준 PDF가 있는 코퍼스 하위 집합(15개) | 페이지 수 일치 **15/15**, 문서별 문자 일치율 평균 **99.08%**(`55966`은 Word GUI가 두 번째 `w:showingPlcHdr` 컨트롤을 그리는 방식 때문에 90.98%. Known gaps 참조) |
-| `bug65649` (`sectPr` 15개, 표 21개) | **177/177**쪽. `ЛОКАЛЬНАЯ СМЕТА № 1–5`의 시작 쪽이 Word와 정확히 일치(22, 35, 53, 70, 78쪽), 6번은 87쪽(Word: 88쪽). 페이지당 평균 문자 일치율 **95.28%** |
+| 공개 코퍼스(Apache POI / ClusterFuzz 128개 파일) | 유효한 PDF 변환 성공 **115**개(`pdf-fail=0`, 패닉 0건), ClusterFuzz 손상 압축 파일 **13**개를 ZIP EOCD/CDFH 파싱 단계에서 거부, 파일당 평균 엔진 시간 **154.5 ms** |
+| Word 기준 PDF가 있는 코퍼스 하위 집합(15개) | 페이지 수 일치 **15/15**, 문서별 문자 일치율 평균 **99.16%**(`55966`은 Word GUI가 두 번째 `w:showingPlcHdr` 컨트롤을 그리는 방식 때문에 90.98%. Known gaps 참조) |
+| `bug65649` (`sectPr` 15개, 표 21개) | **177/177**쪽. `ЛОКАЛЬНАЯ СМЕТА № 1–5`의 시작 쪽이 Word와 정확히 일치(22, 35, 53, 70, 78쪽), 6번은 87쪽(Word: 88쪽). 페이지당 평균 문자 일치율 **96.45%** |
 | 출력 결정론(PDF의 SHA-256) | 기본 글꼴에서 연속 두 번 실행한 결과의 SHA-256 바이트 일치 **18/18** |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -215,7 +215,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 | 영역 | 현황 |
 |---|---|
-| `bug65649` 섹션 위치 | 총 페이지 수는 Word와 일치(177쪽)하고 1–5절 시작 쪽도 Word와 같은(22, 35, 53, 70, 78쪽)이지만, 6절(`ЛОКАЛЬНАЯ СМЕТА № 6`)이 Word의 88쪽 대신 87쪽에 놓입니다(페이지당 평균 문자 일치율 95.28%). |
+| `bug65649` 섹션 위치 | 총 페이지 수는 Word와 일치(177쪽)하고 1–5절 시작 쪽도 Word와 같은(22, 35, 53, 70, 78쪽)이지만, 6절(`ЛОКАЛЬНАЯ СМЕТА № 6`)이 Word의 88쪽 대신 87쪽에 놓입니다(페이지당 평균 문자 일치율 96.45%). |
 | 표 셀 안 각주 | 표 셀 안의 각주 참조는 페이지 하단 각주 영역에 연결되지 않습니다. |
 | 자리 표시자 콘텐츠 컨트롤(`w:sdt`) | `w:showingPlcHdr`가 지정된 컨트롤은 저장된 `sdtContent` run을 그대로 그립니다. `55966`에서 Word GUI로 PDF를 저장하면 `<w:br/>`를 포함하고 `PlaceholderText` 스타일이 없는 두 번째 컨트롤 안에 이전 컨트롤의 텍스트가 반복되고 줄 바꿈이 빠집니다(1/1쪽 일치, 문자 일치율 90.98%). |
 | 표 열 너비 | 고정 너비 수기 표(`zh-table`, `zh-table2`)의 세로 테두리는 Word와 0.15 pt 이내로 일치합니다. 호환 모드별 `tblInd`와 `w:jc` 배치로 `bug65649` 100쪽 테두리 편차는 0.18–0.33 pt, 중앙 정렬 표의 바깥 테두리 편차는 0.12 pt 이하입니다. 내용 기반 자동 열 너비(`tblLayout="auto"`)는 모델링되지 않아 열 너비는 `tblGrid`와 `tcW`에서 정해지며, `tblGrid`가 없으면 `tblW`(또는 본문 너비)를 균등 분할합니다. |

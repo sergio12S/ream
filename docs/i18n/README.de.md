@@ -8,7 +8,7 @@
 
 Reines Rust-Layout-Modul, TrueType/CFF-Subsetting und PDF-1.7-Ausgabe — ohne Office, LibreOffice oder Browser-Laufzeit.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-829.5%20KiB-blue)](#messwerte) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-830.0%20KiB-blue)](#messwerte) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | **Deutsch** | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@ Reines Rust-Layout-Modul, TrueType/CFF-Subsetting und PDF-1.7-Ausgabe — ohne O
 
 ---
 
-Ream wandelt `.docx` mit einer einzigen gestrippten Binärdatei von **849,408 B (829.5 KiB)** in PDF 1.7 um. Container-Lesen, Stilkaskade, Schriftauflösung, Layout, Subsetting und PDF-Ausgabe liegen in `ream-core` und binden **4 direkte Crates** ein (`zip` nur mit `deflate`, `quick-xml`, `ttf-parser` und `miniz_oxide`; 16 externe Crates im normalen Abhängigkeitsbaum). `unsafe_code = "forbid"` im gesamten Workspace und geordnete Iteration (`BTreeSet`/`BTreeMap`) sorgen dafür, dass wiederholte Konvertierungen derselben Eingabe mit denselben Schriften byteweise identische PDFs ergeben.
+Ream wandelt `.docx` mit einer einzigen gestrippten Binärdatei von **849,920 B (830.0 KiB)** in PDF 1.7 um. Container-Lesen, Stilkaskade, Schriftauflösung, Layout, Subsetting und PDF-Ausgabe liegen in `ream-core` und binden **4 direkte Crates** ein (`zip` nur mit `deflate`, `quick-xml`, `ttf-parser` und `miniz_oxide`; 16 externe Crates im normalen Abhängigkeitsbaum). `unsafe_code = "forbid"` im gesamten Workspace und geordnete Iteration (`BTreeSet`/`BTreeMap`) sorgen dafür, dass wiederholte Konvertierungen derselben Eingabe mit denselben Schriften byteweise identische PDFs ergeben.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -102,8 +102,8 @@ Beispielausgabe eines einzelnen Laufs (jeder Befehl gibt eine Zeile mit Zählern
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=171.7ms(scan=6.0,read=113.7) parse=8.7ms layout=9.9ms
-  subset=2.7ms write=24.0ms total=224.3ms
+  font=91444 bytes pdf=92223 bytes  load=163.9ms(scan=6.7,read=104.5) parse=9.0ms layout=9.4ms
+  subset=2.7ms write=22.1ms total=214.3ms
 ```
 
 ### Als Rust-Bibliothek
@@ -137,32 +137,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Kennzahl | Gemessen | Messgrundlage |
 |---|---|---|
-| Gestrippte Release-Binärdatei | 849,408 B (829.5 KiB) | `cargo build --release` unter Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Gestrippte Release-Binärdatei | 849,920 B (830.0 KiB) | `cargo build --release` unter Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Direkte / externe normale Crates | 4 / 16 | `cargo tree -p ream-core --edges normal` (ohne `ream-core` selbst) |
 | Maximaler physischer Speicher (`zh-10p`) | 145.9 MB | Maximaler `PeakWorkingSetSize` über 4 Aufwärm- und 10 Messläufe bei `zh-10p` mit Standardschriften; inklusive vorgeladener Fett/Kursiv-Schnitte |
-| Wanduhrzeit je Prozess (18 manuelle Beispiele) | 195.4–253.4 ms | Median der Prozess-Laufzeit je Beispiel über 10 Läufe nach 4 Aufwärmläufen, inklusive Prozessstart und -ende |
+| Wanduhrzeit je Prozess (18 manuelle Beispiele) | 185.5–250.3 ms | Median der Prozess-Laufzeit je Beispiel über 10 Läufe nach 4 Aufwärmläufen, inklusive Prozessstart und -ende |
 | Byte-Verhältnis `pdf` / `docx` (Median / gesamt) | 0.47 / 0.63 | Byteverhältnis `pdf/docx` über die 115 gültigen Konvertierungen (Median und Gesamtverhältnis); maximales Einzelverhältnis 4.80 |
 
 ### Zeiten nach Phase
 
 | Beispiel | Seiten / Glyphen | Laden (Lesen), ms | Parsen, ms | Layout, ms | Subset, ms | Schreib., ms | Gesamt, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 173.7 (114.4) | 8.9 | 9.85 | 2.9 | 22.4 | **225.2** |
-| `zh-toc` | 7 / 5,600 | 165.1 (17.4) | 3.6 | 3.45 | 0.7 | 5.0 | **183.9** |
-| `zh-sections` | 5 / 2,349 | 176.6 (116.5) | 9.3 | 1 | 0.4 | 4.4 | **197.9** |
-| `zh-table` | 2 / 1,067 | 171.2 (112.1) | 8.9 | 1.1 | 0.9 | 3.6 | **192.8** |
-| `zh-sample` | 1 / 898 | 158.8 (10.2) | 0.6 | 0.55 | 2.9 | 9.9 | **177.8** |
+| `zh-10p` | 14 / 12,572 | 165.9 (104.3) | 9.5 | 9.6 | 2.8 | 22.4 | **219.2** |
+| `zh-toc` | 7 / 5,600 | 157.3 (17.8) | 3.2 | 3.6 | 0.7 | 5.2 | **176.7** |
+| `zh-sections` | 5 / 2,349 | 169.6 (108.5) | 9.6 | 1 | 0.6 | 3.0 | **191.6** |
+| `zh-table` | 2 / 1,067 | 167.4 (104.9) | 9.7 | 1 | 0.8 | 3.5 | **190.1** |
+| `zh-sample` | 1 / 898 | 154.1 (11.6) | 0.6 | 0.4 | 3 | 10.1 | **173.7** |
 
-Median aus 10 Messläufen nach 4 Aufwärmläufen unter Windows mit Standardschriftauflösung (ohne `--font`). Das Laden der Schriften dominiert: `load` umfasst das Lesen des Schriftverzeichnisses und der Schnittdateien; in Klammern steht allein die reine Festplattenlesezeit. Das reine Layout der 14-seitigen `zh-10p` dauert 9.85 ms. `total` ist die Gesamtzeit der Engine und umfasst auch Schriftabdeckung und Zeichen-Slot-Auflösung ohne eigene Spalte.
+Median aus 10 Messläufen nach 4 Aufwärmläufen unter Windows mit Standardschriftauflösung (ohne `--font`). Das Laden der Schriften dominiert: `load` umfasst das Lesen des Schriftverzeichnisses und der Schnittdateien; in Klammern steht allein die reine Festplattenlesezeit. Das reine Layout der 14-seitigen `zh-10p` dauert 9.6 ms. `total` ist die Gesamtzeit der Engine und umfasst auch Schriftabdeckung und Zeichen-Slot-Auflösung ohne eigene Spalte.
 
 ### Word-Übereinstimmung und Korpus
 
 | Testsuite | Ergebnis |
 |---|---|
 | Manuelle Regressionssuite (18 Beispiele mit Word-Referenz-PDF) | 18/18 Seitenzahlen stimmen mit Word überein; mittlere zeilenweise Zeichenüberlappung ohne Leerraum **100.00%** (18/18 Dokumente auf jeder Seite bei 100.00 %) |
-| Öffentlicher Korpus (128 Dateien aus Apache POI / ClusterFuzz) | **115** zu gültigen PDFs konvertiert (`pdf-fail=0`, null Panics); **13** fehlerhafte ClusterFuzz-Archive beim ZIP-EOCD/CDFH-Lesen abgelehnt; **161.3 ms** mittlere Engine-Zeit je konvertierter Datei |
-| Korpus-Teilmenge mit Word-Referenz-PDFs (15 Dokumente) | **15/15** Seitenzahlen stimmen mit Word überein; mittlere Dokument-Zeichenüberlappung **99.08 %** (`55966` erreicht 90.98 % durch die Darstellung des zweiten `w:showingPlcHdr`-Steuerelements in der Word-Oberfläche; siehe Known gaps) |
-| `bug65649` (15 `sectPr`, 21 Tabellen) | **177/177** Seiten; `ЛОКАЛЬНАЯ СМЕТА № 1–5` beginnen auf denselben Seiten wie Word (22, 35, 53, 70, 78), Nr. 6 beginnt auf Seite 87 (Word: 88); mittlere Zeichenüberlappung je Seite **95.28 %** |
+| Öffentlicher Korpus (128 Dateien aus Apache POI / ClusterFuzz) | **115** zu gültigen PDFs konvertiert (`pdf-fail=0`, null Panics); **13** fehlerhafte ClusterFuzz-Archive beim ZIP-EOCD/CDFH-Lesen abgelehnt; **154.5 ms** mittlere Engine-Zeit je konvertierter Datei |
+| Korpus-Teilmenge mit Word-Referenz-PDFs (15 Dokumente) | **15/15** Seitenzahlen stimmen mit Word überein; mittlere Dokument-Zeichenüberlappung **99.16 %** (`55966` erreicht 90.98 % durch die Darstellung des zweiten `w:showingPlcHdr`-Steuerelements in der Word-Oberfläche; siehe Known gaps) |
+| `bug65649` (15 `sectPr`, 21 Tabellen) | **177/177** Seiten; `ЛОКАЛЬНАЯ СМЕТА № 1–5` beginnen auf denselben Seiten wie Word (22, 35, 53, 70, 78), Nr. 6 beginnt auf Seite 87 (Word: 88); mittlere Zeichenüberlappung je Seite **96.45 %** |
 | Deterministische Ausgabe (SHA-256 der PDF) | **18/18** mit identischem SHA-256 bei zwei aufeinanderfolgenden Läufen mit Standardschriften |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -215,7 +215,7 @@ Die Zeilenhöhe hängt nur von Schriftmetriken und `w:spacing` ab, unabhängig v
 
 | Bereich | Stand |
 |---|---|
-| Abschnittsposition in `bug65649` | Die Gesamtseitenzahl stimmt mit Word überein (177 Seiten) und die Abschnitte 1–5 beginnen auf denselben Seiten wie Word (22, 35, 53, 70, 78), doch Abschnitt 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) beginnt auf Seite 87 statt Wort-Seite 88 (mittlere Überlappung je Seite 95.28 %). |
+| Abschnittsposition in `bug65649` | Die Gesamtseitenzahl stimmt mit Word überein (177 Seiten) und die Abschnitte 1–5 beginnen auf denselben Seiten wie Word (22, 35, 53, 70, 78), doch Abschnitt 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) beginnt auf Seite 87 statt Wort-Seite 88 (mittlere Überlappung je Seite 96.45 %). |
 | Fußnoten in Tabellenzellen | Fußnotenverweise in Tabellenzellen werden nicht dem Fußnotenbereich der Seite zugeordnet. |
 | Inhaltssteuerelemente mit Platzhalter (`w:sdt`) | Steuerelemente mit `w:showingPlcHdr` zeichnen ihre gespeicherten `sdtContent`-Runs. Bei `55966` wiederholt der PDF-Export über die Word-Oberfläche den Text des ersten Steuerelements im zweiten (das `<w:br/>` enthält und keinen `PlaceholderText`-Stil besitzt) und lässt den Zeilenumbruch weg, statt die gespeicherte zweite Zeile zu zeichnen (1/1 Seite gleich, Zeichenüberlappung 90.98 %). |
 | Spaltenbreiten | Bei manuellen Festbreitentabellen (`zh-table`, `zh-table2`) liegen vertikale Rahmen innerhalb von 0.15 pt zu Word; kompatibles `tblInd` und `w:jc` positionieren die Rahmen auf `bug65649` Seite 100 bei 0.18–0.33 pt und die Außenrahmen zentrierter Tabellen innerhalb von 0.12 pt. Inhaltbasierte automatische Spaltenbreite (`tblLayout="auto"`) wird nicht modelliert: Spalten stammen aus `tblGrid` und `tcW`, ohne `tblGrid` aus gleichmäßiger Aufteilung von `tblW` (oder Textbreite). |

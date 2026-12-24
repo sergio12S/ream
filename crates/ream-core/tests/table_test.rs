@@ -706,3 +706,86 @@ fn settings_compatibility_mode_parsed_from_settings_xml() {
         assert_eq!(parsed.doc.compat_mode, expected, "mode {mode:?}");
     }
 }
+
+fn at_least_split_doc(tr_h_twips: u32, filler_line_twips: u32) -> ream_core::model::Doc {
+    let lines = (0..5)
+        .map(|i| {
+            format!(
+                r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="252" w:lineRule="exact"/></w:pPr><w:r><w:t>line {i}</w:t></w:r></w:p>"#
+            )
+        })
+        .collect::<String>();
+    let xml = body(&format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{filler_line_twips}" w:lineRule="exact"/></w:pPr><w:r><w:t>filler</w:t></w:r></w:p>
+        <w:tbl><w:tblPr><w:tblW w:w="5000" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>
+        <w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid>
+        <w:tr><w:trPr><w:trHeight w:val="{tr_h_twips}"/></w:trPr>
+        <w:tc><w:tcPr><w:tcW w:w="5000" w:type="dxa"/><w:tcBorders><w:top w:val="single" w:sz="6" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/></w:tcBorders></w:tcPr>{lines}</w:tc>
+        </w:tr></w:tbl>
+        <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>"#
+    ));
+    parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    )
+}
+
+#[test]
+fn at_least_row_skips_short_first_slice() {
+    // Text area is 697.9 pt; filler 660.9 pt leaves avail = 37.0 pt, where two 12.6 pt lines fit
+    // (25.95 pt slice with the 0.75 pt bottom rule) but the 36 pt trHeight minimum is not met.
+    let doc = at_least_split_doc(720, 13218);
+    let Some((lo, st)) = lay(&doc) else {
+        return;
+    };
+    assert_eq!(st.pages, 2, "expected two pages, got {}", st.pages);
+    assert!(
+        lo.pages[0].rects.is_empty(),
+        "first page must not hold a sub-trHeight sliver; rects={:?}",
+        lo.pages[0].rects.iter().map(|r| r.h).collect::<Vec<_>>()
+    );
+    assert!(
+        lo.pages[1].rects.iter().any(|r| r.h >= 60.0),
+        "whole row belongs on the next page; page2 rect heights={:?}",
+        lo.pages[1].rects.iter().map(|r| r.h).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn at_least_row_splits_when_first_slice_meets_trheight() {
+    // Filler 651.9 pt leaves avail = 46.0 pt: three lines (38.55 pt slice) exceed the 36 pt trHeight
+    // and fit on the current page, while the fourth line wraps to the next page.
+    let doc = at_least_split_doc(720, 13038);
+    let Some((lo, st)) = lay(&doc) else {
+        return;
+    };
+    assert_eq!(st.pages, 2, "expected two pages, got {}", st.pages);
+    assert!(
+        lo.pages[0].rects.iter().any(|r| r.h >= 36.0 && r.h < 50.0),
+        "first slice on page 1 must reach trHeight; heights={:?}",
+        lo.pages[0].rects.iter().map(|r| r.h).collect::<Vec<_>>()
+    );
+    assert!(
+        !lo.pages[1].rects.is_empty(),
+        "remaining lines must continue on page 2"
+    );
+}
+
+#[test]
+fn row_split_budget_reserves_bottom_rule() {
+    // Filler 659.6 pt leaves avail = 38.3 pt with a 10 pt trHeight. Three 12.6 pt lines take 37.8 pt
+    // of ink plus the 0.75 pt bottom rule (38.55 pt > 38.3 pt), so only two lines fit the slice.
+    let doc = at_least_split_doc(200, 13192);
+    let Some((lo, st)) = lay(&doc) else {
+        return;
+    };
+    assert_eq!(st.pages, 2, "expected two pages, got {}", st.pages);
+    assert!(
+        lo.pages[0].rects.iter().all(|r| r.h < 28.0) && !lo.pages[0].rects.is_empty(),
+        "page 1 slice must be the 2-line slice (<28 pt); heights={:?}",
+        lo.pages[0].rects.iter().map(|r| r.h).collect::<Vec<_>>()
+    );
+    assert!(!lo.pages[1].rects.is_empty(), "page 2 must hold the rest");
+}

@@ -2002,6 +2002,16 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             // Rows may split: cut at whole lines inside the remaining space; slices share row borders.
             let mut retried = false;
             let mut placed_h = 0.0f32;
+            let explicit_edges_row = boxes.iter().any(|b| b.explicit_edges);
+            let content_h_row = boxes
+                .iter()
+                .filter(|b| !b.vm_group)
+                .fold(0.0f32, |a, b| a.max(b.height + b.pad_tb * 2.0));
+            let seg_rule = if explicit_edges_row {
+                boxes.iter().map(|b| b.edges[2]).fold(0.0f32, f32::max)
+            } else {
+                0.0
+            };
             loop {
                 let remaining: usize = boxes
                     .iter()
@@ -2013,7 +2023,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 }
                 let avail = (ctx.y - ctx.limit()).max(0.0);
                 let pad = pad_tb * 2.0;
-                let budget = (avail - pad).max(0.0);
+                let budget = (avail - pad - seg_rule).max(0.0);
                 let mut takes = vec![0usize; boxes.len()];
                 let mut heights = vec![0.0f32; boxes.len()];
                 for (i, b) in boxes.iter().enumerate() {
@@ -2055,11 +2065,24 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     heights.iter().cloned().fold(0.0f32, f32::max)
                 };
                 // The final slice still honors the row's minimum height (`atLeast` trHeight) and bottom rule.
-                let base_h = seg_inner + pad;
+                let base_h = seg_inner + pad + seg_rule;
                 let finished = boxes
                     .iter()
                     .enumerate()
                     .all(|(i, b)| cursors[i] + takes[i] >= b.lines.len());
+                // For an explicit-bordered at-least row whose minimum bounds a taller content box,
+                // a non-final slice narrower than that minimum moves whole to the next page.
+                let below_min_slice = !finished
+                    && row.at_least
+                    && explicit_edges_row
+                    && row
+                        .height
+                        .is_some_and(|h| h <= content_h_row + 0.01 && base_h + 0.75 < h);
+                if below_min_slice && !retried {
+                    retried = true;
+                    new_page(ctx, tbl, &head_rows, cols_total);
+                    continue;
+                }
                 let seg_h = if finished {
                     (row_h - placed_h).max(base_h)
                 } else {

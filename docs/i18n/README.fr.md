@@ -8,7 +8,7 @@
 
 Moteur de mise en page en Rust pur, sous-ensembleur TrueType/CFF et générateur PDF 1.7 — sans Office, LibreOffice ni navigateur.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-829.5%20KiB-blue)](#mesures) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-830.0%20KiB-blue)](#mesures) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | **Français** | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@ Moteur de mise en page en Rust pur, sous-ensembleur TrueType/CFF et générateur
 
 ---
 
-Ream convertit `.docx` en PDF 1.7 à partir d'un unique binaire allégé de **849,408 o (829.5 Kio)**. Lecture du conteneur, cascade de styles, résolution des polices, mise en page, sous-ensemble et écriture PDF résident dans `ream-core`, qui lie **4 crates directs** (`zip` avec `deflate` seul, `quick-xml`, `ttf-parser` et `miniz_oxide` ; 16 crates externes dans l'arbre de dépendances normales). Avec `unsafe_code = "forbid"` sur tout le workspace et des parcours ordonnés (`BTreeSet`/`BTreeMap`), des conversions répétées de la même entrée avec les mêmes polices donnent des PDF identiques octet pour octet.
+Ream convertit `.docx` en PDF 1.7 à partir d'un unique binaire allégé de **849,920 o (830.0 Kio)**. Lecture du conteneur, cascade de styles, résolution des polices, mise en page, sous-ensemble et écriture PDF résident dans `ream-core`, qui lie **4 crates directs** (`zip` avec `deflate` seul, `quick-xml`, `ttf-parser` et `miniz_oxide` ; 16 crates externes dans l'arbre de dépendances normales). Avec `unsafe_code = "forbid"` sur tout le workspace et des parcours ordonnés (`BTreeSet`/`BTreeMap`), des conversions répétées de la même entrée avec les mêmes polices donnent des PDF identiques octet pour octet.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -102,8 +102,8 @@ Exemple de sortie sur une seule exécution (chaque commande affiche une ligne av
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=171.7ms(scan=6.0,read=113.7) parse=8.7ms layout=9.9ms
-  subset=2.7ms write=24.0ms total=224.3ms
+  font=91444 bytes pdf=92223 bytes  load=163.9ms(scan=6.7,read=104.5) parse=9.0ms layout=9.4ms
+  subset=2.7ms write=22.1ms total=214.3ms
 ```
 
 ### Utilisation en bibliothèque
@@ -137,32 +137,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Indicateur | Mesuré | Méthode |
 |---|---|---|
-| Binaire de publication dépouillé | 849,408 B (829.5 KiB) | `cargo build --release` sous Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Binaire de publication dépouillé | 849,920 B (830.0 KiB) | `cargo build --release` sous Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Crates normales directs / externes | 4 / 16 | `cargo tree -p ream-core --edges normal` (hors `ream-core` lui-même) |
 | Pic de mémoire résidente (`zh-10p`) | 145.9 MB | Maximum de `PeakWorkingSetSize` sur 4 exécutions de préchauffage et 10 mesurées sur `zh-10p`, polices par défaut ; inclut les variantes gras/italique préchargées |
-| Temps horloge du processus (18 échantillons manuels) | 195.4–253.4 ms | Temps réel médian par échantillon sur 10 exécutions après 4 de préchauffage, lancement et sortie du processus compris |
+| Temps horloge du processus (18 échantillons manuels) | 185.5–250.3 ms | Temps réel médian par échantillon sur 10 exécutions après 4 de préchauffage, lancement et sortie du processus compris |
 | Rapport d'octets `pdf` / `docx` (médiane / total) | 0.47 / 0.63 | Ratio d'octets `pdf/docx` sur les 115 fichiers valides du corpus (médiane et total) ; ratio maximal par fichier 4.80 |
 
 ### Temps par étape
 
 | Échantillon | Pages / glyphes | Charg. (lect.), ms | Analyse, ms | Mise en p., ms | Sous-ens., ms | Écrit., ms | Total, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 173.7 (114.4) | 8.9 | 9.85 | 2.9 | 22.4 | **225.2** |
-| `zh-toc` | 7 / 5,600 | 165.1 (17.4) | 3.6 | 3.45 | 0.7 | 5.0 | **183.9** |
-| `zh-sections` | 5 / 2,349 | 176.6 (116.5) | 9.3 | 1 | 0.4 | 4.4 | **197.9** |
-| `zh-table` | 2 / 1,067 | 171.2 (112.1) | 8.9 | 1.1 | 0.9 | 3.6 | **192.8** |
-| `zh-sample` | 1 / 898 | 158.8 (10.2) | 0.6 | 0.55 | 2.9 | 9.9 | **177.8** |
+| `zh-10p` | 14 / 12,572 | 165.9 (104.3) | 9.5 | 9.6 | 2.8 | 22.4 | **219.2** |
+| `zh-toc` | 7 / 5,600 | 157.3 (17.8) | 3.2 | 3.6 | 0.7 | 5.2 | **176.7** |
+| `zh-sections` | 5 / 2,349 | 169.6 (108.5) | 9.6 | 1 | 0.6 | 3.0 | **191.6** |
+| `zh-table` | 2 / 1,067 | 167.4 (104.9) | 9.7 | 1 | 0.8 | 3.5 | **190.1** |
+| `zh-sample` | 1 / 898 | 154.1 (11.6) | 0.6 | 0.4 | 3 | 10.1 | **173.7** |
 
-Médiane de 10 exécutions mesurées après 4 exécutions de préchauffage sous Windows avec résolution par défaut des polices (sans `--font`). Le chargement des polices domine le coût : `load` inclut la lecture de l'index des polices et des fichiers de fonte, et les parenthèses indiquent le seul temps de lecture disque. La mise en page seule de `zh-10p` (14 pages) prend 9.85 ms. `total` est la durée totale du moteur et inclut aussi la couverture des polices et la résolution des emplacements de caractères non détaillés en colonnes.
+Médiane de 10 exécutions mesurées après 4 exécutions de préchauffage sous Windows avec résolution par défaut des polices (sans `--font`). Le chargement des polices domine le coût : `load` inclut la lecture de l'index des polices et des fichiers de fonte, et les parenthèses indiquent le seul temps de lecture disque. La mise en page seule de `zh-10p` (14 pages) prend 9.6 ms. `total` est la durée totale du moteur et inclut aussi la couverture des polices et la résolution des emplacements de caractères non détaillés en colonnes.
 
 ### Fidélité à Word et corpus
 
 | Jeu de test | Résultat |
 |---|---|
 | Suite manuelle (18 échantillons avec PDF de référence Word) | 18/18 nombres de pages identiques à Word ; chevauchement moyen par page des caractères non blancs **100.00%** (18/18 documents à 100.00 % sur chaque page) |
-| Corpus public (128 fichiers Apache POI / ClusterFuzz) | **115** convertis en PDF valides (`pdf-fail=0`, zéro panic) ; **13** archives ClusterFuzz malformées rejetées à l'analyse EOCD/CDFH du ZIP ; **161.3 ms** de temps moteur moyen par fichier |
-| Sous-ensemble du corpus avec PDF Word (15 documents) | **15/15** nombres de pages identiques à Word ; chevauchement moyen de caractères par document **99.08 %** (`55966` obtient 90.98 % en raison du rendu par l'interface de Word du second contrôle `w:showingPlcHdr` ; voir Known gaps) |
-| `bug65649` (15 `sectPr`, 21 tableaux) | **177/177** pages ; `ЛОКАЛЬНАЯ СМЕТА № 1–5` commencent aux pages exactes de Word (22, 35, 53, 70, 78) et le n° 6 à la page 87 (Word : 88) ; recouvrement moyen par page **95.28 %** |
+| Corpus public (128 fichiers Apache POI / ClusterFuzz) | **115** convertis en PDF valides (`pdf-fail=0`, zéro panic) ; **13** archives ClusterFuzz malformées rejetées à l'analyse EOCD/CDFH du ZIP ; **154.5 ms** de temps moteur moyen par fichier |
+| Sous-ensemble du corpus avec PDF Word (15 documents) | **15/15** nombres de pages identiques à Word ; chevauchement moyen de caractères par document **99.16 %** (`55966` obtient 90.98 % en raison du rendu par l'interface de Word du second contrôle `w:showingPlcHdr` ; voir Known gaps) |
+| `bug65649` (15 `sectPr`, 21 tableaux) | **177/177** pages ; `ЛОКАЛЬНАЯ СМЕТА № 1–5` commencent aux pages exactes de Word (22, 35, 53, 70, 78) et le n° 6 à la page 87 (Word : 88) ; recouvrement moyen par page **96.45 %** |
 | Déterminisme de sortie (SHA-256 du PDF) | **18/18** avec le même SHA-256 sur deux exécutions consécutives en polices par défaut |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -215,7 +215,7 @@ La hauteur de ligne dépend uniquement des métriques de police et de `w:spacing
 
 | Domaine | État |
 |---|---|
-| Placement des sections de `bug65649` | Le nombre total de pages correspond à Word (177 pages) et les sections 1 à 5 commencent aux pages de Word (22, 35, 53, 70, 78), mais la section 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) commence page 87 au lieu de la page 88 de Word (recouvrement moyen par page 95.28 %). |
+| Placement des sections de `bug65649` | Le nombre total de pages correspond à Word (177 pages) et les sections 1 à 5 commencent aux pages de Word (22, 35, 53, 70, 78), mais la section 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) commence page 87 au lieu de la page 88 de Word (recouvrement moyen par page 96.45 %). |
 | Notes de bas de page dans les tableaux | Les appels de note de bas de page placés dans des cellules de tableau ne rejoignent pas la zone de notes de la page. |
 | Contrôles de contenu à texte d'invite (`w:sdt`) | Les contrôles portant `w:showingPlcHdr` affichent leurs runs `sdtContent` enregistrés. Sur `55966`, l'export PDF de l'interface de Word répète le texte du premier contrôle dans le second (qui contient `<w:br/>` et ne possède pas le style `PlaceholderText`) et supprime le saut de ligne au lieu de dessiner la seconde ligne stockée (1/1 page identique, chevauchement de 90.98 %). |
 | Largeur des colonnes | Sur les tableaux manuels à largeur fixe (`zh-table`, `zh-table2`), les bordures verticales restent à moins de 0.15 pt de Word ; le placement `tblInd` selon le mode de compatibilité et `w:jc` place les bordures de `bug65649` page 100 à 0.18–0.33 pt de Word et les bordures externes des tableaux centrés à moins de 0.12 pt. L'ajustement automatique au contenu (`tblLayout="auto"`) n'est pas modélisé : les colonnes proviennent de `tblGrid` et `tcW`, ou d'une répartition égale de `tblW` (ou de la largeur du corps) sans `tblGrid`. |

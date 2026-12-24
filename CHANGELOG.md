@@ -6,7 +6,7 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [Unreleased]
 
-The Windows x86_64 release binary is 849,408 B (829.5 KiB), below the 2 MB CI limit.
+The Windows x86_64 release binary is 849,920 B (830.0 KiB), below the 2 MB CI limit.
 
 ### Added
 
@@ -39,7 +39,8 @@ The Windows x86_64 release binary is 849,408 B (829.5 KiB), below the 2 MB CI li
 
 ### Fixed
 
-- Splittable table rows no longer slice a first line band at the bottom of a page when the remaining line budget fits zero lines of a cell that still has lines (`zh-table` row 24 no longer crosses into page 1). Such segments move whole to the next page, with a single retry and a guaranteed one-line-per-cell fallback when a line exceeds a full text area (`table_test.rs`, 18 tests).
+- Non-final slices of split table rows reserve the bottom border rule width in both the line budget and slice height. Explicit-bordered `atLeast` rows whose `trHeight` minimum bounds a taller content box move whole to the next page instead of leaving a first slice narrower than `trHeight`, while rows where `trHeight` adds pure extra slack continue to absorb that slack in the final slice. On `bug65649`, pages 54–58 align item sequences with Word and mean per-page character overlap rises from 95.28% to 96.45% (15-document Word-reference corpus mean 99.08% to 99.16%); `table_test.rs` now has 21 tests (`table_test.rs`).
+- Splittable table rows no longer slice a first line band at the bottom of a page when the remaining line budget fits zero lines of a cell that still has lines (`zh-table` row 24 no longer crosses into page 1). Such segments move whole to the next page, with a single retry and a guaranteed one-line-per-cell fallback when a line exceeds a full text area (`table_test.rs`).
 - Splitting a multi-line `atLeast` row across pages no longer sizes its final segment by text lines alone when an earlier slice already advanced `placed_h`; the last slice reserves the remaining `trHeight` minimum and bottom rule so pushed rows keep their intended height (`table_test.rs`).
 - Table cell content height now includes the trailing paragraph's `after` spacing, and table style `pPr` `before`/`after` values override `docDefaults` inside cells unless the paragraph or its `pStyle` declares them (`spacing.rs`, 4 tests). On `65099`, data-row pitch advances by 19.15 pt against Word's 19.2 pt with zero cumulative drift across bands.
 - Non-grid `auto` line spacing positions baselines at `ascent + (font_lh − ascent − descent) / 2` below the line-box top so extra multiple leading hangs below the baseline, while `docGrid` (`type="lines"`) lines center the em box in the snapped line height. Header baselines on reference fixtures now lie within 0.09 pt of Word's (`zh-sections` 49.17 vs 49.20 pt, `zh-header` 53.79 vs 53.88 pt, `zh-first-even` 45.08 vs 45.00 pt, `zh-header-logo` 56.50 vs 56.52 pt), down from 1.27–2.09 pt of deviation; mean absolute line baseline deviation on `line=240 auto` body text (`zh-grid-none`) drops from 1.77 pt to 0.05 pt.
