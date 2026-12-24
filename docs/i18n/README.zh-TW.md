@@ -35,7 +35,7 @@ Ream 以 **877,056 B（856.5 KiB）** 的單一精簡二進位檔將 `.docx` 轉
 | 表格 | 表格樣式 `pPr` 間距級聯、依 `tblLook` 選取的 `tblStylePr` 條件字元格式與儲存格底紋（`wholeTable`、列/欄條帶、首尾列與首尾欄、四角儲存格），以及 `gridSpan`、`vMerge`、含 `nil` 的逐邊 `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit` 與 `tblHeader` 跨頁重複標題列。表格 `tblInd` 定位依 `settings.xml` 的 `compatibilityMode` 區分基準（15 及以後相對外框，14 及更早相對首格文字），並支援 `w:tblPr/w:jc` 水平對齊（`left`、`center`、`right`）。 |
 | 清單與編號 | `word/numbering.xml` 的 `abstractNum`/`num` 層級、`lvlOverride` 合併、`w:numPr` 標籤範本、縮排與 `suff` 分隔符；支援 `decimal`、`decimalZero`、大小寫 `Letter`、大小寫 `Roman` 與 `ordinal` 格式。 |
 | 間距與分頁 | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）格線對齊、寡行控制、`w:keepNext` 與 `w:keepLines` 分頁、同頁相鄰段落 `max(after, before)`、左/中/右/左右對齊、定位點與導前字元。 |
-| 頁首頁尾與欄位 | 預設、首頁、奇偶頁頁首頁尾（`titlePg`、`evenAndOddHeaders`），排在參照頁底部的註腳，以及 `PAGE`、`NUMPAGES`、`PAGEREF` 欄位。 |
+| 頁首頁尾與欄位 | 預設、首頁、奇偶頁頁首頁尾（`titlePg`、`evenAndOddHeaders`），正文或表格儲存格內引用的註腳排在參照頁底部，以及 `PAGE`、`NUMPAGES`、`PAGEREF` 欄位。 |
 | 影像 | JPEG 不經解碼直接以 DCTDecode 嵌入；8 位元非交錯 PNG（RGB/RGBA）解碼後嵌入。 |
 | PDF 輸出 | PDF 1.7，FlateDecode 壓縮內容流，每個實際繪製的字型面產生獨立 Type0 CID 子集（`glyf` 輪廓，CFF 轉 TrueType 二次曲線），寫入 PostScript `BaseFont` 名稱與 6 字母子集前綴，附 URI 與錨點連結註釋。 |
 
@@ -231,7 +231,7 @@ CLI 資料夾批次（`ream convert <dir> --out-dir <dir>`）：
 | 手工回歸集（18 份附 Word 參照 PDF 的樣本） | 18/18 頁數與 Word 一致；逐頁非空白字元重合率均值 **100.00%**（18/18 份樣本每一頁皆達 100.00%） |
 | 公開語料集（128 份 Apache POI / ClusterFuzz 檔案） | **115** 份轉出有效 PDF（`pdf-fail=0`，0 次 panic）；**13** 個 ClusterFuzz 畸形封存檔在 ZIP EOCD/CDFH 解析階段被拒絕；單檔平均引擎耗時 **156.1 ms** |
 | 附 Word 參照 PDF 的語料子集（15 份） | **15/15** 頁數與 Word 一致；文件字元重合率均值 **99.32%**（`55966` 為 90.98%，源於 Word GUI 對第二個 `w:showingPlcHdr` 控制項的呈現方式，見已知差異） |
-| `bug65649` (15 個 `sectPr`、21 張表) | **177/177** 頁；全部 6 個分節標題（`ЛОКАЛЬНАЯ СМЕТА № 1–6`）均落在 Word 的精確起始頁（22、35、53、70、78、88）；平均逐頁字元重合率 **98.80%**（98/177 頁達 100.00%） |
+| `bug65649` (15 個 `sectPr`、21 張表) | **177/177** 頁；全部 6 個分節標題（`ЛОКАЛЬНАЯ СМЕТА № 1–6`）均落在 Word 的精確起始頁（22、35、53、70、78、88）；平均逐頁字元重合率 **98.85%**（99/177 頁達 100.00%）；全部 6 條註腳（含 1 條表格內註腳）均落在 Word 對應頁 |
 | 輸出確定性（PDF 的 SHA-256） | 預設字型下連續兩次產生的 SHA-256 逐位元組一致：**18/18** |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -284,14 +284,14 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 | 範圍 | 現狀 |
 |---|---|
-| `bug65649` 分頁相位 | 全部 6 個分節標題均落在 Word 的對應頁（22、35、53、70、78、88），177 頁中有 98 頁與 Word 的逐頁文字重合率達 100%。在 6 頁設備規格表（第 148、155、156、170–172 頁）上，窄說明欄的單詞折行位置與 Word 不同，使部分列相對 Word 偏移一行。 |
-| 表格儲存格內註腳 | 表格儲存格內的註腳參照尚未接入頁面底部註腳區。 |
+| `bug65649` 分頁相位 | 全部 6 個分節標題均落在 Word 的對應頁（22、35、53、70、78、88），177 頁中有 99 頁與 Word 的逐頁文字重合率達 100%。在 6 頁設備規格表（第 148、155、156、170–172 頁）上，窄說明欄的單詞折行位置與 Word 不同，使部分列相對 Word 偏移一行。 |
+| 尾註 | 尾註引用（`w:endnoteReference`）與 `word/endnotes.xml` 暫不渲染為文件末尾的尾註區（`endnotes.docx` 中尾註標號與尾註內文被省略）。 |
 | 佔位內容控制項（`w:sdt`） | 帶 `w:showingPlcHdr` 的控制項依儲存的 `sdtContent` run 呈現。在 `55966` 上，Word GUI 匯出 PDF 時會在第二個控制項（含 `<w:br/>` 且無 `PlaceholderText` 字元樣式）內重複前一個控制項的文字並略去換行，而不繪製儲存的第二行文字（1/1 頁數一致，字元重合率 90.98%）。 |
 | 表格欄寬 | 固定欄寬手寫表（`zh-table`、`zh-table2`）直向邊框與 Word 偏差不超過 0.15 pt；依相容模式處理的 `tblInd` 與 `w:jc` 對齊使 `bug65649` 第 100 頁邊框偏差為 0.18–0.33 pt、置中表外框偏差不超過 0.12 pt。尚未實作依內容自動調整欄寬（`tblLayout="auto"`）：欄寬取自 `tblGrid` 與 `tcW`，缺少 `tblGrid` 時在 `tblW`（或版心寬度）內等分。 |
 | 頁尾基線 | 頁腳基線與 Word 的偏差在 0.83 pt 以內（頁面頂部起算的 y 差值，Ream 減 Word：`zh-header` +0.64 pt、`zh-sections` +0.81–0.83 pt、`zh-first-even` −0.78 pt）。 |
 | 浮水印與頁首圖案 | 直接略過，不繪製。 |
 | 雙向文字與複雜整形 | 字元保持文件原始順序；阿拉伯文與印度文字母不做連寫與重排。 |
-| 跨頁垂直合併儲存格 | 跨頁切片的 `vMerge` 依剩餘空間排布，尚未使用專門的續頁合併儲存格版面。 |
+| 跨頁垂直合併儲存格 | 縱向合併儲存格中超出頁底的文字列在下一頁首個續列中繼續；跨頁的垂直對齊與列帶間距按各頁列切片解析，而非按跨頁整體合併框統一計算。 |
 
 純數字編號樣本名（`bug65649`、`55966`）對應外部語料清單 [samples/corpus.txt](../../samples/corpus.txt) 中的檔名（來自 Apache POI `test-data/document`）；`zh-*` 樣本名對應 [samples/README.md](../../samples/README.md) 中索引的手工建構樣本。
 

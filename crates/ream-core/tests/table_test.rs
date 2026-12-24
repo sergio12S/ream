@@ -789,3 +789,139 @@ fn row_split_budget_reserves_bottom_rule() {
     );
     assert!(!lo.pages[1].rects.is_empty(), "page 2 must hold the rest");
 }
+
+fn attach_footnotes(doc: &mut ream_core::model::Doc, footnotes_xml: &str) {
+    let numbers: std::collections::HashMap<u32, u32> = doc
+        .note_order
+        .iter()
+        .enumerate()
+        .map(|(i, id)| (*id, i as u32 + 1))
+        .collect();
+    doc.footnotes = ream_core::doc::parse_footnotes(
+        footnotes_xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::new(),
+        &std::collections::HashMap::new(),
+        &numbers,
+    );
+}
+
+fn page_line_texts(p: &ream_core::layout::Page) -> Vec<(f32, String)> {
+    p.lines
+        .iter()
+        .map(|l| {
+            (
+                l.baseline,
+                l.glyphs.iter().map(|g| g.ch).collect::<String>(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn table_cell_footnote_renders_in_page_bottom_area() {
+    let xml = body(
+        r#"<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid>
+        <w:tr><w:tc><w:p><w:r><w:t>ITEM_REF_ALPHA</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p></w:tc></w:tr>
+        </w:tbl>"#,
+    );
+    let mut doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    attach_footnotes(
+        &mut doc,
+        r#"<?xml version="1.0"?><w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:footnote w:id="2"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t>NOTE_TEXT_ALPHA</w:t></w:r></w:p></w:footnote>
+        </w:footnotes>"#,
+    );
+    let Some((lo, st)) = lay(&doc) else {
+        return;
+    };
+    assert_eq!(st.pages, 1, "short table and one note fit on one page");
+    let lines = page_line_texts(&lo.pages[0]);
+    let item_y = lines
+        .iter()
+        .find(|(_, t)| t.contains("ITEM_REF_ALPHA"))
+        .map(|(y, _)| *y)
+        .expect("cell text on page 1");
+    let note_y = lines
+        .iter()
+        .find(|(_, t)| t.contains("NOTE_TEXT_ALPHA"))
+        .map(|(y, _)| *y)
+        .expect("table footnote text must render on page 1");
+    assert!(
+        note_y < item_y - 100.0,
+        "footnote baseline {note_y} must sit below cell baseline {item_y} in bottom area"
+    );
+}
+
+#[test]
+fn table_cell_footnote_moves_with_row_when_page_bottom_is_tight() {
+    let mut leading = String::new();
+    for i in 0..28 {
+        leading.push_str(&format!(
+            r#"<w:p><w:pPr><w:spacing w:line="480" w:lineRule="exact"/></w:pPr><w:r><w:t>Row {i}</w:t></w:r></w:p>"#
+        ));
+    }
+    let make_xml = |with_note: bool| {
+        let ref_xml = if with_note {
+            r#"<w:r><w:footnoteReference w:id="5"/></w:r>"#
+        } else {
+            ""
+        };
+        body(&format!(
+            "{leading}<w:tbl><w:tblGrid><w:gridCol w:w=\"5000\"/></w:tblGrid>\
+            <w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:p><w:r><w:t>ITEM_REF_TIGHT</w:t></w:r>\
+            {ref_xml}</w:p></w:tc></w:tr></w:tbl>"
+        ))
+    };
+    let long_note = "ABCDEFGHIJ ".repeat(55);
+    let fxml = format!(
+        r#"<?xml version="1.0"?><w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:footnote w:id="5"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t>{long_note}</w:t></w:r></w:p></w:footnote>
+        </w:footnotes>"#
+    );
+    let styles = StyleTable::default();
+    let theme = Theme::default();
+    let media = std::collections::HashMap::<String, usize>::new();
+
+    let plain = parse_document(&make_xml(false), &styles, &theme, &media);
+    if let Some((lo, _)) = lay(&plain) {
+        let p1: String = page_line_texts(&lo.pages[0])
+            .into_iter()
+            .map(|(_, t)| t)
+            .collect();
+        assert!(
+            p1.contains("ITEM_REF_TIGHT"),
+            "control row without a note fits in the remaining space on page 1"
+        );
+    } else {
+        return;
+    }
+
+    let mut noted = parse_document(&make_xml(true), &styles, &theme, &media);
+    attach_footnotes(&mut noted, &fxml);
+    if let Some((lo, _)) = lay(&noted) {
+        assert!(lo.pages.len() >= 2, "row plus note must push to next page");
+        let p1: String = page_line_texts(&lo.pages[0])
+            .into_iter()
+            .map(|(_, t)| t)
+            .collect();
+        assert!(
+            !p1.contains("ITEM_REF_TIGHT") && !p1.contains("ABCDEFGHIJ"),
+            "neither the row nor its note may stay on page 1 once the note reservation pushes it"
+        );
+        let p2: String = page_line_texts(&lo.pages[1])
+            .into_iter()
+            .map(|(_, t)| t)
+            .collect();
+        assert!(
+            p2.contains("ITEM_REF_TIGHT") && p2.contains("ABCDEFGHIJ"),
+            "row and its footnote must land together on page 2"
+        );
+    }
+}

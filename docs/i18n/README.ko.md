@@ -35,7 +35,7 @@ Ream은 **877,056 B(856.5 KiB)** 크기의 단일 스트립 릴리스 바이너�
 | 표 | 표 스타일 `pPr` 간격 캐스케이드, `tblLook`으로 선택되는 `tblStylePr` 조건부 문자 서식과 셀 음영(`wholeTable`, 행/열 밴드, 첫/마지막 행과 열, 네 모서리 셀), `gridSpan`, `vMerge`, `nil`을 포함한 가장자리별 `tcBorders`, `tcMar`/`tblCellMar`, `trHeight`(`atLeast`/`exact`), `cantSplit`, `tblHeader` 머리글 행 반복.표 `tblInd` 위치는 `settings.xml`의 `compatibilityMode` 규칙을 사용하며(15 이상은 외곽 테두리 기준, 14 이하는 첫 셀 텍스트 기준), `w:tblPr/w:jc` 수평 정렬(`left`, `center`, `right`)을 지원합니다. |
 | 목록과 번호 매기기 | `word/numbering.xml`의 `abstractNum`/`num` 수준, `lvlOverride` 병합, `w:numPr` 레이블 템플릿, 들여쓰기와 `suff` 구분자. `decimal`, `decimalZero`, 대소문자 `Letter`, 대소문자 `Roman`, `ordinal` 형식을 지원합니다. |
 | 간격과 페이지 나눔 | `w:spacing` `auto`/`atLeast`/`exact`, `docGrid`(`type="lines"`) 행 간격 스냅, 미말이띄기·고아행 제어, `w:keepNext`·`w:keepLines` 페이지 유지, 같은 페이지 인접 문단 사이 `max(after, before)`, 왼쪽/중앙/오른쪽/양쪽 맞춤, 탭과 점선 리더. |
-| 머리글·바닥글과 필드 | 기본·첫 페이지·짝수/홀수 페이지 머리글과 바닥글(`titlePg`, `evenAndOddHeaders`), 참조 페이지 하단에 배치되는 각주, `PAGE`·`NUMPAGES`·`PAGEREF` 필드. |
+| 머리글·바닥글과 필드 | 기본·첫 페이지·짝수/홀수 페이지 머리글과 바닥글(`titlePg`, `evenAndOddHeaders`), 본문이나 표 셀에서 참조된 각주를 참조 페이지 하단에 배치, `PAGE`·`NUMPAGES`·`PAGEREF` 필드. |
 | 이미지 | JPEG는 디코딩하지 않고 DCTDecode로 바로 임베드하며, 8비트 비인터레이스 PNG(RGB/RGBA)는 디코딩해 임베드한다. |
 | PDF 출력 | FlateDecode 압축 콘텐츠 스트림을 사용하는 PDF 1.7. 실제로 글자를 그리는 서체 하나당 Type0 CID 서브셋 1개를 생성하고(`glyf` 윤곽, CFF는 TrueType 2차 곡선으로 변환) PostScript `BaseFont` 이름과 6글자 서브셋 접두사를 기록하며 URI·앵커 링크 주석을 지원합니다. |
 
@@ -231,7 +231,7 @@ CLI 폴더 일괄 변환(`ream convert <dir> --out-dir <dir>`):
 | 수기 회귀 스위트(Word 기준 PDF가 있는 18개) | 페이지 수가 Word와 일치: 18/18. 쪽별 공백 제외 문자 일치율 평균 **100.00%**(18/18개 문서가 모든 쪽에서 100.00%) |
 | 공개 코퍼스(Apache POI / ClusterFuzz 128개 파일) | 유효한 PDF 변환 성공 **115**개(`pdf-fail=0`, 패닉 0건), ClusterFuzz 손상 압축 파일 **13**개를 ZIP EOCD/CDFH 파싱 단계에서 거부, 파일당 평균 엔진 시간 **156.1 ms** |
 | Word 기준 PDF가 있는 코퍼스 하위 집합(15개) | 페이지 수 일치 **15/15**, 문서별 문자 일치율 평균 **99.32%**(`55966`은 Word GUI가 두 번째 `w:showingPlcHdr` 컨트롤을 그리는 방식 때문에 90.98%. Known gaps 참조) |
-| `bug65649` (`sectPr` 15개, 표 21개) | **177/177** 페이지; 6개 섹션 제목(`ЛОКАЛЬНАЯ СМЕТА № 1–6`)이 모두 Word와 정확히 같은 페이지(22, 35, 53, 70, 78, 88페이지)에서 시작합니다. 페이지별 문자 일치율 평균 **98.80%**(98/177페이지가 100.00%) |
+| `bug65649` (`sectPr` 15개, 표 21개) | **177/177** 페이지; 6개 섹션 제목(`ЛОКАЛЬНАЯ СМЕТА № 1–6`)이 모두 Word와 정확히 같은 페이지(22, 35, 53, 70, 78, 88페이지)에서 시작합니다. 페이지별 문자 일치율 평균 **98.85%**(99/177페이지가 100.00%)이며, 6개 각주(표 안의 1개 포함) 모두 Word와 같은 페이지에 놓입니다 |
 | 출력 결정론(PDF의 SHA-256) | 기본 글꼴에서 연속 두 번 실행한 결과의 SHA-256 바이트 일치 **18/18** |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -284,14 +284,14 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 | 영역 | 현황 |
 |---|---|
-| `bug65649` 페이지 경계 | 6개 섹션 제목이 모두 Word와 같은 페이지(22, 35, 53, 70, 78, 88)에 위치하고, 177페이지 중 98페이지가 Word와 페이지별 문자열 100% 일치를 보입니다. 장비 사양표 6개 페이지(148, 155, 156, 170–172페이지)에서는 폭이 좁은 설명 열의 단어 줄바꿈 위치가 Word와 달라 일부 행이 한 줄만큼 어긋납니다. |
-| 표 셀 안 각주 | 표 셀 안의 각주 참조는 페이지 하단 각주 영역에 연결되지 않습니다. |
+| `bug65649` 페이지 경계 | 6개 섹션 제목이 모두 Word와 같은 페이지(22, 35, 53, 70, 78, 88)에 위치하고, 177페이지 중 99페이지가 Word와 페이지별 문자열 100% 일치를 보입니다. 장비 사양표 6개 페이지(148, 155, 156, 170–172페이지)에서는 폭이 좁은 설명 열의 단어 줄바꿈 위치가 Word와 달라 일부 행이 한 줄만큼 어긋납니다. |
+| 미주(Endnote) | 미주 참조(`w:endnoteReference`)와 `word/endnotes.xml`은 문서 끝의 미주 영역으로 렌더링되지 않습니다(`endnotes.docx`에서 미주 번호와 본문이 생략됨). |
 | 자리 표시자 콘텐츠 컨트롤(`w:sdt`) | `w:showingPlcHdr`가 지정된 컨트롤은 저장된 `sdtContent` run을 그대로 그립니다. `55966`에서 Word GUI로 PDF를 저장하면 `<w:br/>`를 포함하고 `PlaceholderText` 스타일이 없는 두 번째 컨트롤 안에 이전 컨트롤의 텍스트가 반복되고 줄 바꿈이 빠집니다(1/1쪽 일치, 문자 일치율 90.98%). |
 | 표 열 너비 | 고정 너비 수기 표(`zh-table`, `zh-table2`)의 세로 테두리는 Word와 0.15 pt 이내로 일치합니다. 호환 모드별 `tblInd`와 `w:jc` 배치로 `bug65649` 100쪽 테두리 편차는 0.18–0.33 pt, 중앙 정렬 표의 바깥 테두리 편차는 0.12 pt 이하입니다. 내용 기반 자동 열 너비(`tblLayout="auto"`)는 모델링되지 않아 열 너비는 `tblGrid`와 `tcW`에서 정해지며, `tblGrid`가 없으면 `tblW`(또는 본문 너비)를 균등 분할합니다. |
 | 바닥글 기준선 | 바닥글 베이스라인은 Word와의 차이가 0.83 pt 이내입니다(페이지 상단 기준 y 차이, Ream − Word: `zh-header` +0.64 pt, `zh-sections` +0.81–0.83 pt, `zh-first-even` −0.78 pt). |
 | 워터마크와 머리글 도형 | 렌더링하지 않고 걸어넘는다. |
 | 양방향 텍스트와 복합 셰이핑 | 글자는 문서가 준 순서 그대로 유지된다. 아랍어와 인도 문자의 결합·재배열은 수행하지 않는다. |
-| 페이지를 가로지르는 세로 병합 셀 | 페이지를 가로질러 잘린 `vMerge` 조각은 남은 공간 기준으로 놓이며, 다음 페이지 전용 병합 셀 레이아웃은 아직 없다. |
+| 페이지를 가로지르는 세로 병합 셀 | 페이지 하단을 넘는 `vMerge` 셀의 줄은 다음 페이지의 첫 번째 연속 행에서 이어집니다. 페이지를 가로지르는 세로 정렬과 행 간격은 하나의 교차 페이지 병합 상자가 아닌 행 슬라이스별로 결정됩니다. |
 
 숫자 번호 샘플 이름(`bug65649`, `55966`)은 외부 코퍼스 목록 [samples/corpus.txt](../../samples/corpus.txt)의 파일 이름(Apache POI `test-data/document`)을 가리키며, `zh-*` 이름은 [samples/README.md](../../samples/README.md)에 색인된 수동 픽스처를 가리킵니다.
 

@@ -35,7 +35,7 @@ Left: Word `ExportAsFixedFormat` reference PDF. Right: Ream release binary with 
 | Tables | Table style `pPr` spacing cascade, `tblStylePr` conditional character formatting and cell shading selected by `tblLook` (`wholeTable`, row/column bands, first/last rows and columns, corner cells), `gridSpan`, `vMerge`, per-edge `tcBorders` including `nil`, `tcMar`/`tblCellMar`, `trHeight` (`atLeast`/`exact`), `cantSplit` and `tblHeader` header repetition. Table `tblInd` positioning follows `settings.xml` `compatibilityMode` (border offset for 15 and later, first-cell text offset for 14 and earlier), with `w:tblPr/w:jc` horizontal alignment (`left`, `center`, `right`). |
 | Lists and numbering | `word/numbering.xml` `abstractNum`/`num` levels, `lvlOverride` merging, `w:numPr` label templates, indents and `suff` separators; `decimal`, `decimalZero`, `upperLetter`/`lowerLetter`, `upperRoman`/`lowerRoman` and `ordinal` formats. |
 | Spacing and breaks | `w:spacing` `auto`/`atLeast`/`exact`, `docGrid` (`type="lines"`) pitch snapping, widow/orphan control, `w:keepNext` and `w:keepLines` pagination, `max(after, before)` between adjacent paragraphs, left/center/right/justified alignment, tabs and dot leaders. |
-| Page furniture and fields | Default, first-page and even/odd headers and footers (`titlePg`, `evenAndOddHeaders`), footnotes at the bottom of the reference page, `PAGE`, `NUMPAGES` and `PAGEREF` fields. |
+| Page furniture and fields | Default, first-page and even/odd headers and footers (`titlePg`, `evenAndOddHeaders`), footnotes referenced in body paragraphs or table cells at the bottom of the reference page, `PAGE`, `NUMPAGES` and `PAGEREF` fields. |
 | Images | JPEG embedded directly as DCTDecode without re-decoding; 8-bit non-interlaced PNG (RGB/RGBA) decoded and embedded. |
 | PDF output | PDF 1.7 with FlateDecode content streams, one Type0 CID subset per drawn face (`glyf` outlines, CFF converted to TrueType quadratics) carrying PostScript `BaseFont` names and 6-letter subset tags, and URI/anchor link annotations. |
 
@@ -231,7 +231,7 @@ Every worker count above produced byte-identical PDFs (0 byte differences). At 1
 | Manual suite (18 samples with Word reference PDFs) | 18/18 page counts match Word; mean per-page non-whitespace character overlap **100.00%** (18/18 documents at 100.00% on every page) |
 | Public corpus (128 Apache POI / ClusterFuzz files) | **115** converted to valid PDFs (`pdf-fail=0`, zero panics); **13** malformed ClusterFuzz archives rejected at ZIP EOCD/CDFH parsing; **156.1 ms** mean engine time per converted file |
 | Corpus subset with Word reference PDFs (15 documents) | **15/15** page counts match Word; mean per-document character overlap **99.32%** (`55966` scores 90.98% due to Word's GUI rendering of a second `w:showingPlcHdr` control; see Known gaps) |
-| `bug65649` (15 `sectPr`, 21 tables) | **177/177** pages; all six section titles (`ЛОКАЛЬНАЯ СМЕТА № 1–6`) start on Word's exact pages (22, 35, 53, 70, 78, 88); mean per-page character overlap **98.80%** (98/177 pages at 100.00%) |
+| `bug65649` (15 `sectPr`, 21 tables) | **177/177** pages; all six section titles (`ЛОКАЛЬНАЯ СМЕТА № 1–6`) start on Word's exact pages (22, 35, 53, 70, 78, 88); mean per-page character overlap **98.85%** (99/177 pages at 100.00%); all six footnotes (one inside a table cell) land on Word's pages |
 | Deterministic output (`sha256` of generated PDFs) | **18/18** byte-identical SHA-256 across consecutive runs with default fonts |
 
 ![Detail crops](docs/assets/detail-crops.png)
@@ -284,14 +284,14 @@ Line height is computed from font metrics and `w:spacing`, independent of any re
 
 | Area | Status |
 |---|---|
-| `bug65649` page-break phase | All six section titles land on Word's pages (22, 35, 53, 70, 78, 88) and 98 of 177 pages match Word's text 100% per page. On 6 equipment-table pages (148, 155, 156 and 170–172) a different word-wrap break in narrow description columns shifts rows by one line relative to Word. |
-| Footnotes inside tables | Footnote references inside table cells are not attached to the page footnote area. |
+| `bug65649` page-break phase | All six section titles land on Word's pages (22, 35, 53, 70, 78, 88) and 99 of 177 pages match Word's text 100% per page. On 6 equipment-table pages (148, 155, 156 and 170–172) a different word-wrap break in narrow description columns shifts rows by one line relative to Word. |
+| Endnotes | Endnote references (`w:endnoteReference`) and `word/endnotes.xml` are not rendered into an end-of-document endnote block (`endnotes.docx` omits its endnote marker and note text). |
 | Placeholder content controls (`w:sdt`) | Controls marked `w:showingPlcHdr` render their stored `sdtContent` runs. On `55966`, Word's GUI export repeats the preceding control's text inside the second control (which contains `<w:br/>` and lacks the `PlaceholderText` style) and drops the line break instead of drawing the stored second line (90.98% character overlap on a 1/1 page match). |
 | Table column widths | Manual fixed-width tables (`zh-table`, `zh-table2`) place vertical borders within 0.15 pt of Word; `tblInd` placement and `w:jc` alignment put `bug65649` page 100 borders at 0.18–0.33 pt from Word and centered-table outer borders within 0.12 pt. Content-based auto-fit (`tblLayout="auto"`) is not modelled: columns come from `tblGrid` and `tcW`, or an equal split of `tblW` (or body width) when `tblGrid` is absent. |
 | Footer baseline | Footer baselines sit within 0.83 pt of Word's (page-top y difference, Ream minus Word: `zh-header` +0.64 pt, `zh-sections` +0.81–0.83 pt, `zh-first-even` −0.78 pt). |
 | Watermarks and header shapes | Skipped rather than rendered. |
 | Bidirectional text and complex shaping | Characters keep document order; Arabic and Indic text is neither joined nor reordered. |
-| Oversized merged cells across pages | `vMerge` slices crossing a page break are placed per remaining space rather than using a dedicated continuation layout. |
+| Oversized merged cells across pages | Lines of a `vMerge` cell below the page bottom continue in the first continuation row on the next page; vertical alignment and band spacing across pages are resolved per row slice, not over one cross-page merged box. |
 
 Numeric sample names (`bug65649`, `55966`) refer to filenames in the external corpus list [samples/corpus.txt](samples/corpus.txt) (Apache POI `test-data/document`); `zh-*` names refer to the manual fixtures indexed in [samples/README.md](samples/README.md).
 

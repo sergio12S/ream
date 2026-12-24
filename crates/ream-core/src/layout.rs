@@ -1622,6 +1622,34 @@ fn row_top_rule(boxes: &[CellBox]) -> f32 {
         .max(0.0)
 }
 
+/// Footnote numbers referenced by lines `cursors[i]..cursors[i]+takes[i]` not yet on this page.
+fn segment_notes(ctx: &Ctx, boxes: &[CellBox], cursors: &[usize], takes: &[usize]) -> Vec<u32> {
+    let mut fresh: Vec<u32> = Vec::new();
+    for (i, b) in boxes.iter().enumerate() {
+        let start = cursors[i].min(b.lines.len());
+        let end = (start + takes[i]).min(b.lines.len());
+        for cl in &b.lines[start..end] {
+            for g in &cl.raw.glyphs {
+                if g.note != NO_NOTE {
+                    let num = g.note as u32;
+                    if !ctx.fn_page.contains(&num) && !fresh.contains(&num) {
+                        fresh.push(num);
+                    }
+                }
+            }
+        }
+    }
+    fresh
+}
+
+fn commit_notes(ctx: &mut Ctx, notes: &[u32]) {
+    for &n in notes {
+        if !ctx.fn_page.contains(&n) {
+            ctx.fn_page.push(n);
+        }
+    }
+}
+
 fn new_page(
     ctx: &mut Ctx,
     tbl: &Table,
@@ -2125,14 +2153,19 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
         let page_h = ctx.top - ctx.limit();
         let avail = ctx.y - ctx.limit();
         let mut cursors = vec![0usize; boxes.len()];
+        let whole_takes: Vec<usize> = boxes.iter().map(|b| b.lines.len()).collect();
+        let row_fresh = segment_notes(ctx, &boxes, &cursors, &whole_takes);
+        let row_area = ctx.fn_area(&row_fresh);
+        let row_min = ctx.fn_min_area(&row_fresh);
 
-        if row_h <= avail && row_h <= page_h {
-            let takes: Vec<usize> = boxes.iter().map(|b| b.lines.len()).collect();
+        if row_h <= avail && row_h <= page_h && ctx.body_line_fits(ctx.y, row_h, row_area, row_min)
+        {
+            commit_notes(ctx, &row_fresh);
             place_segment(
                 ctx,
                 tbl,
                 &boxes,
-                &takes,
+                &whole_takes,
                 &mut cursors,
                 row_h,
                 cols_total,
@@ -2145,12 +2178,12 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             if !ctx.lines.is_empty() || !ctx.rects.is_empty() {
                 new_page(ctx, tbl, &head_rows, cols_total, row_top_rule(&boxes));
             }
-            let takes: Vec<usize> = boxes.iter().map(|b| b.lines.len()).collect();
+            commit_notes(ctx, &row_fresh);
             place_segment(
                 ctx,
                 tbl,
                 &boxes,
-                &takes,
+                &whole_takes,
                 &mut cursors,
                 row_h,
                 cols_total,
@@ -2180,23 +2213,37 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 if remaining == 0 {
                     break;
                 }
-                let avail = (ctx.y - ctx.limit()).max(0.0);
                 let pad = pad_tb * 2.0;
-                let budget = (avail - pad - seg_rule).max(0.0);
                 let mut takes = vec![0usize; boxes.len()];
                 let mut heights = vec![0.0f32; boxes.len()];
-                for (i, b) in boxes.iter().enumerate() {
-                    let mut h = 0.0f32;
-                    while cursors[i] + takes[i] < b.lines.len() {
-                        let lh = b.lines[cursors[i] + takes[i]].raw.lh;
-                        if h + lh > budget + 0.01 {
-                            break;
+                // A slice brings the footnotes referenced by its lines; reserve that area and
+                // re-trim the line counts until the reserved area and the line set agree.
+                let mut slice_area = ctx.fn_area(&[]);
+                for _ in 0..4 {
+                    let avail = (ctx.y - ctx.bottom - slice_area).max(0.0);
+                    let budget = (avail - pad - seg_rule).max(0.0);
+                    takes.fill(0);
+                    for (i, b) in boxes.iter().enumerate() {
+                        let mut h = 0.0f32;
+                        while cursors[i] + takes[i] < b.lines.len() {
+                            let lh = b.lines[cursors[i] + takes[i]].raw.lh;
+                            if h + lh > budget + 0.01 {
+                                break;
+                            }
+                            h += lh;
+                            takes[i] += 1;
                         }
-                        h += lh;
-                        takes[i] += 1;
+                        heights[i] = h;
                     }
-                    heights[i] = h;
+                    let fresh = segment_notes(ctx, &boxes, &cursors, &takes);
+                    let area = ctx.fn_area(&fresh).min(ctx.fn_min_area(&fresh));
+                    if (area - slice_area).abs() < 0.01 {
+                        slice_area = area;
+                        break;
+                    }
+                    slice_area = area;
                 }
+                let avail = (ctx.y - ctx.bottom - slice_area).max(0.0);
                 // The first line band of a row stays whole across cells; never cut inside line one.
                 let first_seg = cursors.iter().all(|&c| c == 0);
                 let orphan_first = first_seg
@@ -2262,6 +2309,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     }
                     continue;
                 }
+                commit_notes(ctx, &segment_notes(ctx, &boxes, &cursors, &takes));
                 place_segment(
                     ctx,
                     tbl,
