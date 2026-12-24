@@ -295,11 +295,6 @@ impl<'a> Fonts<'a> {
         }
     }
 
-    /// Pick a font per character: Han from the East Asian slot, Latin from the western slot, falling back level by level when coverage is missing.
-    fn pick(&self, f: &Format, ch: char) -> usize {
-        self.pick_ctx(f, ch, false)
-    }
-
     /// Same, with Word's treatment of a space inside a Chinese paragraph: it takes the East Asian
     /// font, which advances half an em, where the western face would give a narrower space.
     fn pick_ctx(&self, f: &Format, ch: char, ea_space: bool) -> usize {
@@ -553,23 +548,6 @@ fn wrap_runs(
             .unwrap_or(1.0);
         // Lines without sized text (blank cells, images only) fall back to the default size.
         let size = if size > 0.0 { size } else { default_pt };
-        let mut lh = lh.max(size * base);
-        // Table row heights read `RawLine::lh` directly: grow it for `w:position` envelopes.
-        if glyphs.iter().any(|g| g.pos_rise != 0.0) {
-            let mut a = 0.0f32;
-            let mut d = 0.0f32;
-            for g in glyphs.iter() {
-                let s = g.slot as usize;
-                let rlh = g.size * fonts.base_lh.get(s).copied().unwrap_or(1.0);
-                let rasc = g.size * fonts.metrics[s].ascent;
-                let rdesc = g.size * (-fonts.metrics[s].descender);
-                let hl = (rlh - rasc - rdesc).max(0.0) * 0.5;
-                let a0 = rasc + hl;
-                a = a.max(a0 + g.pos_rise);
-                d = d.max((rlh - a0) - g.pos_rise);
-            }
-            lh = lh.max(a + d);
-        }
         out.push(RawLine {
             width: x,
             glyphs: std::mem::take(glyphs),
@@ -577,7 +555,7 @@ fn wrap_runs(
             img_h: std::mem::take(img_h),
             size,
             slot_hint: 0,
-            lh,
+            lh: lh.max(size * base),
             align: Align::Left,
         });
     };
@@ -1092,6 +1070,8 @@ enum Spacing {
     Auto,
     Multiple(f32),
     Fixed(f32),
+    /// `w:lineRule="atLeast"`: at least `h` points, growing with tall content or `w:position`.
+    AtLeast(f32),
     /// `w:snapToGrid` is off: auto and multiple heights use font metrics without `docGrid` rounding.
     Ungridded(LineRule),
 }
@@ -1202,6 +1182,7 @@ impl Ctx {
             Spacing::Multiple(m) => (self.snap(font_lh) * m).min(self.snap(font_lh * m)),
             // Exact and at-least heights override the grid, as in Word.
             Spacing::Fixed(h) => h,
+            Spacing::AtLeast(h) => font_lh.max(h),
             Spacing::Ungridded(rule) => match rule {
                 LineRule::Multiple(m) => font_lh * m,
                 _ => font_lh,
@@ -1480,6 +1461,36 @@ impl Ctx {
         }
     }
 
+    /// Envelope `(font_lh, up, down)` of a `w:position` line relative to its unshifted normal
+    /// baseline, or `None` when no glyph carries `w:position`. Drawn baselines sit at
+    /// `baseline + g.rise`, so each positioned glyph's half-leading font box shifts by its
+    /// visual rise `g.rise` there while plain font boxes stay centered on `baseline`.
+    fn pos_envelope(&self, glyphs: &[Glyph]) -> Option<(f32, f32, f32)> {
+        if !glyphs.iter().any(|g| g.pos_rise != 0.0) {
+            return None;
+        }
+        let mut font_lh = 0.0f32;
+        let mut up = 0.0f32;
+        let mut down = 0.0f32;
+        for g in glyphs {
+            let s = g.slot as usize;
+            let rlh = g.size * self.base_lh.get(s).copied().unwrap_or(1.0);
+            let rasc = g.size * self.ascent.get(s).copied().unwrap_or(0.75);
+            let rdesc = g.size * self.descent.get(s).copied().unwrap_or(0.2);
+            let hl = (rlh - rasc - rdesc).max(0.0) * 0.5;
+            let a0 = rasc + hl;
+            let d0 = (rlh - a0).max(0.0);
+            font_lh = font_lh.max(rlh);
+            up = up.max(a0);
+            down = down.max(d0);
+            if g.pos_rise != 0.0 {
+                up = up.max(a0 + g.rise);
+                down = down.max(d0 - g.rise);
+            }
+        }
+        Some((font_lh, up, down))
+    }
+
     /// Line box of one wrapped line: height, ascent, the half-leading above the baseline,
     /// and the height of the text alone.
     fn line_box(&self, line: &RawLine, size: f32, img_h: f32) -> LineBox {
@@ -1490,26 +1501,14 @@ impl Ctx {
         // One line box per line, sized by the tallest font it holds: a Latin-only line is
         // shorter than a CJK line even inside the same paragraph.
         // Fixed (exact) spacing overrides `w:position` on the line box, keeping plain baselines put.
-        let env_pos = !matches!(self.spacing, Spacing::Fixed(_))
-            && line.glyphs.iter().any(|g| g.pos_rise != 0.0);
         let mut font_lh = 0.0f32;
         let mut ascent = 0.0f32;
         let mut descent = 0.0f32;
         for g in &line.glyphs {
             let s = g.slot as usize;
-            let rlh = g.size * self.base_lh.get(s).copied().unwrap_or(1.0);
-            let rasc = g.size * self.ascent.get(s).copied().unwrap_or(0.75);
-            let rdesc = g.size * self.descent.get(s).copied().unwrap_or(0.2);
-            font_lh = font_lh.max(rlh);
-            if env_pos {
-                let hl = (rlh - rasc - rdesc).max(0.0) * 0.5;
-                let a0 = rasc + hl;
-                ascent = ascent.max(a0 + g.pos_rise);
-                descent = descent.max((rlh - a0) - g.pos_rise);
-            } else {
-                ascent = ascent.max(rasc);
-                descent = descent.max(rdesc);
-            }
+            font_lh = font_lh.max(g.size * self.base_lh.get(s).copied().unwrap_or(1.0));
+            ascent = ascent.max(g.size * self.ascent.get(s).copied().unwrap_or(0.75));
+            descent = descent.max(g.size * self.descent.get(s).copied().unwrap_or(0.2));
         }
         let fallback_slot = line
             .glyphs
@@ -1521,15 +1520,47 @@ impl Ctx {
             ascent = size * self.ascent.get(fallback_slot).copied().unwrap_or(0.75);
             descent = size * self.descent.get(fallback_slot).copied().unwrap_or(0.2);
         }
+        let on_grid = self.setup.grid.is_some() && !matches!(self.spacing, Spacing::Ungridded(_));
+        let pos_env = if img_h > 0.0 || matches!(self.spacing, Spacing::Fixed(_)) {
+            None
+        } else {
+            self.pos_envelope(&line.glyphs)
+        };
+        if let Some((flh, up, down)) = pos_env {
+            font_lh = flh;
+            let base_lh_sp = self.spaced(font_lh);
+            if on_grid {
+                let lh = base_lh_sp.max(self.snap(up + down));
+                let extra = (lh - up - down).max(0.0) * 0.5;
+                return LineBox {
+                    lh,
+                    ascent: up,
+                    extra,
+                    edge: up + extra + down,
+                };
+            }
+            let (lh, extra, edge) = match self.spacing {
+                Spacing::AtLeast(_) => {
+                    let lh = base_lh_sp.max(up + down);
+                    (lh, 0.0, lh)
+                }
+                _ => {
+                    let lh = base_lh_sp + (up + down - font_lh).max(0.0);
+                    let extra = (font_lh - up - down).max(0.0) * 0.5;
+                    (lh, extra, up + extra + down)
+                }
+            };
+            return LineBox {
+                lh,
+                ascent: up,
+                extra,
+                edge,
+            };
+        }
         let lh = self.spaced(font_lh);
         // Image lines grow to the image height: neither grid snapping nor fixed spacing may squeeze them to one text line.
-        // Grid-snapped position lines keep the grid pitch; ungridded lines grow to the shifted envelope.
         let lh = if img_h > 0.0 {
             lh.max(ascent.max(img_h) + size * 0.2)
-        } else if env_pos
-            && !(self.setup.grid.is_some() && !matches!(self.spacing, Spacing::Ungridded(_)))
-        {
-            lh.max(ascent + descent)
         } else {
             lh
         };
@@ -1537,7 +1568,7 @@ impl Ctx {
         // Image lines take no leading gap.
         let extra = if img_h > 0.0 {
             0.0
-        } else if self.setup.grid.is_some() && !matches!(self.spacing, Spacing::Ungridded(_)) {
+        } else if on_grid {
             (lh - ascent - descent).max(0.0) * 0.5
         } else {
             (font_lh - ascent - descent).max(0.0) * 0.5
@@ -1549,7 +1580,7 @@ impl Ctx {
         } else {
             match self.spacing {
                 Spacing::Fixed(h) => h,
-                _ if env_pos => font_lh.max(ascent + descent),
+                Spacing::AtLeast(_) => lh,
                 _ => font_lh,
             }
         };
@@ -1712,6 +1743,8 @@ impl Ctx {
 #[derive(Clone)]
 struct CellLine {
     raw: RawLine,
+    /// Paragraph `w:lineRule` behind `raw.lh` and the baseline offset.
+    rule: LineRule,
     /// Paragraph left indent inside the padded cell, in pt.
     left: f32,
     /// Text measure after cell padding and paragraph indents, in pt.
@@ -1990,9 +2023,21 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         LineRule::Exact(pt) => pt,
                         LineRule::AtLeast(pt) => l.lh.max(pt),
                     };
+                    let pos_env = if matches!(p.line_rule, LineRule::Exact(_)) {
+                        None
+                    } else {
+                        ctx.pos_envelope(&l.glyphs)
+                    };
+                    if let Some((flh, up, down)) = pos_env {
+                        l.lh = match p.line_rule {
+                            LineRule::AtLeast(_) => l.lh.max(up + down),
+                            _ => l.lh + (up + down - flh).max(0.0),
+                        };
+                    }
                     l.align = p.align;
                     lines.push(CellLine {
                         raw: l,
+                        rule: p.line_rule,
                         left: p.left_indent,
                         width: inner_w,
                     });
@@ -2010,6 +2055,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         align: Align::Left,
                         width: 0.0,
                     },
+                    rule: LineRule::Auto,
                     left: 0.0,
                     width: (w - c_l - c_r - edge_inset).max(1.0),
                 });
@@ -2558,33 +2604,31 @@ fn place_segment(
                 }
             }
             let lh = line.lh;
-            let env_pos = line.glyphs.iter().any(|g| g.pos_rise != 0.0);
             let mut font_lh = 0.0f32;
             let mut ascent = 0.0f32;
             let mut descent = 0.0f32;
             for g in &glyphs {
                 let s = g.slot as usize;
-                let rlh = g.size * ctx.base_lh.get(s).copied().unwrap_or(1.0);
-                let rasc = g.size * ctx.ascent.get(s).copied().unwrap_or(0.75);
-                let rdesc = g.size * ctx.descent.get(s).copied().unwrap_or(0.2);
-                font_lh = font_lh.max(rlh);
-                if env_pos {
-                    let hl = (rlh - rasc - rdesc).max(0.0) * 0.5;
-                    let a0 = rasc + hl;
-                    ascent = ascent.max(a0 + g.pos_rise);
-                    descent = descent.max((rlh - a0) - g.pos_rise);
-                } else {
-                    ascent = ascent.max(rasc);
-                    descent = descent.max(rdesc);
-                }
+                font_lh = font_lh.max(g.size * ctx.base_lh.get(s).copied().unwrap_or(1.0));
+                ascent = ascent.max(g.size * ctx.ascent.get(s).copied().unwrap_or(0.75));
+                descent = descent.max(g.size * ctx.descent.get(s).copied().unwrap_or(0.2));
             }
             if font_lh <= 0.0 {
                 font_lh = line.size * ctx.base_lh.first().copied().unwrap_or(1.0);
                 ascent = line.size * ctx.ascent.first().copied().unwrap_or(0.75);
                 descent = line.size * ctx.descent.first().copied().unwrap_or(0.2);
             }
-            // Word centers the single-spaced font box vertically to place the baseline.
-            let baseline_off = ((font_lh + ascent - descent) * 0.5).max(ascent);
+            // Word centers the single-spaced font box vertically to place the baseline. Outside
+            // exact spacing a `w:position` line puts normal text at its envelope top offset `up`,
+            // while each positioned glyph shifts from there by its own `rise` (never double-counted).
+            let plain_off = ((font_lh + ascent - descent) * 0.5).max(ascent);
+            let baseline_off = if matches!(cl.rule, LineRule::Exact(_)) {
+                plain_off
+            } else if let Some((flh, up, down)) = ctx.pos_envelope(&line.glyphs) {
+                up + (flh - up - down).max(0.0) * 0.5
+            } else {
+                plain_off
+            };
             ctx.lines.push(Line {
                 baseline: y - baseline_off,
                 size: line.size,
@@ -2652,33 +2696,15 @@ fn place_segment(
     }
 }
 
-/// Line spacing of a paragraph, resolved from its first character font and `w:spacing`.
-fn para_spacing(
-    ctx: &Ctx,
-    p: &crate::model::Paragraph,
-    fonts: &Fonts<'_>,
-    default_pt: f32,
-) -> Spacing {
-    let size = p
-        .runs
-        .iter()
-        .filter_map(|r| r.format.size_hp)
-        .map(|v| v as f32 / 2.0)
-        .fold(default_pt, f32::max);
-    let lead = p
-        .runs
-        .iter()
-        .find_map(|r| r.text.chars().next().map(|c| fonts.pick(&r.format, c)))
-        .unwrap_or(0);
-    let font_lh = size * ctx.base_lh[lead];
-    // Line height depends only on font metrics and `w:spacing`; docGrid linePitch stays out.
+/// Line spacing of a paragraph, resolved from its font metrics and `w:spacing`.
+fn para_spacing(p: &crate::model::Paragraph) -> Spacing {
     let base = match p.line_rule {
         LineRule::Auto => Spacing::Auto,
         LineRule::Multiple(m) => Spacing::Multiple(m),
         LineRule::Exact(pt) => Spacing::Fixed(pt),
-        LineRule::AtLeast(pt) => Spacing::Fixed(font_lh.max(pt)),
+        LineRule::AtLeast(pt) => Spacing::AtLeast(pt),
     };
-    if p.snap_to_grid || matches!(base, Spacing::Fixed(_)) {
+    if p.snap_to_grid || matches!(base, Spacing::Fixed(_) | Spacing::AtLeast(_)) {
         base
     } else {
         Spacing::Ungridded(p.line_rule)
@@ -2776,7 +2802,7 @@ fn first_table_row_h(
             .max(1.0);
         let mut cell_h = 0.0f32;
         for p in &cell.paras {
-            ctx.spacing = para_spacing(ctx, p, fonts, default_pt);
+            ctx.spacing = para_spacing(p);
             let lines = wrap_para_avail(ctx, p, fonts, default_pt, nums, inner_w);
             for l in &lines {
                 cell_h += ctx.line_box(l, l.size, l.img_h).lh;
@@ -2807,7 +2833,7 @@ fn next_block_head(
     let saved_spacing = ctx.spacing;
     let out = match blocks.get(bi + 1) {
         Some(Block::Para(q)) => {
-            ctx.spacing = para_spacing(ctx, q, fonts, default_pt);
+            ctx.spacing = para_spacing(q);
             let avail = (ctx.body_w - q.left_indent - q.right_indent).max(1.0);
             let lines = wrap_para_avail(ctx, q, fonts, default_pt, nums, avail);
             lines.first().map(|first| {
@@ -2827,7 +2853,7 @@ fn next_block_head(
                     }
                 }
                 let need = match ctx.spacing {
-                    Spacing::Fixed(_) => b.edge,
+                    Spacing::Fixed(_) | Spacing::AtLeast(_) => b.edge,
                     _ => b.ascent + b.extra,
                 };
                 (p_after.max(qb), need, fresh)
@@ -2861,7 +2887,7 @@ fn predict_para_take(
         Block::Para(q) if !q.in_table => Some(q),
         _ => None,
     }) {
-        ctx.spacing = para_spacing(ctx, q, fonts, default_pt);
+        ctx.spacing = para_spacing(q);
         if q.runs
             .iter()
             .all(|r| r.text.is_empty() && r.image.is_none())
@@ -2878,7 +2904,7 @@ fn predict_para_take(
         let first = &lines[0];
         let fb = ctx.line_box(first, first.size, first.img_h);
         let first_need = match ctx.spacing {
-            Spacing::Fixed(_) => fb.edge,
+            Spacing::Fixed(_) | Spacing::AtLeast(_) => fb.edge,
             _ => fb.ascent + fb.extra,
         };
         let mut f1: Vec<u32> = Vec::new();
@@ -2914,7 +2940,7 @@ fn predict_para_take(
                 default_pt,
                 nums,
             ) {
-                ctx.spacing = para_spacing(ctx, q, fonts, default_pt);
+                ctx.spacing = para_spacing(q);
                 let y_q = y_after - gap;
                 let area = ctx.fn_area(&q_fresh);
                 let min_area = ctx.fn_min_area(&q_fresh);
@@ -3055,7 +3081,7 @@ fn layout_blocks(
                     .map(|v| v as f32 / 2.0)
                     .fold(default_pt, f32::max);
                 // Line height depends only on font metrics and `w:spacing`; docGrid linePitch stays out.
-                ctx.spacing = para_spacing(ctx, p, fonts, default_pt);
+                ctx.spacing = para_spacing(p);
                 // `w:contextualSpacing` suppresses space-before only between same-style paragraphs; space-after still applies.
                 // Word keeps space-before at the top of the document and after page or section breaks; a paragraph
                 // pushed to a fresh page by flow loses it, which `take == 0` below already does.
@@ -3309,29 +3335,18 @@ fn wrap_footnotes(
             let Block::Para(p) = block else { continue };
             let this_para = para_id;
             para_id += 1;
-            let size = p
-                .runs
-                .iter()
-                .filter_map(|r| r.format.size_hp)
-                .map(|v| v as f32 / 2.0)
-                .fold(default_pt, f32::max);
-            let lead = p
-                .runs
-                .iter()
-                .find_map(|r| r.text.chars().next().map(|c| fonts.pick(&r.format, c)))
-                .unwrap_or(0);
-            let font_lh = size * ctx.base_lh[lead];
             let fn_base = match p.line_rule {
                 LineRule::Auto => Spacing::Auto,
                 LineRule::Multiple(m) => Spacing::Multiple(m),
                 LineRule::Exact(pt) => Spacing::Fixed(pt),
-                LineRule::AtLeast(pt) => Spacing::Fixed(font_lh.max(pt)),
+                LineRule::AtLeast(pt) => Spacing::AtLeast(pt),
             };
-            ctx.spacing = if p.snap_to_grid || matches!(fn_base, Spacing::Fixed(_)) {
-                fn_base
-            } else {
-                Spacing::Ungridded(p.line_rule)
-            };
+            ctx.spacing =
+                if p.snap_to_grid || matches!(fn_base, Spacing::Fixed(_) | Spacing::AtLeast(_)) {
+                    fn_base
+                } else {
+                    Spacing::Ungridded(p.line_rule)
+                };
             let left = p.left_indent;
             let avail = ctx.body_w - left;
             let tab = TabCfg {

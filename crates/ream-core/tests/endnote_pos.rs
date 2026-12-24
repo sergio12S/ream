@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use ream_core::doc::{parse_document, parse_document_full, parse_endnotes};
 use ream_core::font::FontSet;
 use ream_core::layout::{layout, Layout, NO_NOTE};
-use ream_core::model::{Block, Doc};
+use ream_core::model::{Block, Doc, Vert};
 use ream_core::styles::{parse_styles, StyleTable};
 use ream_core::theme::Theme;
 
@@ -559,4 +559,101 @@ fn endnote_widow_uses_style_chain_default_unless_explicitly_disabled() {
         page_text(&lay2.pages[0]).contains("FIRSTTOK"),
         "explicit widowControl=0 on note paragraph allows one line at page bottom"
     );
+}
+
+#[test]
+fn endnote_marks_follow_style_cascade_instead_of_forcing_superscript() {
+    let styles = er_style_xml();
+    let sp = r#"<w:spacing w:before="0" w:after="0"/>"#;
+    // ids 5, 6, 7 appear in this order with lowerLetter format -> marks "a", "b", "c".
+    let body = format!(
+        r#"<w:p><w:pPr>{sp}</w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>MARKONE</w:t></w:r><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:endnoteReference w:id="5"/></w:r></w:p><w:p><w:pPr>{sp}</w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>MARKTWO</w:t></w:r><w:r><w:rPr><w:rStyle w:val="ER"/><w:sz w:val="22"/></w:rPr><w:endnoteReference w:id="6"/></w:r></w:p><w:p><w:pPr>{sp}</w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>MARKTHREE</w:t></w:r><w:r><w:rPr><w:rStyle w:val="ER"/><w:sz w:val="22"/><w:vertAlign w:val="baseline"/></w:rPr><w:endnoteReference w:id="7"/></w:r></w:p>"#
+    );
+    let mut doc = endnote_doc(&body, "lowerLetter", 1, &styles);
+
+    // Model-level cascade checks on body endnoteReference runs.
+    let mut found_body = Vec::new();
+    for b in &doc.blocks {
+        if let Block::Para(pb) = b {
+            for r in &pb.runs {
+                if matches!(r.text.as_str(), "a" | "b" | "c") {
+                    found_body.push((r.text.clone(), r.format.vert));
+                }
+            }
+        }
+    }
+    assert!(
+        found_body.contains(&("a".to_string(), None)),
+        "no rStyle keeps vert unset: {found_body:?}"
+    );
+    assert!(
+        found_body.contains(&("b".to_string(), Some(Vert::Superscript))),
+        "rStyle EndnoteReference supplies superscript: {found_body:?}"
+    );
+    assert!(
+        found_body.contains(&("c".to_string(), Some(Vert::Baseline))),
+        "direct baseline overrides rStyle superscript: {found_body:?}"
+    );
+
+    let note_p = |id: u32, mark_rpr: &str, label: &str| -> String {
+        format!(
+            r#"<w:endnote w:id="{id}"><w:p><w:pPr>{sp}</w:pPr><w:r><w:rPr>{mark_rpr}</w:rPr><w:endnoteRef/></w:r><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve"> {label}</w:t></w:r></w:p></w:endnote>"#
+        )
+    };
+    let en_xml = en_wrap(&format!(
+        "{}{}{}{}",
+        note_p(5, r#"<w:sz w:val="22"/>"#, "NOTEFIVE"),
+        note_p(6, r#"<w:rStyle w:val="ER"/><w:sz w:val="22"/>"#, "NOTETWO"),
+        note_p(
+            7,
+            r#"<w:rStyle w:val="ER"/><w:sz w:val="22"/><w:vertAlign w:val="baseline"/>"#,
+            "NOTETHREE",
+        ),
+        r#"<w:endnote w:id="8"><w:p><w:r><w:t>UNREFERENCED</w:t></w:r></w:p></w:endnote>"#
+    ));
+    attach_endnotes(&mut doc, &en_xml, &styles);
+
+    let lay = run(&doc);
+    fn find_l<'a>(lay: &'a Layout, needle: &str) -> &'a ream_core::layout::Line {
+        lay.pages
+            .iter()
+            .flat_map(|p| p.lines.iter())
+            .find(|l| line_text(l).contains(needle))
+            .unwrap_or_else(|| panic!("line {needle} not found"))
+    }
+    fn find_g<'a>(lay: &'a Layout, needle: &str, ch: char) -> &'a ream_core::layout::Glyph {
+        let l = find_l(lay, needle);
+        l.glyphs
+            .iter()
+            .find(|g| g.ch == ch)
+            .unwrap_or_else(|| panic!("glyph {ch} on line {needle} ({}) not found", line_text(l)))
+    }
+
+    // Body marks render on their plain line at 11 pt unless superscript comes from style.
+    let a_body = find_g(&lay, "MARKONE", 'a');
+    assert!((a_body.size - 11.0).abs() < 0.05 && a_body.rise.abs() < 0.05);
+    let b_body = find_g(&lay, "MARKTWO", 'b');
+    assert!(b_body.size < 11.0 && b_body.rise > 1.0);
+    let c_body = find_g(&lay, "MARKTHREE", 'c');
+    assert!((c_body.size - 11.0).abs() < 0.05 && c_body.rise.abs() < 0.05);
+
+    // Inside endnote text, endnoteRef without rStyle shares the note text baseline and size
+    // (regression: previously hardcoded superscript split mark and note onto separate lines).
+    let l_n5 = find_l(&lay, "NOTEFIVE");
+    assert!(
+        line_text(l_n5).contains('a'),
+        "mark a shares note line: {}",
+        line_text(l_n5)
+    );
+    let a_note = find_g(&lay, "NOTEFIVE", 'a');
+    assert!(
+        (a_note.size - 11.0).abs() < 0.05 && a_note.rise.abs() < 0.05,
+        "plain endnoteRef size {} rise {}",
+        a_note.size,
+        a_note.rise
+    );
+    let b_note = find_g(&lay, "NOTETWO", 'b');
+    assert!(b_note.size < 11.0 && b_note.rise > 1.0);
+    let c_note = find_g(&lay, "NOTETHREE", 'c');
+    assert!((c_note.size - 11.0).abs() < 0.05 && c_note.rise.abs() < 0.05);
 }

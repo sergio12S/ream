@@ -4,7 +4,7 @@ use quick_xml::events::{BytesStart, Event};
 
 use crate::model::{
     Align, Block, Border, Cell, Doc, EndnoteSecPr, Format, Image, Leader, LineRule, PageSetup,
-    Paragraph, Row, Run, Section, TabAlign, TabStop, Table, VAlign, Vert,
+    Paragraph, Row, Run, Section, TabAlign, TabStop, Table, VAlign,
 };
 use crate::numbering::{format_num, NumState, Numbering};
 use crate::styles::{apply_rpr, StyleTable};
@@ -671,13 +671,11 @@ impl State {
                 }
             }
             b"endnoteReference" => {
-                // Endnote marks are superscript text at document end, never page-bottom notes.
+                // Endnote marks print the configured mark and take their styling from runs and rStyle, as footnotes do.
                 if let Some(id) = attr(e, b"id").and_then(|v| v.parse::<u32>().ok()) {
                     if let Some(mark) = self.endnote_marks.get(&id) {
                         if let Some(rb) = self.run.as_mut() {
                             rb.text.push_str(mark);
-                            rb.fmt.vert.get_or_insert(Vert::Superscript);
-                            rb.run_rpr.vert.get_or_insert(Vert::Superscript);
                         }
                     }
                 }
@@ -686,8 +684,6 @@ impl State {
                 if let Some(mark) = &self.cur_endnote_mark {
                     if let Some(rb) = self.run.as_mut() {
                         rb.text.push_str(mark);
-                        rb.fmt.vert.get_or_insert(Vert::Superscript);
-                        rb.run_rpr.vert.get_or_insert(Vert::Superscript);
                     }
                 }
             }

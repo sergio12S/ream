@@ -27,9 +27,20 @@ const DOC_RELS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?
 <Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>"#;
 
+const DEFAULT_SECT: &str = r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>"#;
+
 fn write_fixture(path: &Path, body: &str, styles: &str) -> zip::result::ZipResult<()> {
+    write_fixture_sect(path, body, styles, DEFAULT_SECT)
+}
+
+fn write_fixture_sect(
+    path: &Path,
+    body: &str,
+    styles: &str,
+    sect: &str,
+) -> zip::result::ZipResult<()> {
     let document = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}{sect}</w:body></w:document>"#
     );
     let mut zip = zip::ZipWriter::new(std::fs::File::create(path)?);
     let opts = zip::write::SimpleFileOptions::default();
@@ -323,4 +334,230 @@ fn position_shifts_baseline_expands_auto_line_and_keeps_exact_spacing() {
         .find(|g| g.ch == 'X')
         .expect("X on exact line");
     assert!((ex_x.rise - 8.0).abs() < 0.01);
+}
+
+fn line_with(lay: &Layout, ch: char) -> &ream_core::layout::Line {
+    lay.pages[0]
+        .lines
+        .iter()
+        .find(|l| l.glyphs.iter().any(|g| g.ch == ch))
+        .unwrap_or_else(|| panic!("line containing {ch} not found"))
+}
+
+fn glyph_on(lay: &Layout, line_ch: char, ch: char) -> &ream_core::layout::Glyph {
+    line_with(lay, line_ch)
+        .glyphs
+        .iter()
+        .find(|g| g.ch == ch)
+        .unwrap_or_else(|| panic!("glyph {ch} on line {line_ch} not found"))
+}
+
+#[test]
+fn position_table_cells_expand_envelope_and_keep_exact_pitch() {
+    let Some((set, map)) = setup_fonts(&["DengXian"]) else {
+        return;
+    };
+    if set
+        .face(map["DengXian"])
+        .and_then(|f| f.glyph_index('中'))
+        .is_none()
+    {
+        return;
+    }
+    let rpr = r#"<w:rFonts w:ascii="DengXian" w:hAnsi="DengXian" w:eastAsia="DengXian"/><w:sz w:val="22"/>"#;
+    // One row per table; each cell holds two single-line paragraphs with unique plain chars.
+    let tbl = |spacing: &str, chs: [char; 6]| -> String {
+        let cell = |pos: Option<i32>, pos_ch: char, plain1: char, plain2: char| -> String {
+            let mk_p = |plain: char| -> String {
+                let xrun = match pos {
+                    Some(p) => format!(
+                        r#"<w:r><w:rPr>{rpr}<w:position w:val="{p}"/></w:rPr><w:t>{pos_ch}</w:t></w:r>"#
+                    ),
+                    None => String::new(),
+                };
+                format!(
+                    r#"<w:p><w:pPr>{spacing}</w:pPr>{xrun}<w:r><w:rPr>{rpr}</w:rPr><w:t>{plain}</w:t></w:r></w:p>"#
+                )
+            };
+            format!(
+                r#"<w:tc><w:tcPr><w:tcW w:w="2200" w:type="dxa"/></w:tcPr>{}{}</w:tc>"#,
+                mk_p(plain1),
+                mk_p(plain2)
+            )
+        };
+        format!(
+            r#"<w:tbl><w:tblPr><w:tblW w:w="6600" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2200"/><w:gridCol w:w="2200"/><w:gridCol w:w="2200"/></w:tblGrid><w:tr>{}{}{}</w:tr></w:tbl>"#,
+            cell(None, ' ', chs[0], chs[1]),
+            cell(Some(16), 'X', chs[2], chs[3]),
+            cell(Some(-16), 'Z', chs[4], chs[5]),
+        )
+    };
+    let spacer = p("", UNGRIDDED_AUTO);
+    let auto_sp = r#"<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:snapToGrid w:val="0"/>"#;
+    let al_sp = r#"<w:spacing w:before="0" w:after="0" w:line="400" w:lineRule="atLeast"/><w:snapToGrid w:val="0"/>"#;
+    let ex_sp = r#"<w:spacing w:before="0" w:after="0" w:line="400" w:lineRule="exact"/><w:snapToGrid w:val="0"/>"#;
+    let body = format!(
+        "{}{spacer}{}{spacer}{}{spacer}",
+        tbl(auto_sp, ['a', 'b', 'c', 'd', 'e', 'f']),
+        tbl(al_sp, ['g', 'h', 'i', 'j', 'k', 'l']),
+        tbl(ex_sp, ['m', 'n', 'o', 'p', 'q', 'r']),
+    );
+    let dir = std::env::temp_dir().join("ream-pos-table");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let docx = dir.join("tbl.docx");
+    write_fixture(
+        &docx,
+        &body,
+        "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>",
+    )
+    .expect("fixture");
+    let lay = run_fonts(&docx, &map, &set);
+    assert_eq!(lay.pages.len(), 1, "three small tables fit one page");
+    let pitch = |a: char, b: char| line_with(&lay, a).baseline - line_with(&lay, b).baseline;
+
+    // Auto: envelope grows single spacing by the 4 pt per half-point-8 shift (8 pt for pos=16),
+    // and the shifted run's rise stays a pure glyph offset on line.baseline.
+    let flh = pitch('a', 'b');
+    let up_auto = pitch('c', 'd');
+    let dn_auto = pitch('e', 'f');
+    assert!(
+        (up_auto - (flh + 8.0)).abs() < 0.25,
+        "auto up position cell pitch {up_auto} vs flh {flh}"
+    );
+    assert!(
+        (dn_auto - (flh + 8.0)).abs() < 0.25,
+        "auto down position cell pitch {dn_auto} vs flh {flh}"
+    );
+    let xg = glyph_on(&lay, 'c', 'X');
+    assert!((xg.rise - 8.0).abs() < 0.01 && (xg.pos_rise - 8.0).abs() < 0.01);
+    assert!((xg.size - 11.0).abs() < 0.01, "w:position keeps size");
+    assert!(glyph_on(&lay, 'c', 'c').rise.abs() < 0.01);
+    let zg = glyph_on(&lay, 'e', 'Z');
+    assert!((zg.rise + 8.0).abs() < 0.01 && (zg.pos_rise + 8.0).abs() < 0.01);
+
+    // AtLeast(20): line height is max(spaced(fl), min height, envelope) -> max(20, flh + 8),
+    // not min height plus 8 (which would double-count the minimum).
+    let al_plain = pitch('g', 'h');
+    assert!(
+        (al_plain - 20.0).abs() < 0.05,
+        "atLeast floor pitch {al_plain}"
+    );
+    let exp_al = al_plain.max(flh + 8.0);
+    assert!((pitch('i', 'j') - exp_al).abs() < 0.25, "atLeast up pitch");
+    assert!(
+        (pitch('k', 'l') - exp_al).abs() < 0.25,
+        "atLeast down pitch"
+    );
+
+    // Exact(20): all pitches stay fixed at 20 pt; position shifts only the glyphs.
+    assert!((pitch('m', 'n') - 20.0).abs() < 0.05);
+    assert!((pitch('o', 'p') - 20.0).abs() < 0.05);
+    assert!((pitch('q', 'r') - 20.0).abs() < 0.05);
+    assert!((glyph_on(&lay, 'o', 'X').rise - 8.0).abs() < 0.01);
+    assert!((glyph_on(&lay, 'q', 'Z').rise + 8.0).abs() < 0.01);
+}
+
+#[test]
+fn position_envelope_multiple_grid_and_vert_align_combination() {
+    let Some((set, map)) = setup_fonts(&["DengXian", "Times New Roman"]) else {
+        return;
+    };
+    if !set
+        .face(map["DengXian"])
+        .and_then(|f| f.glyph_index('中'))
+        .is_some()
+        || set
+            .face(map["Times New Roman"])
+            .and_then(|f| f.glyph_index('中'))
+            .is_some()
+    {
+        return;
+    }
+    let dir = std::env::temp_dir().join("ream-pos-mix");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let styles =
+        "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>";
+    let dr = r#"<w:rFonts w:ascii="DengXian" w:hAnsi="DengXian" w:eastAsia="DengXian"/><w:sz w:val="22"/>"#;
+    let mult_sp = r#"<w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="auto"/><w:snapToGrid w:val="0"/>"#;
+    let mk_p1 = |inner: &str| -> String { p(inner, mult_sp) };
+    let pos_para = |pos: i32, ch: char| -> String {
+        mk_p1(&format!(
+            r#"<w:r><w:rPr>{dr}<w:position w:val="{pos}"/></w:rPr><w:t>M</w:t></w:r><w:r><w:rPr>{dr}</w:rPr><w:t>{ch}</w:t></w:r>"#
+        ))
+    };
+    // Multiple(1.5): measure baseline deltas within identical-structure paragraph pairs so
+    // each delta equals the line height lh of the first paragraph in the pair.
+    let mb = format!(
+        "{}{}{}{}{}{}",
+        mk_p1(&format!(r#"<w:r><w:rPr>{dr}</w:rPr><w:t>s</w:t></w:r>"#)),
+        mk_p1(&format!(r#"<w:r><w:rPr>{dr}</w:rPr><w:t>t</w:t></w:r>"#)),
+        pos_para(16, 'u'),
+        pos_para(16, 'x'),
+        pos_para(-16, 'v'),
+        pos_para(-16, 'w'),
+    );
+    let f1 = dir.join("mult.docx");
+    write_fixture(&f1, &mb, styles).expect("fixture");
+    let l1 = run_fonts(&f1, &map, &set);
+    let plain_lh = line_with(&l1, 's').baseline - line_with(&l1, 't').baseline;
+    let up_lh = line_with(&l1, 'u').baseline - line_with(&l1, 'x').baseline;
+    let dn_lh = line_with(&l1, 'v').baseline - line_with(&l1, 'w').baseline;
+    assert!(
+        (up_lh - (plain_lh + 8.0)).abs() < 0.25,
+        "multiple up line lh {up_lh} vs plain {plain_lh} + 8"
+    );
+    assert!(
+        (dn_lh - (plain_lh + 8.0)).abs() < 0.25,
+        "multiple down line lh {dn_lh} vs plain {plain_lh} + 8"
+    );
+
+    // Grid snap: 18 pt docGrid with snapToGrid=1 snaps the 22.88 pt envelope to 2 pitches = 36 pt.
+    let gsp = r#"<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:snapToGrid w:val="1"/>"#;
+    let grow = |c: char| -> String {
+        p(
+            &format!(
+                r#"<w:r><w:rPr>{dr}</w:rPr><w:t>{c}</w:t></w:r><w:r><w:rPr>{dr}<w:position w:val="16"/></w:rPr><w:t>N</w:t></w:r>"#
+            ),
+            gsp,
+        )
+    };
+    let sect_grid = r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/><w:docGrid w:type="lines" w:linePitch="360"/></w:sectPr>"#;
+    let f2 = dir.join("grid.docx");
+    write_fixture_sect(&f2, &(grow('y') + &grow('z')), styles, sect_grid).expect("fixture");
+    let l2 = run_fonts(&f2, &map, &set);
+    let gp = line_with(&l2, 'y').baseline - line_with(&l2, 'z').baseline;
+    assert!(
+        (gp - 36.0).abs() < 0.05,
+        "grid snaps envelope to 36 pt: {gp}"
+    );
+
+    // Latin vertAlign + position compose rises; explicit baseline disables script scaling only.
+    let tr = r#"<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="22"/>"#;
+    let vb = p(
+        &format!(
+            r#"<w:r><w:rPr>{tr}</w:rPr><w:t>Q</w:t></w:r><w:r><w:rPr>{tr}<w:vertAlign w:val="superscript"/><w:position w:val="16"/></w:rPr><w:t>S</w:t></w:r><w:r><w:rPr>{tr}<w:vertAlign w:val="baseline"/><w:position w:val="-8"/></w:rPr><w:t>T</w:t></w:r>"#
+        ),
+        UNGRIDDED_AUTO,
+    );
+    let f3 = dir.join("va_pos.docx");
+    write_fixture(&f3, &vb, styles).expect("fixture");
+    let l3 = run_fonts(&f3, &map, &set);
+    let sg = glyph_on(&l3, 'Q', 'S');
+    assert!(
+        (sg.size - 7.0).abs() < 0.01,
+        "Latin sup size 7 at 11pt: {}",
+        sg.size
+    );
+    assert!((sg.pos_rise - 8.0).abs() < 0.01);
+    assert!(
+        (sg.rise - 12.0).abs() < 0.01,
+        "rise combines vertAlign (+4) and position (+8): {}",
+        sg.rise
+    );
+    let tg = glyph_on(&l3, 'Q', 'T');
+    assert!(
+        (tg.size - 11.0).abs() < 0.01,
+        "baseline override keeps size"
+    );
+    assert!((tg.pos_rise + 4.0).abs() < 0.01 && (tg.rise + 4.0).abs() < 0.01);
 }
