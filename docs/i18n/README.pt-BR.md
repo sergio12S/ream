@@ -8,7 +8,7 @@
 
 Motor de diagramação em Rust puro, subconjuntador TrueType/CFF e gerador PDF 1.7 — sem Office, LibreOffice ou navegador.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-817.5%20KiB-blue)](#medições) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-827.5%20KiB-blue)](#medições) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | **Português (BR)**
@@ -19,7 +19,7 @@ Motor de diagramação em Rust puro, subconjuntador TrueType/CFF e gerador PDF 1
 
 ---
 
-O Ream converte `.docx` em PDF 1.7 a partir de um único binário reduzido de **837,120 B (817.5 KiB)**. Leitura do contêiner, cascata de estilos, resolução de fontes, layout, subsetting e gravação PDF ficam em `ream-core`, que usa **4 crates diretos** (`zip` apenas com `deflate`, `quick-xml`, `ttf-parser` e `miniz_oxide`; 16 crates externos na árvore normal de dependências). Com `unsafe_code = "forbid"` em todo o workspace e iteração ordenada (`BTreeSet`/`BTreeMap`), conversões repetidas da mesma entrada com as mesmas fontes geram PDFs byte a byte idênticos.
+O Ream converte `.docx` em PDF 1.7 a partir de um único binário reduzido de **847,360 B (827.5 KiB)**. Leitura do contêiner, cascata de estilos, resolução de fontes, layout, subsetting e gravação PDF ficam em `ream-core`, que usa **4 crates diretos** (`zip` apenas com `deflate`, `quick-xml`, `ttf-parser` e `miniz_oxide`; 16 crates externos na árvore normal de dependências). Com `unsafe_code = "forbid"` em todo o workspace e iteração ordenada (`BTreeSet`/`BTreeMap`), conversões repetidas da mesma entrada com as mesmas fontes geram PDFs byte a byte idênticos.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -30,9 +30,9 @@ O Ream converte `.docx` em PDF 1.7 a partir de um único binário reduzido de **
 | Área | Suporte |
 |---|---|
 | Estrutura | Várias seções com tamanho, margens e orientação próprios (`sectPr`); `docDefaults` e herança de estilos de parágrafo, caractere e tabela por `basedOn`. |
-| Estilo de caracteres | Tamanho, cor, negrito, itálico, `w:caps`, sublinhado e tachado em runs latinos, CJK e multiescrita, usando faces reais de negrito/itálico e caindo para contorno preenchido e cisalhamento PDF quando ausentes. |
+| Estilo de caracteres | Tamanho, `w:color` (`auto` interrompe a herança de cor do estilo), negrito, itálico, `w:caps`, sublinhado e tachado em runs latinos, CJK e multiescrita. A cor é emitida no preenchimento dos glifos, no contorno do negrito sintético e nas linhas decorativas; usa faces reais de negrito/itálico quando disponíveis e contorno e cisalhamento PDF quando ausentes. |
 | Tipografia e escritas | Seleção de slot CJK/latino por caractere, `rFonts` e `fontScheme` do `theme1.xml` com fontes de script `themeFontLang`, regras kinsoku de quebra, espaço de 1/4 de em via `autoSpaceDE`/`autoSpaceDN`. |
-| Tabelas | Herança de `tblStyle` e do estilo de tabela padrão, `gridSpan`, `vMerge`, `tcBorders` por borda (incluindo `nil`), `tcMar`/`tblCellMar`, sombreamento de célula, `trHeight` (`atLeast`/`exact`), `cantSplit` e repetição de cabeçalho `tblHeader`. |
+| Tabelas | Cascata de espaçamento `pPr` do estilo de tabela, formatação condicional de caracteres e sombreamento de célula de `tblStylePr` conforme `tblLook` (`wholeTable`, bandas de linhas/colunas, primeira/última linha e coluna, células de canto), `gridSpan`, `vMerge`, `tcBorders` por borda incluindo `nil`, `tcMar`/`tblCellMar`, `trHeight` (`atLeast`/`exact`), `cantSplit` e repetição de cabeçalho `tblHeader`. |
 | Listas e numeração | Níveis `abstractNum`/`num` de `word/numbering.xml`, mesclagem `lvlOverride`, modelos de rótulo `w:numPr`, recuos e separadores `suff`; formatos `decimal`, `decimalZero`, `Letter` maiúsc./minúsc., `Roman` maiúsc./minúsc. e `ordinal`. |
 | Espaçamento e quebras | `w:spacing` `auto`/`atLeast`/`exact`, encaixe em `docGrid` (`type="lines"`), controle de viúvas e órfãs, quebras `w:keepNext` e `w:keepLines`, `max(after, before)` entre parágrafos adjacentes na página, alinhamento à esquerda/centralizado/à direita/justificado, tabulações e líderes de pontos. |
 | Cabeçalhos, rodapés e campos | Cabeçalhos e rodapés padrão, da primeira página e de páginas pares/ímpares (`titlePg`, `evenAndOddHeaders`), notas de rodapé no fim da página de referência e campos `PAGE`, `NUMPAGES` e `PAGEREF`. |
@@ -53,7 +53,7 @@ A conversão segue um pipeline linear em `ream-core/src`; `lib.rs` orquestra o c
 |---|---|
 | `container.rs` · `xml.rs` | Leitura de entradas ZIP via `zip` (apenas recurso deflate) e auxiliares de percurso XML sobre `quick-xml`. |
 | `doc.rs` | Análise do corpo, tabelas, cabeçalhos/rodapés e notas em runs, parágrafos, linhas e seções. |
-| `styles.rs` · `theme.rs` | Cascata de estilos (cadeias `basedOn`, `docDefaults`, `tblStyle`) e resolução do `fontScheme` do `theme1.xml` por script. |
+| `styles.rs` · `theme.rs` | Cascata de estilos (cadeias `basedOn`, `docDefaults`, `pPr`/`rPr` de `tblStyle` e camadas condicionais `tblStylePr`) e resolução do esquema de fontes `theme1.xml` por sistema de escrita. |
 | `model.rs` | Estruturas de documento em memória compartilhadas pelo parser, motor de diagramação e escritor PDF. |
 | `numbering.rs` | Numeração de listas a partir de `word/numbering.xml`: busca de nível, mesclagem `lvlOverride`, estado dos contadores, modelos de rótulo, formatos numéricos e recuos de parágrafo. |
 | `font.rs` | Tabela de aliases, índice sob demanda do diretório de fontes, fallback de `rFonts`, busca por `themeFontLang` e métricas por face (`em_height`, `ascent`, `descender`, `line_gap`). |
@@ -102,8 +102,8 @@ Exemplo de saída de uma única execução (cada comando imprime uma linha com c
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92285 bytes  load=185.2ms(scan=6.7,read=120.9) parse=12.4ms layout=39.8ms
-  subset=3.7ms write=22.4ms total=269.1ms
+  font=91444 bytes pdf=92285 bytes  load=176.7ms(scan=6.9,read=111.1) parse=11.9ms layout=13.0ms
+  subset=3.2ms write=50.9ms total=262.8ms
 ```
 
 ### Uso como biblioteca
@@ -137,32 +137,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Métrica | Medido | Método |
 |---|---|---|
-| Binário de release reduzido | 837,120 B (817.5 KiB) | `cargo build --release` no Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Binário de release reduzido | 847,360 B (827.5 KiB) | `cargo build --release` no Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Crates normais diretos / externos | 4 / 16 | `cargo tree -p ream-core --edges normal` (excluindo o próprio `ream-core`) |
-| Pico de memória residente (`zh-10p`) | 145.7 MB | Máximo de `PeakWorkingSetSize` ao longo de 4 execuções de aquecimento e 10 medidas em `zh-10p`, fontes padrão; inclui faces bold/itálico pré-carregadas |
-| Tempo de relógio do processo (18 amostras manuais) | 195.6–277.7 ms | Mediana do tempo real de processo por amostra em 10 execuções após 4 de aquecimento, incluindo criação e saída do processo |
+| Pico de memória residente (`zh-10p`) | 145.9 MB | Máximo de `PeakWorkingSetSize` ao longo de 4 execuções de aquecimento e 10 medidas em `zh-10p`, fontes padrão; inclui faces bold/itálico pré-carregadas |
+| Tempo de relógio do processo (18 amostras manuais) | 219.2–269.6 ms | Mediana do tempo real de processo por amostra em 10 execuções após 4 de aquecimento, incluindo criação e saída do processo |
 | Razão de bytes `pdf` / `docx` (mediana / total) | 0.47 / 0.63 | Razão de bytes `pdf/docx` sobre os 115 arquivos válidos do corpus (mediana e total); razão máxima por arquivo 4.80 |
 
 ### Tempos por etapa
 
 | Amostra | Páginas / glifos | Carga (leit.), ms | Parse, ms | Diagram., ms | Subconj., ms | Escrita, ms | Total, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 178.2 (115.9) | 14.8 | 11.95 | 3.65 | 22.6 | **251.4** |
-| `zh-toc` | 7 / 5,600 | 166.2 (17.9) | 3.7 | 3.35 | 0.7 | 5.5 | **185.3** |
-| `zh-sections` | 5 / 2,349 | 174.8 (116.5) | 12.7 | 1 | 0.5 | 3.4 | **199.2** |
-| `zh-table` | 2 / 1,067 | 170.3 (111.3) | 12.2 | 1.1 | 0.8 | 3.8 | **194.0** |
-| `zh-sample` | 1 / 898 | 157.2 (10.8) | 0.6 | 0.4 | 3.2 | 10.0 | **177.2** |
+| `zh-10p` | 14 / 12,572 | 175.6 (112.1) | 9.8 | 10.85 | 3.15 | 23.4 | **235.7** |
+| `zh-toc` | 7 / 5,600 | 178.2 (18.4) | 3.5 | 3.4 | 0.7 | 5.3 | **196.9** |
+| `zh-sections` | 5 / 2,349 | 207.2 (136.7) | 10.3 | 1.05 | 0.5 | 5.1 | **231.9** |
+| `zh-table` | 2 / 1,067 | 180.4 (115.0) | 9.6 | 1.1 | 0.85 | 3.4 | **202.1** |
+| `zh-sample` | 1 / 898 | 170.5 (12.2) | 0.7 | 0.45 | 3.2 | 11.0 | **194.0** |
 
-Mediana de 10 execuções medidas após 4 de aquecimento no Windows com resolução padrão de fontes (sem `--font`). O carregamento das fontes domina o tempo: `load` inclui a leitura do índice de fontes e dos arquivos de face, e os parênteses mostram só a leitura de disco. O layout puro do `zh-10p` (14 páginas) leva 11.95 ms. `total` é o tempo total do motor e inclui também a cobertura de fontes e a resolução de slots de caracteres não listados em colunas próprias.
+Mediana de 10 execuções medidas após 4 de aquecimento no Windows com resolução padrão de fontes (sem `--font`). O carregamento das fontes domina o tempo: `load` inclui a leitura do índice de fontes e dos arquivos de face, e os parênteses mostram só a leitura de disco. O layout puro do `zh-10p` (14 páginas) leva 10.85 ms. `total` é o tempo total do motor e inclui também a cobertura de fontes e a resolução de slots de caracteres não listados em colunas próprias.
 
 ### Fidelidade ao Word e corpus
 
 | Conjunto | Resultado |
 |---|---|
-| Conjunto manual (18 amostras com PDF de referência do Word) | **18/18** contagens de páginas iguais às do Word; sobreposição média por página de caracteres não brancos **99.86%** (17/18 em 100.00%, `zh-table` 97.53%) |
-| Corpus público (128 arquivos Apache POI / ClusterFuzz) | **115** convertidos para PDFs válidos (`pdf-fail=0`, zero pânicos); **13** arquivos ClusterFuzz malformados rejeitados na análise de EOCD/CDFH do ZIP; **173.9 ms** de tempo médio de motor por arquivo |
-| Subconjunto do corpus com PDF do Word (15 documentos) | **15/15** contagens de páginas iguais às do Word; média das sobreposições médias por documento **99.08%** |
-| `bug65649` (15 `sectPr`, 21 tabelas) | **177/177** páginas; `ЛОКАЛЬНАЯ СМЕТА № 1–5` começam nas páginas exatas do Word (22, 35, 53, 70, 78) e a n.º 6 começa na página 87 (Word: 88); sobreposição média por página **95.24%** |
+| Conjunto manual (18 amostras com PDF de referência do Word) | 18/18 contagens de páginas iguais às do Word; sobreposição média por página de caracteres não brancos **100.00%** (18/18 documentos com 100.00% em todas as páginas) |
+| Corpus público (128 arquivos Apache POI / ClusterFuzz) | **115** convertidos para PDFs válidos (`pdf-fail=0`, zero pânicos); **13** arquivos ClusterFuzz malformados rejeitados na análise de EOCD/CDFH do ZIP; **178.6 ms** de tempo médio de motor por arquivo |
+| Subconjunto do corpus com PDF do Word (15 documentos) | **15/15** contagens de páginas iguais às do Word; sobreposição média de caracteres por documento **99.08%** (`55966` fica em 90.98% devido à substituição do texto de espaço reservado `w:showingPlcHdr` na exportação do Word; ver Known gaps) |
+| `bug65649` (15 `sectPr`, 21 tabelas) | **177/177** páginas; `ЛОКАЛЬНАЯ СМЕТА № 1–5` começam nas páginas exatas do Word (22, 35, 53, 70, 78) e a n.º 6 começa na página 87 (Word: 88); sobreposição média por página **95.28%** |
 | Determinismo da saída (SHA-256 do PDF) | **18/18** com o mesmo SHA-256 em duas execuções consecutivas com fontes padrão |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -208,18 +208,18 @@ A altura da linha depende apenas das métricas da fonte e de `w:spacing`, sem de
 - **Fonte mais alta da linha**: a altura natural da linha pega o maior `size × base_lh` entre seus glifos, logo linhas só latinas num parágrafo CJK ficam mais baixas. Parágrafos vazios pegam o tamanho da marca de parágrafo (`w:pPr/w:rPr`).
 - **`docGrid` (`type="lines"`)**: `snap` arredonda para cima até o próximo múltiplo inteiro de `linePitch`. Numa grade de 18 pt com SimSun de 11 pt, simples, 1.5 e duplo avançam 18, 27 e 36 pt; Microsoft YaHei de 10.5 pt numa grade de 15.55 pt ocupa dois passos (31.1 pt) nos três fatores. Um `docGrid` com `linePitch` mas sem `w:type` não prende à grade.
 - **Quebras de página**: o controle de viúvas e órfãs mantém pelo menos duas linhas de cada lado da quebra. `w:keepLines` move o parágrafo que cabe numa página inteiro para a página seguinte; `w:keepNext` une a última linha do parágrafo à primeira do bloco seguinte, com previsão de quebra de cadeia quando o próximo parágrafo, por suas próprias regras de `keepNext` ou viúvas, não colocaria nenhuma linha na página atual (verificação par a par evita que documentos com `keepNext` em quase todos os parágrafos se esvaziem em cascata). Na mesma página, parágrafos adjacentes se separam por `max(prev.after, next.before)`.
-- **Fluxo de tabelas**: linhas se dividem conforme o espaço restante no rodapé, salvo `cantSplit` ou `exact` `trHeight` (mudam inteiras a menos que sejam mais altas que a página). Linhas iniciais `tblHeader` se repetem em cada página. A entrelinha do `pPr` de `tblStyle` sobrepõe `docDefaults`, salvo se o parágrafo ou seu `pStyle` definir `w:line`.
+- **Fluxo de tabelas**: sem `cantSplit` ou `trHeight` `exact`, as linhas dividem-se no fim da página em fronteiras de linhas inteiras dentro do espaço restante após o preenchimento superior/inferior da célula (a linha inteira vai para a página seguinte, salvo se for mais alta que uma página). Se o primeiro trecho de uma linha na página não comportar pelo menos uma linha em cada célula que ainda tem linhas, o trecho inteiro passa para a página seguinte em vez de cortar a primeira faixa de linhas; se uma linha for mais alta que toda a área de texto, ainda assim avança uma linha por célula pendente a cada passagem para que a paginação sempre termine. As primeiras linhas `tblHeader` repetem-se em cada página. `before`/`after` e espaçamento entre linhas do `pPr` do estilo de tabela substituem `docDefaults`, salvo se o parágrafo ou seu `pStyle` declarar a mesma propriedade, e o `after` do último parágrafo da célula soma-se à altura da linha.
 - **Líderes e linhas de base**: `w:leader="dot"` anda numa grade ancorada na origem da página `x=0` com passo `round(advance × 20) / 20` pt, e cada ponto termina antes do alvo. Em células de tabela, a linha de base fica a `max((font_lh + ascent − descent) / 2, ascent)` abaixo do topo da caixa de linha.
 
 ## Lacunas conhecidas
 
 | Área | Estado |
 |---|---|
-| Posição das seções em `bug65649` | O total de páginas corresponde ao Word (177 páginas) e as seções 1–5 começam nas páginas do Word (22, 35, 53, 70, 78), mas a seção 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) começa na página 87 em vez da página 88 do Word (sobreposição média por página 95.24%). |
+| Posição das seções em `bug65649` | O total de páginas corresponde ao Word (177 páginas) e as seções 1–5 começam nas páginas do Word (22, 35, 53, 70, 78), mas a seção 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) começa na página 87 em vez da página 88 do Word (sobreposição média por página 95.28%). |
 | Notas de rodapé em tabelas | Referências de notas de rodapé dentro de células de tabela não entram na área de notas de rodapé da página. |
-| Posição vertical de tabelas (`zh-table`) | Uma linha de tabela de 25 caracteres fica no fim da página 1 no Ream e no início da página 2 no Word (sobreposição de 98.09% na página 1 e média de 97.53% no documento com 2/2 páginas iguais). |
+| Controles de conteúdo com texto de espaço reservado (`w:sdt`) | Controles com `w:showingPlcHdr` desenham seus runs `sdtContent` armazenados em vez de substituí-los pelo texto do glossário de espaço reservado, enquanto a exportação PDF pela interface do Word troca o segundo controle em `55966` pela cadeia de espaço reservado (correspondência de 1/1 página, sobreposição de 90.98%). |
 | Larguras de coluna | Tabelas manuais de largura fixa (`zh-table`, `zh-table2`) posicionam bordas de coluna a no máximo 0.11 pt do Word; autoajuste de colunas pelo conteúdo não está implementado e tabelas de largura automática são resolvidas por `tblGrid` e `tcW` (deslocamento de borda de coluna de até 5.7 pt na página 100 de `bug65649`). |
-| Linha de base do cabeçalho | As linhas de base de cabeçalho ficam acima das do Word: 2.5 pt em `zh-header` (51.38 contra 53.88 pt) e 0.12 pt em `zh-first-even` (44.88 contra 45.0 pt). |
+| Linha de base do cabeçalho | As linhas de base do cabeçalho ficam 0.02–2.09 pt acima das do Word nas amostras de referência (coordenada y a partir do topo da página no Ream frente ao Word: `zh-sections` 47.11 frente a 49.20 pt, `zh-header` 52.02 frente a 53.88 pt, `zh-first-even` 43.73 frente a 45.00 pt, `zh-header-logo` 56.50 frente a 56.52 pt); as do rodapé diferem por 0.64–0.81 pt. |
 | Marcas d'água e formas em cabeçalhos | Ignorados em vez de desenhados. |
 | Texto bidirecional e conformação complexa | Os caracteres mantêm a ordem do documento; texto em árabe e escrita indiana não é unido nem reordenado. |
 | `vMerge` dividido entre páginas | Fatias de `vMerge` atravessando quebra são colocadas pelo espaço restante, sem layout específico de continuação. |

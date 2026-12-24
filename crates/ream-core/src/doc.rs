@@ -18,6 +18,8 @@ struct ParaBuild {
     after: f32,
     line_rule: LineRule,
     line_explicit: bool,
+    before_explicit: bool,
+    after_explicit: bool,
     first_indent: f32,
     left_indent: f32,
     right_indent: f32,
@@ -26,6 +28,7 @@ struct ParaBuild {
     left_set: bool,
     first_set: bool,
     fmt: Format,
+    ppr_fmt: Format,
     runs: Vec<Run>,
     in_table: bool,
     contextual: bool,
@@ -40,9 +43,34 @@ struct ParaBuild {
 struct RunBuild {
     text: String,
     fmt: Format,
+    run_rpr: Format,
     link: Option<Box<str>>,
     page_ref: Option<Box<str>>,
     note: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct TblLook {
+    first_row: bool,
+    last_row: bool,
+    first_col: bool,
+    last_col: bool,
+    h_band: bool,
+    v_band: bool,
+}
+
+impl Default for TblLook {
+    fn default() -> Self {
+        // ECMA-376 default look `04A0`: firstRow, firstColumn and horizontal bands enabled.
+        TblLook {
+            first_row: true,
+            last_row: false,
+            first_col: true,
+            last_col: false,
+            h_band: true,
+            v_band: false,
+        }
+    }
 }
 
 struct TblBuild {
@@ -55,6 +83,7 @@ struct TblBuild {
     outer: Option<f32>,
     inner: Option<f32>,
     tbl_style: Option<String>,
+    look: TblLook,
 }
 
 impl TblBuild {
@@ -74,6 +103,111 @@ impl TblBuild {
             outer: None,
             inner: None,
             tbl_style: None,
+            look: TblLook::default(),
+        }
+    }
+}
+
+/// Applies `tblStylePr` and table style character and fill properties selected by `tblLook`.
+/// Paragraph style, paragraph mark `rPr`, character style and direct run `rPr` take precedence.
+fn apply_table_cond(table: &mut Table, style_id: Option<&str>, look: TblLook, styles: &StyleTable) {
+    let Some(sid) = style_id else {
+        return;
+    };
+    let conds = styles.resolve_conds(sid);
+    let tbl_rpr = styles.resolve_over(sid, &Format::default());
+    if conds.is_empty() && tbl_rpr == Format::default() {
+        return;
+    }
+    let total_rows = table.row_items.len();
+    if total_rows == 0 {
+        return;
+    }
+    let ncols = table
+        .row_items
+        .iter()
+        .map(|r| r.cells.iter().map(|c| c.span.max(1)).sum::<usize>())
+        .max()
+        .unwrap_or(table.cols.len())
+        .max(1);
+    let h_off = usize::from(look.first_row);
+    let h_end = total_rows.saturating_sub(h_off + usize::from(look.last_row));
+    let v_off = usize::from(look.first_col);
+    let v_end = ncols.saturating_sub(v_off + usize::from(look.last_col));
+
+    for (ri, row) in table.row_items.iter_mut().enumerate() {
+        let mut ci = 0usize;
+        for cell in &mut row.cells {
+            let span = cell.span.max(1);
+            let mut keys: Vec<&'static str> = Vec::with_capacity(8);
+            keys.push("wholeTable");
+            if look.v_band && v_end > v_off && ci >= v_off && ci < v_end {
+                keys.push(if (ci - v_off).is_multiple_of(2) {
+                    "band1Vert"
+                } else {
+                    "band2Vert"
+                });
+            }
+            if look.h_band && h_end > h_off && ri >= h_off && ri < h_end {
+                keys.push(if (ri - h_off).is_multiple_of(2) {
+                    "band1Horz"
+                } else {
+                    "band2Horz"
+                });
+            }
+            let first_col = look.first_col && ci == 0;
+            let last_col = look.last_col && ci + span >= ncols;
+            let first_row = look.first_row && ri == 0;
+            let last_row = look.last_row && ri + 1 == total_rows;
+            if first_col {
+                keys.push("firstCol");
+            }
+            if last_col {
+                keys.push("lastCol");
+            }
+            if first_row {
+                keys.push("firstRow");
+            }
+            if last_row {
+                keys.push("lastRow");
+            }
+            if first_row && first_col {
+                keys.push("nwCell");
+            }
+            if first_row && last_col {
+                keys.push("neCell");
+            }
+            if last_row && first_col {
+                keys.push("swCell");
+            }
+            if last_row && last_col {
+                keys.push("seCell");
+            }
+
+            let mut cc_fmt = Format::default();
+            let mut cs = None;
+            for key in keys {
+                if let Some(p) = conds.get(key) {
+                    cc_fmt.overlay(&p.fmt);
+                    if p.shade.is_some() {
+                        cs = p.shade;
+                    }
+                }
+            }
+            if cell.shade.is_none() {
+                cell.shade = cs;
+            }
+            for p in &mut cell.paras {
+                let mut layer = tbl_rpr.clone();
+                layer.overlay(&cc_fmt);
+                layer.overlay(&p.para_rpr);
+                for r in &mut p.runs {
+                    let mut f = layer.clone();
+                    f.overlay(&r.run_rpr);
+                    r.format.overlay(&f);
+                }
+            }
+            ci += span;
         }
     }
 }
@@ -235,6 +369,8 @@ impl State {
                     after: pd.after.unwrap_or(0.0),
                     line_rule: pd.line_rule.unwrap_or(LineRule::Auto),
                     line_explicit: false,
+                    before_explicit: false,
+                    after_explicit: false,
                     first_indent: pd.first_indent.unwrap_or(0.0),
                     left_indent: pd.left_indent.unwrap_or(0.0),
                     right_indent: pd.right_indent.unwrap_or(0.0),
@@ -243,6 +379,7 @@ impl State {
                     left_set: pd.left_indent.is_some(),
                     first_set: pd.first_indent.is_some(),
                     fmt: styles.base_format(),
+                    ppr_fmt: Format::default(),
                     runs: Vec::new(),
                     in_table: !self.tbls.is_empty(),
                     contextual: pd.contextual.unwrap_or(false),
@@ -258,7 +395,7 @@ impl State {
             b"pStyle" => {
                 if let Some(v) = attr(e, b"val") {
                     let pf = styles.resolve_para(&v);
-                    let style_line = styles.style_only_para(&v).line_rule;
+                    let s_only = styles.style_only_para(&v);
                     if let Some(pb) = self.para.as_mut() {
                         pb.fmt = styles.resolve(&v);
                         pb.style_id = Some(v);
@@ -268,7 +405,13 @@ impl State {
                         if let Some(x) = pf.after {
                             pb.after = x;
                         }
-                        if let Some(x) = style_line {
+                        if s_only.before.is_some() {
+                            pb.before_explicit = true;
+                        }
+                        if s_only.after.is_some() {
+                            pb.after_explicit = true;
+                        }
+                        if let Some(x) = s_only.line_rule {
                             pb.line_rule = x;
                             pb.line_explicit = true;
                         }
@@ -311,9 +454,11 @@ impl State {
                 if let Some(pb) = self.para.as_mut() {
                     if let Some(v) = twips(e, b"before") {
                         pb.before = v;
+                        pb.before_explicit = true;
                     }
                     if let Some(v) = twips(e, b"after") {
                         pb.after = v;
+                        pb.after_explicit = true;
                     }
                     if let Some(v) = attr(e, b"line").and_then(|v| v.parse::<f32>().ok()) {
                         let pt = v / 20.0;
@@ -421,6 +566,7 @@ impl State {
                 self.run = Some(RunBuild {
                     text: String::new(),
                     fmt: base,
+                    run_rpr: Format::default(),
                     link: self.cur_link.clone(),
                     page_ref: None,
                     note: None,
@@ -449,9 +595,19 @@ impl State {
                     if self.rpr_para {
                         if let Some(pb) = self.para.as_mut() {
                             pb.fmt = styles.resolve_over(&v, &pb.fmt);
+                            pb.ppr_fmt = styles.resolve_over(&v, &pb.ppr_fmt);
                         }
                     } else if let Some(rb) = self.run.as_mut() {
-                        rb.fmt = styles.resolve_over(&v, &rb.fmt);
+                        let mut f = styles.resolve_over(&v, &rb.fmt);
+                        let psid = self.para.as_ref().and_then(|p| p.style_id.as_deref());
+                        if styles.suppress_hyperlink_rstyle(psid, &v) {
+                            if let Some(pb) = self.para.as_ref() {
+                                f.color = pb.fmt.color;
+                                f.underline = pb.fmt.underline;
+                            }
+                        }
+                        rb.run_rpr = styles.resolve_over(&v, &rb.run_rpr);
+                        rb.fmt = f;
                     }
                 }
             }
@@ -460,9 +616,11 @@ impl State {
                 if self.rpr_para {
                     if let Some(pb) = self.para.as_mut() {
                         apply_rpr(&mut pb.fmt, name, e, &self.theme);
+                        apply_rpr(&mut pb.ppr_fmt, name, e, &self.theme);
                     }
                 } else if let Some(rb) = self.run.as_mut() {
                     apply_rpr(&mut rb.fmt, name, e, &self.theme);
+                    apply_rpr(&mut rb.run_rpr, name, e, &self.theme);
                 }
             }
             b"footnoteReference" => {
@@ -594,6 +752,33 @@ impl State {
             b"tblStyle" => {
                 if let Some(t) = self.tbls.last_mut() {
                     t.tbl_style = attr(e, b"val");
+                }
+            }
+            b"tblLook" => {
+                if let Some(t) = self.tbls.last_mut().filter(|t| t.row.is_none()) {
+                    let mut lk = t.look;
+                    if let Some(v) = attr(e, b"val").and_then(|v| {
+                        u32::from_str_radix(v.trim().trim_start_matches("0x"), 16).ok()
+                    }) {
+                        lk.first_row = v & 0x20 != 0;
+                        lk.last_row = v & 0x40 != 0;
+                        lk.first_col = v & 0x80 != 0;
+                        lk.last_col = v & 0x100 != 0;
+                        lk.h_band = v & 0x200 == 0;
+                        lk.v_band = v & 0x400 == 0;
+                    }
+                    let flag = |k: &[u8], cur: bool| match attr(e, k).as_deref() {
+                        Some("1") | Some("true") | Some("on") => true,
+                        Some("0") | Some("false") | Some("off") => false,
+                        _ => cur,
+                    };
+                    lk.first_row = flag(b"firstRow", lk.first_row);
+                    lk.last_row = flag(b"lastRow", lk.last_row);
+                    lk.first_col = flag(b"firstColumn", lk.first_col);
+                    lk.last_col = flag(b"lastColumn", lk.last_col);
+                    lk.h_band = !flag(b"noHBand", !lk.h_band);
+                    lk.v_band = !flag(b"noVBand", !lk.v_band);
+                    t.look = lk;
                 }
             }
             b"tcW" => {
@@ -886,6 +1071,7 @@ impl State {
                     Some(pb) => pb.runs.push(Run {
                         text: String::new(),
                         format: fmt,
+                        run_rpr: Format::default(),
                         link: None,
                         page_ref: None,
                         note: None,
@@ -923,6 +1109,7 @@ impl State {
                         pb.runs.push(Run {
                             text: rb.text,
                             format: rb.fmt,
+                            run_rpr: rb.run_rpr,
                             image: None,
                             link: rb.link,
                             page_ref: rb.page_ref,
@@ -960,29 +1147,44 @@ impl State {
                             .runs
                             .iter()
                             .all(|r| r.text.is_empty() && r.image.is_none());
-                    // A table style's `pPr` line spacing overrides `docDefaults` inside its cells,
-                    // unless the paragraph itself or its paragraph style set `w:line`.
+                    // A table style's `pPr` overrides `docDefaults` inside its cells unless the
+                    // paragraph or its `pStyle` declares the same property.
+                    let mut before = pb.before;
+                    let mut after = pb.after;
                     let mut line_rule = pb.line_rule;
-                    if pb.in_table && !pb.line_explicit {
+                    if pb.in_table {
                         if let Some(tb) = self.tbls.iter().rev().find(|t| t.cell.is_some()) {
                             let tsid = tb
                                 .tbl_style
                                 .clone()
                                 .or_else(|| styles.default_table.clone());
                             if let Some(tsid) = tsid {
-                                if let Some(lr) = styles.style_only_para(&tsid).line_rule {
+                                let tp = styles.style_only_para(&tsid);
+                                if let Some(lr) = tp.line_rule.filter(|_| !pb.line_explicit) {
                                     line_rule = lr;
+                                }
+                                if let Some(v) = tp.before.filter(|_| !pb.before_explicit) {
+                                    before = v;
+                                }
+                                if let Some(v) = tp.after.filter(|_| !pb.after_explicit) {
+                                    after = v;
                                 }
                             }
                         }
                     }
                     let (num_id, num_ilvl, left_set, first_set) =
                         (pb.num_id, pb.num_ilvl, pb.left_set, pb.first_set);
+                    let mut para_rpr = pb
+                        .style_id
+                        .as_deref()
+                        .map(|id| styles.resolve_over(id, &Format::default()))
+                        .unwrap_or_default();
+                    para_rpr.overlay(&pb.ppr_fmt);
                     let mut p = Paragraph {
                         style_id: pb.style_id,
                         align: pb.align,
-                        before: pb.before,
-                        after: pb.after,
+                        before,
+                        after,
                         line_rule,
                         first_indent: pb.first_indent,
                         left_indent: pb.left_indent,
@@ -1001,6 +1203,7 @@ impl State {
                         },
                         bookmarks: pb.bookmarks,
                         mark: pb.fmt,
+                        para_rpr,
                     };
                     if !only_break {
                         if let Some(ns) = self.num_state.as_mut() {
@@ -1050,7 +1253,10 @@ impl State {
                 }
             }
             b"tbl" => {
-                let last = self.tbls.pop();
+                let mut last = self.tbls.pop();
+                if let Some(t) = last.as_mut() {
+                    apply_table_cond(&mut t.table, t.tbl_style.as_deref(), t.look, styles);
+                }
                 match last {
                     Some(mut t) if self.tbls.is_empty() => {
                         t.table.border = Border {

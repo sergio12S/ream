@@ -35,7 +35,7 @@ The 19 `.docx` files directly in `samples/manual/` are the primary comparison se
 
 `samples/manual/src/` holds the XML package source of `zh-sample.docx`: edit `src/word/document.xml`, repack the contents of `src/` into a ZIP and rename it to `.docx` to rebuild that fixture.
 
-Current measurements with default font resolution on Windows (release CLI compared against `samples/word-ref/manual/`): 18/18 compared page counts match Word, mean per-page non-whitespace character overlap is 99.86% (17/18 at 100.00%; `zh-table` is 97.53% because one table row of 25 non-whitespace characters is placed at the bottom of page 1 instead of the top of page 2). All 18 fixtures produce byte-identical PDFs across consecutive runs.
+Current measurements with default font resolution on Windows (release CLI compared against `samples/word-ref/manual/`): all 18/18 compared page counts match Word, and mean per-page non-whitespace character overlap is 100.00% (18/18 fixtures at 100.00% on every page). All 18 fixtures produce byte-identical PDFs across consecutive runs.
 
 ## word-ref/
 

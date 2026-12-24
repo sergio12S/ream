@@ -13,12 +13,21 @@ pub enum StyleKind {
     Other,
 }
 
+/// Conditional formatting inside `w:tblStylePr`; `fmt` cascades by layer and `shade` is paint-only.
+#[derive(Debug, Clone, Default)]
+pub struct CondProps {
+    pub fmt: Format,
+    pub shade: Option<u32>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct StyleDef {
+    pub name: Option<String>,
     pub based_on: Option<String>,
     pub fmt: Format,
     pub para: ParaFormat,
     pub kind: Option<StyleKind>,
+    pub conds: HashMap<String, CondProps>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -115,6 +124,21 @@ impl StyleTable {
         out
     }
 
+    /// Word paints TOC entries in the TOC paragraph style, ignoring Hyperlink rStyle ink and underline.
+    pub fn suppress_hyperlink_rstyle(&self, para_style: Option<&str>, char_style: &str) -> bool {
+        let name_of = |id: &str| self.defs.get(id).and_then(|d| d.name.as_deref());
+        let toc = para_style
+            .and_then(name_of)
+            .map(str::to_ascii_lowercase)
+            .is_some_and(|n| {
+                n.strip_prefix("toc ")
+                    .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+            });
+        let link = name_of(char_style).is_some_and(|n| n.eq_ignore_ascii_case("Hyperlink"))
+            || (name_of(char_style).is_none() && char_style.eq_ignore_ascii_case("Hyperlink"));
+        toc && link
+    }
+
     /// Character format for a run that names no `rStyle` and inherits no paragraph style.
     pub fn base_format(&self) -> Format {
         match &self.default_para {
@@ -155,6 +179,37 @@ impl StyleTable {
         }
         out
     }
+
+    /// Table conditional styles along `basedOn` from root to leaf; child properties win within each region.
+    pub fn resolve_conds(&self, id: &str) -> HashMap<String, CondProps> {
+        let mut chain = Vec::new();
+        let mut cur = Some(id.to_string());
+        let mut depth = 0;
+        while let Some(c) = cur {
+            if depth > 12 {
+                break;
+            }
+            match self.defs.get(&c) {
+                Some(d) => {
+                    chain.push(&d.conds);
+                    cur = d.based_on.clone();
+                }
+                None => break,
+            }
+            depth += 1;
+        }
+        let mut out: HashMap<String, CondProps> = HashMap::new();
+        for m in chain.into_iter().rev() {
+            for (k, v) in m {
+                let e = out.entry(k.clone()).or_default();
+                e.fmt.overlay(&v.fmt);
+                if v.shade.is_some() {
+                    e.shade = v.shade;
+                }
+            }
+        }
+        out
+    }
 }
 
 struct Ctx {
@@ -164,6 +219,9 @@ struct Ctx {
     in_ppr: bool,
     in_numpr: bool,
     cur: Option<(String, StyleDef)>,
+    /// Active `tblStylePr` region type while collecting its conditional properties.
+    cur_cond: Option<(String, CondProps)>,
+    cond_rpr: bool,
     depth: usize,
 }
 
@@ -244,6 +302,27 @@ fn local_end(q: &[u8]) -> Vec<u8> {
 }
 
 fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart<'_>) {
+    if name == b"tblStylePr" {
+        ctx.cur_cond = attr(e, b"type").map(|ty| (ty, CondProps::default()));
+        ctx.cond_rpr = false;
+        return;
+    }
+    if let Some((_, cp)) = ctx.cur_cond.as_mut() {
+        match name {
+            b"rPr" => ctx.cond_rpr = true,
+            b"shd" if !ctx.cond_rpr && attr(e, b"val").as_deref() != Some("nil") => {
+                cp.shade = attr(e, b"fill")
+                    .filter(|v| v != "auto")
+                    .and_then(|v| parse_color(&v));
+            }
+            _ if ctx.cond_rpr => {
+                let theme = ctx.theme.clone();
+                apply_rpr(&mut cp.fmt, name, e, &theme);
+            }
+            _ => {}
+        }
+        return;
+    }
     match name {
         b"rPrDefault" => ctx.in_defaults = true,
         b"pPrDefault" => ctx.in_ppr = true,
@@ -298,10 +377,12 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
             ctx.cur = Some((
                 id,
                 StyleDef {
+                    name: None,
                     based_on: None,
                     fmt: Format::default(),
                     para: ParaFormat::default(),
                     kind,
+                    conds: HashMap::new(),
                 },
             ));
             ctx.depth += 1;
@@ -309,6 +390,11 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
         b"basedOn" => {
             if let (Some((_, d)), Some(v)) = (ctx.cur.as_mut(), attr(e, b"val")) {
                 d.based_on = Some(v);
+            }
+        }
+        b"name" if !ctx.in_ppr && ctx.depth == 1 => {
+            if let (Some((_, d)), Some(v)) = (ctx.cur.as_mut(), attr(e, b"val")) {
+                d.name = Some(v);
             }
         }
         b"spacing" | b"ind" | b"jc" | b"contextualSpacing" | b"widowControl" | b"keepNext"
@@ -341,20 +427,39 @@ pub fn parse_styles(xml: &str, theme: &Theme) -> StyleTable {
         in_ppr: false,
         in_numpr: false,
         cur: None,
+        cur_cond: None,
+        cond_rpr: false,
         depth: 0,
     };
     let mut r = reader(xml);
     while let Ok(ev) = r.read_event() {
         match ev {
-            Event::Start(e) | Event::Empty(e) => {
+            Event::Start(e) => {
                 let name = e.local_name().as_ref().to_vec();
                 on_element(&mut table, &mut ctx, &name, &e);
+            }
+            Event::Empty(e) => {
+                if e.local_name().as_ref() != b"tblStylePr" {
+                    let name = e.local_name().as_ref().to_vec();
+                    let cond_rpr = ctx.cond_rpr;
+                    on_element(&mut table, &mut ctx, &name, &e);
+                    ctx.cond_rpr = cond_rpr;
+                }
             }
             Event::End(e) => {
                 let name = local_end(e.name().as_ref());
                 match name.as_slice() {
                     b"rPrDefault" => ctx.in_defaults = false,
                     b"pPrDefault" => ctx.in_ppr = false,
+                    b"tblStylePr" => {
+                        if let Some((ty, cp)) = ctx.cur_cond.take() {
+                            if let Some((_, d)) = ctx.cur.as_mut() {
+                                d.conds.insert(ty, cp);
+                            }
+                        }
+                        ctx.cond_rpr = false;
+                    }
+                    b"rPr" => ctx.cond_rpr = false,
                     b"pPr" => {
                         ctx.in_ppr = false;
                         ctx.in_numpr = false;
@@ -410,9 +515,12 @@ pub fn apply_rpr(fmt: &mut Format, name: &[u8], e: &BytesStart<'_>, theme: &Them
         }
         b"color" => {
             if let Some(v) = attr(e, b"val") {
-                if v != "auto" {
-                    fmt.color = parse_color(&v);
-                }
+                // Explicit `auto` breaks color inheritance from a base style; None keeps inheriting.
+                fmt.color = if v == "auto" {
+                    Some(0)
+                } else {
+                    parse_color(&v)
+                };
             }
         }
         b"rFonts" => {

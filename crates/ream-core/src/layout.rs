@@ -50,6 +50,8 @@ pub struct Glyph {
     pub rise: f32,
     /// Footnote number whose reference mark this glyph is, or `NO_NOTE`.
     pub note: u16,
+    /// Text fill color 0xRRGGBB; `None` paints default black.
+    pub color: Option<u32>,
 }
 
 /// Hyperlink targets of the document, indexed by `Glyph::link`.
@@ -658,6 +660,7 @@ fn wrap_runs(
                                             link,
                                             rise: 0.0,
                                             note: NO_NOTE,
+                                            color: run.format.color,
                                         });
                                     }
                                 }
@@ -679,6 +682,7 @@ fn wrap_runs(
                                             link,
                                             rise: 0.0,
                                             note: NO_NOTE,
+                                            color: run.format.color,
                                         });
                                     }
                                 }
@@ -878,6 +882,7 @@ fn wrap_runs(
                         link: carry.link,
                         rise: carry.rise,
                         note: carry.note,
+                        color: carry.color,
                     });
                     x += carry.adv;
                 } else {
@@ -921,6 +926,7 @@ fn wrap_runs(
                 link,
                 rise,
                 note,
+                color: run.format.color,
             });
             // Break before a space and drop it; Han characters and hyphens break after.
             if hanging {
@@ -1756,7 +1762,9 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     width: (w - c_l - c_r - edge_inset).max(1.0),
                 });
             }
-            let content_h: f32 = lines.iter().map(|cl| cl.raw.lh).sum();
+            let lines_h: f32 = lines.iter().map(|cl| cl.raw.lh).sum();
+            let trailing_after = cell.paras.last().map(|p| p.after.max(0.0)).unwrap_or(0.0);
+            let content_h = lines_h + trailing_after;
 
             boxes.push(CellBox {
                 x,
@@ -1957,7 +1965,9 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             );
             ctx.y -= row_h;
         } else {
-            // Rows may split: cut by remaining space; slices share the row borders and shading.
+            // Rows may split: cut at whole lines inside the remaining space; slices share row borders.
+            let mut retried = false;
+            let mut placed_h = 0.0f32;
             loop {
                 let remaining: usize = boxes
                     .iter()
@@ -1967,53 +1977,60 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 if remaining == 0 {
                     break;
                 }
-                let avail = ctx.y - ctx.limit();
+                let avail = (ctx.y - ctx.limit()).max(0.0);
                 let pad = pad_tb * 2.0;
-                // Space too small for even the shortest line: skip slicing and lay out after the page break.
-                let need = boxes
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, b)| cursors[*i] < b.lines.len())
-                    .map(|(i, b)| b.lines[cursors[i]].raw.lh)
-                    .fold(f32::INFINITY, f32::min);
-                if avail - pad < need && (!ctx.lines.is_empty() || !ctx.rects.is_empty()) {
-                    new_page(ctx, tbl, &head_rows, cols_total);
-                    continue;
-                }
+                let budget = (avail - pad).max(0.0);
                 let mut takes = vec![0usize; boxes.len()];
-                let mut seg_inner = 0.0f32;
+                let mut heights = vec![0.0f32; boxes.len()];
                 for (i, b) in boxes.iter().enumerate() {
                     let mut h = 0.0f32;
-                    let mut n = 0usize;
-                    while cursors[i] + n < b.lines.len() {
-                        let lh = b.lines[cursors[i] + n].raw.lh;
-                        if h + lh > (avail - pad).max(lh) && n > 0 {
+                    while cursors[i] + takes[i] < b.lines.len() {
+                        let lh = b.lines[cursors[i] + takes[i]].raw.lh;
+                        if h + lh > budget + 0.01 {
                             break;
                         }
                         h += lh;
-                        n += 1;
-                        if h >= avail - pad {
-                            break;
-                        }
+                        takes[i] += 1;
                     }
-                    takes[i] = n;
-                    seg_inner = seg_inner.max(h);
+                    heights[i] = h;
                 }
-                if takes.iter().all(|t| *t == 0) {
-                    let first = boxes
+                // The first line band of a row stays whole across cells; never cut inside line one.
+                let first_seg = cursors.iter().all(|&c| c == 0);
+                let orphan_first = first_seg
+                    && boxes
                         .iter()
                         .enumerate()
-                        .find(|(i, b)| cursors[*i] < b.lines.len())
-                        .map(|(i, _)| i);
-                    match first {
-                        Some(i) => {
-                            takes[i] = 1;
-                            seg_inner = boxes[i].lines[cursors[i]].raw.lh;
-                        }
-                        None => break,
+                        .any(|(i, b)| cursors[i] < b.lines.len() && takes[i] == 0);
+                let all_zero = takes.iter().all(|&t| t == 0);
+                let seg_inner = if all_zero || orphan_first {
+                    if !retried {
+                        retried = true;
+                        new_page(ctx, tbl, &head_rows, cols_total);
+                        continue;
                     }
-                }
-                let seg_h = seg_inner + pad;
+                    // Fresh page still cannot hold one line (line taller than the text area): force one.
+                    let mut mx = 0.0f32;
+                    for (i, b) in boxes.iter().enumerate() {
+                        if cursors[i] < b.lines.len() {
+                            takes[i] = 1;
+                            mx = mx.max(b.lines[cursors[i]].raw.lh);
+                        }
+                    }
+                    mx
+                } else {
+                    heights.iter().cloned().fold(0.0f32, f32::max)
+                };
+                // The final slice still honors the row's minimum height (`atLeast` trHeight) and bottom rule.
+                let base_h = seg_inner + pad;
+                let finished = boxes
+                    .iter()
+                    .enumerate()
+                    .all(|(i, b)| cursors[i] + takes[i] >= b.lines.len());
+                let seg_h = if finished {
+                    (row_h - placed_h).max(base_h)
+                } else {
+                    base_h
+                };
                 place_segment(
                     ctx,
                     tbl,
@@ -2025,6 +2042,8 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     false,
                 );
                 ctx.y -= seg_h;
+                placed_h += seg_h;
+                retried = false;
             }
         }
     }
@@ -2090,6 +2109,7 @@ fn place_segment(
                         link: g.link,
                         rise: g.rise,
                         note: g.note,
+                        color: g.color,
                     });
                 }
             }
@@ -2959,7 +2979,7 @@ pub fn layout(
         (lines, images)
     };
 
-    // Header box top and footer box bottom sit at the header/footer distance; the baseline then drops by the split gap inside the box.
+    // Header lines keep the spacing produced inside the header box; footer bottom sits at footer_dist.
     let asc = ascent.first().copied().unwrap_or(0.75);
     let gap = (base_lh.first().copied().unwrap_or(1.0) - 1.0) / 2.0;
     // First uses first only with `titlePg`; even pages use even only with document-level `evenAndOddHeaders`.
@@ -2978,20 +2998,13 @@ pub fn layout(
         let pw = setup.body_width();
         let sec = doc.sections.get(p.sec);
         if let Some(k) = sec.and_then(|s| pick(s.header_slot, s.title_pg, i)) {
-            let (mut ls, im) = region(
+            let (ls, im) = region(
                 doc.headers[k].blocks.as_slice(),
                 setup.height - setup.header_dist,
                 nums,
                 pw,
                 &setup,
             );
-            // Shift as a block: the first line sits at the header distance, later lines keep their offsets.
-            if let Some(l) = ls.first() {
-                let delta = setup.height - setup.header_dist - l.baseline - l.size * (asc + gap);
-                for l in ls.iter_mut() {
-                    l.baseline += delta;
-                }
-            }
             stats.images += im.len();
             p.lines.extend(ls);
             p.images.extend(im);

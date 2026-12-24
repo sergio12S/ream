@@ -80,6 +80,8 @@ impl Format {
 pub struct Run {
     pub text: String,
     pub format: Format,
+    /// Character properties declared by this run's `rStyle` chain and direct `w:rPr`.
+    pub run_rpr: Format,
     /// Inline image; when set, `text` is empty and the run occupies the image width.
     pub image: Option<Image>,
     /// External target of a `w:hyperlink` run, emitted as a PDF link annotation.
@@ -204,6 +206,8 @@ pub struct Paragraph {
     pub keep_lines: bool,
     /// Paragraph-mark `w:rPr` (`w:pPr/w:rPr` over the style defaults); sizes blank paragraphs.
     pub mark: Format,
+    /// Character properties declared by `pStyle`'s `basedOn` chain and `w:pPr/w:rPr`, excluding `docDefaults`.
+    pub para_rpr: Format,
     /// `w:autoSpaceDE` and `w:autoSpaceDN`, on by default: a quarter em between Han and Latin text.
     pub auto_space: bool,
     pub tabs: Vec<TabStop>,

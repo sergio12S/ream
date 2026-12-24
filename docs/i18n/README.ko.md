@@ -8,7 +8,7 @@
 
 순수 Rust 레이아웃 엔진, TrueType/CFF 서브셋터, PDF 1.7 라이터 — Office, LibreOffice, 브라우저 런타임이 필요 없다.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-817.5%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-827.5%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어**<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream은 **837,120 B(817.5 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
+Ream은 **847,360 B(827.5 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -30,9 +30,9 @@ Ream은 **837,120 B(817.5 KiB)** 크기의 단일 스트립 릴리스 바이너�
 | 영역 | 지원 내용 |
 |---|---|
 | 문서 구조 | `sectPr`로 섹션별 용지 크기·여백·방향 변경, `docDefaults` 및 `basedOn`을 따라 상속되는 단락·글자·표 스타일. |
-| 글자 스타일 | 라틴·CJK·다국어 run의 글자 크기, 색상, 굵게, 기울임, `w:caps`, 밑줄, 취소선. 실제 굵은/기울임 글꼴 파일을 우선 사용하고 없으면 PDF 채움+선 그리기와 기울임 변환으로 보완합니다. |
+| 글자 스타일 | 라틴·CJK·다국어 run의 글자 크기, `w:color`(`auto`로 스타일 색상 상속 차단), 굵게, 기울임, `w:caps`, 밑줄, 취소선. 색상은 글리프 채움, 합성 굵게 윤곽선, 장식선에 모두 적용되며 실제 굵은/기울임 글꼴 파일이 있으면 우선 사용하고 없으면 PDF 윤곽선과 기울임 변환으로 보완합니다. |
 | 타이포그래피와 문자 체계 | 글자별 CJK/라틴 슬롯 선택, `rFonts`와 `theme1.xml` `fontScheme`(`themeFontLang` 스크립트 글꼴 포함), 동아시아 금칙 규칙, `autoSpaceDE`/`autoSpaceDN`의 1/4 em 자동 간격. |
-| 표 | `tblStyle`과 기본 표 스타일 상속, `gridSpan`, `vMerge`, 변별 `tcBorders`(`nil` 포함), `tcMar`/`tblCellMar`, 셀 음영, `trHeight`(`atLeast`/`exact`), `cantSplit`, `tblHeader` 머리글 행 반복. |
+| 표 | 표 스타일 `pPr` 간격 캐스케이드, `tblLook`으로 선택되는 `tblStylePr` 조건부 문자 서식과 셀 음영(`wholeTable`, 행/열 밴드, 첫/마지막 행과 열, 네 모서리 셀), `gridSpan`, `vMerge`, `nil`을 포함한 가장자리별 `tcBorders`, `tcMar`/`tblCellMar`, `trHeight`(`atLeast`/`exact`), `cantSplit`, `tblHeader` 머리글 행 반복. |
 | 목록과 번호 매기기 | `word/numbering.xml`의 `abstractNum`/`num` 수준, `lvlOverride` 병합, `w:numPr` 레이블 템플릿, 들여쓰기와 `suff` 구분자. `decimal`, `decimalZero`, 대소문자 `Letter`, 대소문자 `Roman`, `ordinal` 형식을 지원합니다. |
 | 간격과 페이지 나눔 | `w:spacing` `auto`/`atLeast`/`exact`, `docGrid`(`type="lines"`) 행 간격 스냅, 미말이띄기·고아행 제어, `w:keepNext`·`w:keepLines` 페이지 유지, 같은 페이지 인접 문단 사이 `max(after, before)`, 왼쪽/중앙/오른쪽/양쪽 맞춤, 탭과 점선 리더. |
 | 머리글·바닥글과 필드 | 기본·첫 페이지·짝수/홀수 페이지 머리글과 바닥글(`titlePg`, `evenAndOddHeaders`), 참조 페이지 하단에 배치되는 각주, `PAGE`·`NUMPAGES`·`PAGEREF` 필드. |
@@ -53,7 +53,7 @@ Ream은 **837,120 B(817.5 KiB)** 크기의 단일 스트립 릴리스 바이너�
 |---|---|
 | `container.rs` · `xml.rs` | `zip`(deflate 기능만 활성화)을 통한 ZIP 항목 읽기와 `quick-xml` 기반 XML 순회 헬퍼. |
 | `doc.rs` | 본문, 표, 머리글·바닥글, 각주 XML을 run, 단락, 행, 섹션으로 파싱. |
-| `styles.rs` · `theme.rs` | 스타일 캐스케이드(`basedOn` 체인, `docDefaults`, `tblStyle`)와 `theme1.xml`의 스크립트별 글꼴 스킴 해석. |
+| `styles.rs` · `theme.rs` | 스타일 캐스케이드(`basedOn` 체인, `docDefaults`, `tblStyle`의 `pPr`/`rPr` 및 `tblStylePr` 조건 계층)와 문자 체계별 `theme1.xml` 글꼴 구성 해석. |
 | `model.rs` | 파서, 레이아웃 엔진, PDF 라이터가 공유하는 메모리상 문서 구조. |
 | `numbering.rs` | `word/numbering.xml` 목록 번호 해석: 수준 조회, `lvlOverride` 병합, 카운터 상태, 레이블 템플릿, 숫자 형식과 문단 들여쓰기. |
 | `font.rs` | 별칭 테이블, 지연 생성되는 글꼴 디렉터리 인덱스, `rFonts` 폴리백, `themeFontLang` 스크립트 조회, 글꼴 면(face)별 `Metrics`(`em_height`, `ascent`, `descender`, `line_gap`). |
@@ -102,8 +102,8 @@ ream --version
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92285 bytes  load=185.2ms(scan=6.7,read=120.9) parse=12.4ms layout=39.8ms
-  subset=3.7ms write=22.4ms total=269.1ms
+  font=91444 bytes pdf=92285 bytes  load=176.7ms(scan=6.9,read=111.1) parse=11.9ms layout=13.0ms
+  subset=3.2ms write=50.9ms total=262.8ms
 ```
 
 ### 라이브러리로 사용
@@ -137,32 +137,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | 항목 | 실측값 | 측정 기준 |
 |---|---|---|
-| 스트립된 릴리스 바이너리 | 837,120 B (817.5 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
+| 스트립된 릴리스 바이너리 | 847,360 B (827.5 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
 | 직접 / 외부 일반 의존성 크레이트 수 | 4 / 16 | `cargo tree -p ream-core --edges normal`(`ream-core` 자체 제외) |
-| 최대 상주 메모리(`zh-10p`) | 145.7 MB | `zh-10p`에서 예열 4회와 실측 10회 동안의 최대 `PeakWorkingSetSize`(기본 글꼴, 미리 로드한 굵기·기울임 글꼴 포함) |
-| 프로세스 실제 경과 시간(수기 18개 샘플) | 195.6–277.7 ms | 샘플별로 예열 4회 후 실측 10회 실행한 프로세스 실시간 중앙값(프로세스 생성과 종료 포함) |
+| 최대 상주 메모리(`zh-10p`) | 145.9 MB | `zh-10p`에서 예열 4회와 실측 10회 동안의 최대 `PeakWorkingSetSize`(기본 글꼴, 미리 로드한 굵기·기울임 글꼴 포함) |
+| 프로세스 실제 경과 시간(수기 18개 샘플) | 219.2–269.6 ms | 샘플별로 예열 4회 후 실측 10회 실행한 프로세스 실시간 중앙값(프로세스 생성과 종료 포함) |
 | 출력 `pdf` / 입력 `docx` 바이트 비율(중앙값 / 전체 합계) | 0.47 / 0.63 | 유효한 115개 코퍼스의 `pdf/docx` 바이트 비율(중앙값과 총합 비율). 파일당 최대 비율 4.80 |
 
 ### 단계별 소요 시간
 
 | 샘플 | 페이지 / 글리프 | 글꼴 로딩(I/O) ms | 파싱 ms | 레이아웃 ms | 서브셋 ms | 쓰기 ms | 합계 ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 178.2 (115.9) | 14.8 | 11.95 | 3.65 | 22.6 | **251.4** |
-| `zh-toc` | 7 / 5,600 | 166.2 (17.9) | 3.7 | 3.35 | 0.7 | 5.5 | **185.3** |
-| `zh-sections` | 5 / 2,349 | 174.8 (116.5) | 12.7 | 1 | 0.5 | 3.4 | **199.2** |
-| `zh-table` | 2 / 1,067 | 170.3 (111.3) | 12.2 | 1.1 | 0.8 | 3.8 | **194.0** |
-| `zh-sample` | 1 / 898 | 157.2 (10.8) | 0.6 | 0.4 | 3.2 | 10.0 | **177.2** |
+| `zh-10p` | 14 / 12,572 | 175.6 (112.1) | 9.8 | 10.85 | 3.15 | 23.4 | **235.7** |
+| `zh-toc` | 7 / 5,600 | 178.2 (18.4) | 3.5 | 3.4 | 0.7 | 5.3 | **196.9** |
+| `zh-sections` | 5 / 2,349 | 207.2 (136.7) | 10.3 | 1.05 | 0.5 | 5.1 | **231.9** |
+| `zh-table` | 2 / 1,067 | 180.4 (115.0) | 9.6 | 1.1 | 0.85 | 3.4 | **202.1** |
+| `zh-sample` | 1 / 898 | 170.5 (12.2) | 0.7 | 0.45 | 3.2 | 11.0 | **194.0** |
 
-Windows 기본 글꼴 해석(`--font` 미지정)에서 예열 4회 후 실측 10회의 중앙값입니다. 시간은 글꼴 로딩이 좌우하며, `load`에는 글꼴 인덱스와 서체 파일 읽기가 포함됩니다(괄호 안은 순수 디스크 읽기 시간). 14쪽 `zh-10p`의 레이아웃 단독 시간은 11.95 ms입니다. `total`은 엔진 전체 시간으로 별도 열에 없는 글꼴 범위 판정과 문자 슬롯 해석 시간도 포함합니다.
+Windows 기본 글꼴 해석(`--font` 미지정)에서 예열 4회 후 실측 10회의 중앙값입니다. 시간은 글꼴 로딩이 좌우하며, `load`에는 글꼴 인덱스와 서체 파일 읽기가 포함됩니다(괄호 안은 순수 디스크 읽기 시간). 14쪽 `zh-10p`의 레이아웃 단독 시간은 10.85 ms입니다. `total`은 엔진 전체 시간으로 별도 열에 없는 글꼴 범위 판정과 문자 슬롯 해석 시간도 포함합니다.
 
 ### Word와의 일치도와 코퍼스
 
 | 테스트 세트 | 결과 |
 |---|---|
-| 수기 회귀 스위트(Word 기준 PDF가 있는 18개) | 페이지 수 일치 **18/18**, 페이지당 비공백 문자 평균 일치율 **99.86%**(18개 중 17개 100.00%, `zh-table` 97.53%) |
-| 공개 코퍼스(Apache POI / ClusterFuzz 128개 파일) | 유효한 PDF 변환 성공 **115**개(`pdf-fail=0`, 패닉 0건), ClusterFuzz 손상 압축 파일 **13**개를 ZIP EOCD/CDFH 파싱 단계에서 거부, 파일당 평균 엔진 시간 **173.9 ms** |
-| Word 기준 PDF가 있는 코퍼스 하위 집합(15개) | 페이지 수 일치 **15/15**, 문서별 평균 문자 일치율의 평균 **99.08%** |
-| `bug65649` (`sectPr` 15개, 표 21개) | **177/177**쪽. `ЛОКАЛЬНАЯ СМЕТА № 1–5`의 시작 쪽이 Word와 정확히 일치(22, 35, 53, 70, 78쪽), 6번은 87쪽(Word: 88쪽). 페이지당 평균 문자 일치율 **95.24%** |
+| 수기 회귀 스위트(Word 기준 PDF가 있는 18개) | 페이지 수가 Word와 일치: 18/18. 쪽별 공백 제외 문자 일치율 평균 **100.00%**(18/18개 문서가 모든 쪽에서 100.00%) |
+| 공개 코퍼스(Apache POI / ClusterFuzz 128개 파일) | 유효한 PDF 변환 성공 **115**개(`pdf-fail=0`, 패닉 0건), ClusterFuzz 손상 압축 파일 **13**개를 ZIP EOCD/CDFH 파싱 단계에서 거부, 파일당 평균 엔진 시간 **178.6 ms** |
+| Word 기준 PDF가 있는 코퍼스 하위 집합(15개) | 페이지 수 일치 **15/15**, 문서별 문자 일치율 평균 **99.08%**(`55966`은 Word GUI에서 PDF로 저장할 때 `w:showingPlcHdr` 자리 표시자로 치환되어 90.98%. Known gaps 참조) |
+| `bug65649` (`sectPr` 15개, 표 21개) | **177/177**쪽. `ЛОКАЛЬНАЯ СМЕТА № 1–5`의 시작 쪽이 Word와 정확히 일치(22, 35, 53, 70, 78쪽), 6번은 87쪽(Word: 88쪽). 페이지당 평균 문자 일치율 **95.28%** |
 | 출력 결정론(PDF의 SHA-256) | 기본 글꼴에서 연속 두 번 실행한 결과의 SHA-256 바이트 일치 **18/18** |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -208,18 +208,18 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 - **행 내 최대 글꼴 기준**: 한 줄의 자연 높이는 행 안 글리프들의 `size × base_lh` 최댓값을 따라가므로 CJK 단락 속 라틴 전용 줄은 더 짧아진다. 빈 단락의 크기는 단락 표시(`w:pPr/w:rPr`)에서 가져온다.
 - **`docGrid`(`type="lines"`)**: `snap`은 다음 정수 배수 `linePitch`로 올림한다. 18 pt 그리드에서 11 pt SimSun의 단일·1.5배·2배 줄 간격은 각각 18, 27, 36 pt로 나아간다. 15.55 pt 그리드의 10.5 pt Microsoft YaHei는 세 배율 모두에서 2피치(31.1 pt)를 차지한다. `w:type` 없이 `linePitch`만 있는 `docGrid`는 스냅하지 않는다.
 - **페이지 분할**: 미말이띄기·고아행 제어는 분할 앞뒤로 최소 2줄씩 남깁니다. `w:keepLines`는 한 쪽에 다 들어가는 문단을 다음 쪽으로 통째로 옮기고, `w:keepNext`는 문단 마지막 줄을 다음 블록 첫 줄과 묶습니다. 다음 문단이 자체 `keepNext`·고아행 규칙 때문에 현재 쪽에 한 줄도 놓이지 못하면 현재 문단도 함께 옮기는지 예측하되, 실제로 함께 옮겼을 때 배치가 개선될 때만 발동해 `keepNext`가 거의 모든 문단에 설정된 문서가 연쇄적으로 빈 쪽을 만들지 않도록 합니다. 같은 쪽 인접 문단 간격은 `max(prev.after, next.before)`입니다.
-- **표의 페이지 넘김**: 페이지 하단 남은 공간으로 행을 쪼개되 `cantSplit`이나 `exact` `trHeight`가 있는 행은(페이지보다 높은 경우 제외) 통째로 다음 페이지로 옮긴다. 맨 앞의 연속된 `tblHeader` 행은 각 페이지에 반복된다. `tblStyle`의 `pPr` 줄 간격은 `docDefaults`를 재정의하고, 단락 자처이거나 `pStyle`이 `w:line`을 지정하면 그 값이 우선한다.
+- **표 페이지 나눔**: `cantSplit` 또는 `exact` `trHeight`가 없는 행은 셀 위아래 여백을 뺀 남은 공간 안에서 줄 단위 경계로 나뉩니다(한 쪽에 다 들어가지 않으면 행 전체가 다음 쪽으로 이동). 페이지에서 행의 첫 조각이 남은 줄이 있는 모든 셀에 최소 1줄씩 담지 못하면 첫 줄을 중간에서 자르지 않고 조각 전체를 다음 쪽으로 옮기며, 한 줄 높이가 한 쪽의 본문 영역보다 크더라도 레이아웃이 항상 끝나도록 셀마다 1줄씩 진행합니다. 선두 `tblHeader` 행은 매 쪽에 반복됩니다. 표 스타일 `pPr`의 `before`/`after`와 줄 간격은 단락이나 `pStyle`이 같은 속성을 선언하지 않는 한 `docDefaults`를 덮어쓰며, 셀 마지막 단락의 `after`는 행 높이에 더해집니다.
 - **리더와 기준선**: `w:leader="dot"`은 페이지 원점 `x=0`에 고정된 그리드 위에 `round(advance × 20) / 20` pt 간격으로 찍히며 각 점은 목표 위치 앞에서 끝나도록 놓인다. 표 셀에서는 각 줄의 기준선이 줄 상자 상단에서 `max((font_lh + ascent − descent) / 2, ascent)` 아래에 놓인다.
 
 ## 알려진 차이
 
 | 영역 | 현황 |
 |---|---|
-| `bug65649` 섹션 위치 | 총 페이지 수는 Word와 일치(177쪽)하고 1–5절 시작 쪽도 Word와 같은(22, 35, 53, 70, 78쪽)이지만, 6절(`ЛОКАЛЬНАЯ СМЕТА № 6`)이 Word의 88쪽 대신 87쪽에 놓입니다(페이지당 평균 문자 일치율 95.24%). |
+| `bug65649` 섹션 위치 | 총 페이지 수는 Word와 일치(177쪽)하고 1–5절 시작 쪽도 Word와 같은(22, 35, 53, 70, 78쪽)이지만, 6절(`ЛОКАЛЬНАЯ СМЕТА № 6`)이 Word의 88쪽 대신 87쪽에 놓입니다(페이지당 평균 문자 일치율 95.28%). |
 | 표 셀 안 각주 | 표 셀 안의 각주 참조는 페이지 하단 각주 영역에 연결되지 않습니다. |
-| 표의 세로 위치(`zh-table`) | 25자 표 행 하나가 Ream에서는 1쪽 끝에, Word에서는 2쪽 첫머리에 놓입니다(1쪽 일치율 98.09%, 2/2쪽 일치 조건에서 문서 평균 일치율 97.53%). |
+| 자리 표시자 콘텐츠 컨트롤(`w:sdt`) | `w:showingPlcHdr`가 지정된 컨트롤은 저장된 `sdtContent` run을 그대로 그리며 자리 표시자 용어집 문자열로 바꾸지 않습니다. 반면 Word GUI에서 PDF로 저장하면 `55966`의 두 번째 컨트롤이 자리 표시자 표시 문자열로 대첩니다(1/1쪽 일치, 문자 일치율 90.98%). |
 | 표 열 너비 | 고정 열 너비 수기 표(`zh-table`, `zh-table2`)의 열 테두리는 Word와 0.11 pt 이내로 일치합니다. 내용 기반 자동 열 너비는 미구현이며 자동 너비 표는 `tblGrid`와 `tcW`로 해석합니다(`bug65649` 100쪽에서 열 테두리 최대 편차 5.7 pt). |
-| 머리글 기준선 | 머리말 기준선이 Word보다 위에 있습니다(`zh-header`는 2.5 pt 높아 51.38 대 53.88 pt, `zh-first-even`은 0.12 pt 높아 44.88 대 45.0 pt). |
+| 머리글 기준선 | 머리글 기준선은 참조 샘플에서 Word보다 0.02–2.09 pt 위에 놓입니다(페이지 상단에서의 y 좌표 Ream 대 Word: `zh-sections` 47.11 대 49.20 pt, `zh-header` 52.02 대 53.88 pt, `zh-first-even` 43.73 대 45.00 pt, `zh-header-logo` 56.50 대 56.52 pt). 바닥글 기준선 차이는 0.64–0.81 pt입니다. |
 | 워터마크와 머리글 도형 | 렌더링하지 않고 걸어넘는다. |
 | 양방향 텍스트와 복합 셰이핑 | 글자는 문서가 준 순서 그대로 유지된다. 아랍어와 인도 문자의 결합·재배열은 수행하지 않는다. |
 | 페이지를 가로지르는 세로 병합 셀 | 페이지를 가로질러 잘린 `vMerge` 조각은 남은 공간 기준으로 놓이며, 다음 페이지 전용 병합 셀 레이아웃은 아직 없다. |

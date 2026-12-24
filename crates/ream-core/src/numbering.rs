@@ -523,6 +523,7 @@ impl NumState {
             0,
             Run {
                 text,
+                run_rpr: fmt.clone(),
                 format: fmt,
                 image: None,
                 link: None,

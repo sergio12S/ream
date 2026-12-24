@@ -464,3 +464,153 @@ fn vmerge_suppresses_inner_rule_and_duplicates() {
         .collect();
     assert_eq!(text.matches("MergedHeader").count(), 1);
 }
+
+#[test]
+fn splittable_row_with_zero_line_budget_in_wide_cell_moves_whole() {
+    // Page height 160 pt with 30 pt top/bottom margins gives a 100 pt text body.
+    // Seven 12 pt exact rows consume 84 pt, leaving 16 pt. Row 7 has 10 pt lines in cell A and
+    // a 22 pt first line in cell B: budget fits cell A but zero lines of cell B.
+    let filler = (0..7)
+        .map(|i| {
+            format!(
+                r#"<w:tr><w:tc><w:p><w:pPr><w:spacing w:line="240" w:lineRule="exact" w:after="0"/></w:pPr><w:r><w:t>F{i}</w:t></w:r></w:p></w:tc><w:tc><w:p><w:pPr><w:spacing w:line="240" w:lineRule="exact" w:after="0"/></w:pPr><w:r><w:t>G{i}</w:t></w:r></w:p></w:tc></w:tr>"#
+            )
+        })
+        .collect::<String>();
+    let last = r#"<w:tr>
+      <w:tc><w:p><w:pPr><w:spacing w:line="200" w:lineRule="exact" w:after="0"/></w:pPr><w:r><w:t>A60</w:t></w:r></w:p>
+            <w:p><w:pPr><w:spacing w:line="200" w:lineRule="exact" w:after="0"/></w:pPr><w:r><w:t>A61</w:t></w:r></w:p>
+            <w:p><w:pPr><w:spacing w:line="200" w:lineRule="exact" w:after="0"/></w:pPr><w:r><w:t>A62</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:pPr><w:spacing w:line="440" w:lineRule="exact" w:after="0"/></w:pPr><w:r><w:t>B6</w:t></w:r></w:p></w:tc>
+    </w:tr>"#;
+    let tbl = format!(
+        r#"<w:tbl><w:tblPr><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>{filler}{last}</w:tbl><w:sectPr><w:pgSz w:w="11906" w:h="3200"/><w:pgMar w:top="600" w:right="600" w:bottom="600" w:left="600"/></w:sectPr>"#
+    );
+    let doc = parse_document(
+        &body(&tbl),
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let Some((lo, _)) = lay(&doc) else {
+        return;
+    };
+    assert_eq!(
+        lo.pages.len(),
+        2,
+        "expected two pages, got {}",
+        lo.pages.len()
+    );
+    let p0_text: String = lo.pages[0]
+        .lines
+        .iter()
+        .flat_map(|l| l.glyphs.iter().map(|g| g.ch))
+        .collect();
+    let p1_text: String = lo.pages[1]
+        .lines
+        .iter()
+        .flat_map(|l| l.glyphs.iter().map(|g| g.ch))
+        .collect();
+    assert!(
+        !p0_text.contains("A6") && !p0_text.contains("B6"),
+        "row 6 stays whole on page 2: {p0_text}"
+    );
+    for i in 0..7 {
+        assert!(p0_text.contains(&format!("F{i}")) && p0_text.contains(&format!("G{i}")));
+    }
+    for s in ["A60", "A61", "A62", "B6"] {
+        assert!(p1_text.contains(s), "page 2 missing {s}: {p1_text}");
+    }
+    for r in &lo.pages[0].rects {
+        assert!(
+            r.y >= 30.0 - 0.05,
+            "page 1 rect bottom {} crosses bottom margin 30 pt",
+            r.y
+        );
+    }
+}
+
+#[test]
+fn split_at_least_row_final_slice_keeps_remaining_trheight() {
+    let doc_for = |tr_h_twips: u32| {
+        let xml = body(&format!(
+            r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="4760" w:lineRule="exact"/></w:pPr><w:r><w:t>F</w:t></w:r></w:p>
+            <w:tbl>
+              <w:tblPr>
+                <w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>
+                <w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>
+              </w:tblPr>
+              <w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid>
+              <w:tr><w:trPr><w:trHeight w:val="{tr_h_twips}"/></w:trPr><w:tc>
+                <w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="200" w:lineRule="exact"/></w:pPr><w:r><w:t>A1</w:t></w:r></w:p>
+                <w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="200" w:lineRule="exact"/></w:pPr><w:r><w:t>A2</w:t></w:r></w:p>
+                <w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="200" w:lineRule="exact"/></w:pPr><w:r><w:t>A3</w:t></w:r></w:p>
+              </w:tc></w:tr>
+            </w:tbl>
+            <w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="200" w:lineRule="exact"/></w:pPr><w:r><w:t>AFTER</w:t></w:r></w:p>
+            <w:sectPr><w:pgSz w:w="8000" w:h="6400"/><w:pgMar w:top="600" w:right="600" w:bottom="600" w:left="600"/></w:sectPr>"#
+        ));
+        parse_document(
+            &xml,
+            &StyleTable::default(),
+            &Theme::default(),
+            &std::collections::HashMap::<String, usize>::new(),
+        )
+    };
+
+    let find_after_baseline = |lo: &ream_core::layout::Layout| -> f32 {
+        for p in &lo.pages {
+            for l in &p.lines {
+                let s: String = l.glyphs.iter().map(|g| g.ch).collect();
+                if s == "AFTER" {
+                    return l.baseline;
+                }
+            }
+        }
+        panic!("AFTER line missing");
+    };
+
+    let run = |h: u32| -> (String, String, f32) {
+        let doc = doc_for(h);
+        let Some((lo, _)) = lay(&doc) else {
+            return (String::new(), String::new(), 0.0);
+        };
+        assert_eq!(lo.pages.len(), 2, "row splits across two pages");
+        let p0: String = lo.pages[0]
+            .lines
+            .iter()
+            .flat_map(|l| l.glyphs.iter().map(|g| g.ch))
+            .collect();
+        let p1: String = lo.pages[1]
+            .lines
+            .iter()
+            .flat_map(|l| l.glyphs.iter().map(|g| g.ch))
+            .collect();
+        let after_y = find_after_baseline(&lo);
+        (p0, p1, after_y)
+    };
+
+    let (p0_a, p1_a, y_a) = run(660);
+    let (p0_b, p1_b, y_b) = run(700);
+    if p0_a.is_empty() && p1_a.is_empty() {
+        return;
+    }
+    for p0 in [&p0_a, &p0_b] {
+        assert!(
+            p0.contains("A1") && p0.contains("A2"),
+            "first two lines on page 1: {p0}"
+        );
+        assert!(!p0.contains("A3"), "third line moves to page 2: {p0}");
+    }
+    for p1 in [&p1_a, &p1_b] {
+        assert!(
+            p1.contains("A3") && p1.contains("AFTER"),
+            "page 2 has A3 and AFTER: {p1}"
+        );
+    }
+    // A 40-twip (2 pt) larger minimum row height must reach page 2 through the final slice.
+    assert!(
+        (y_a - y_b - 2.0).abs() < 0.05,
+        "final slice must absorb the 2 pt trHeight increase: y660={y_a}, y700={y_b}"
+    );
+}

@@ -8,7 +8,7 @@
 
 纯 Rust 排版引擎、TrueType/CFF 子集化器与 PDF 1.7 写出器，不依赖 Office、LibreOffice 或浏览器运行时。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-817.5%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-827.5%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream 以 **837,120 B（817.5 KiB）** 的单个精简二进制将 `.docx` 转换为 PDF 1.7。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
+Ream 以 **847,360 B（827.5 KiB）** 的单个精简二进制将 `.docx` 转换为 PDF 1.7。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -30,9 +30,9 @@ Ream 以 **837,120 B（817.5 KiB）** 的单个精简二进制将 `.docx` 转换
 | 范围 | 支持内容 |
 |---|---|
 | 文档结构 | 多节文档，每节独立的页面尺寸、页边距与方向（`sectPr`）；`docDefaults` 以及沿 `basedOn` 继承的段落、字符与表格样式。 |
-| 字符样式 | 西文、中文与多文字 run 的字号、颜色、粗体、斜体、`w:caps`、下划线与删除线，优先使用真粗斜体字形文件，缺失时回退 PDF 描边与斜切。 |
+| 字符样式 | 字号、`w:color`（`auto` 截断样式颜色继承）、粗体、斜体、`w:caps`、下划线与删除线，覆盖拉丁、CJK 与多文字 run。颜色输出到字形填充、合成粗体描边和装饰线；有真粗/斜体字形文件时优先使用，缺失时回退 PDF 描边与斜切。 |
 | 文字排印与文字系统 | 按字符分槽选择中西文字体、`rFonts` 与 `theme1.xml` `fontScheme`（含 `themeFontLang` 脚本字体）、东亚避头尾禁则、`autoSpaceDE`/`autoSpaceDN` 的 1/4 em 中西文间距。 |
-| 表格 | `tblStyle` 与默认表格样式继承、`gridSpan`、`vMerge`、逐边 `tcBorders`（含 `nil`）、`tcMar`/`tblCellMar`、单元格底纹、`trHeight`（`atLeast`/`exact`）、`cantSplit` 与 `tblHeader` 跨页重复表头。 |
+| 表格 | 表格样式 `pPr` 间距级联、按 `tblLook` 选取的 `tblStylePr` 条件字符格式与单元格底纹（`wholeTable`、行/列条带、首末行与首末列、四角单元格），以及 `gridSpan`、`vMerge`、含 `nil` 的逐边 `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit` 与 `tblHeader` 跨页重复表头。 |
 | 列表与编号 | `word/numbering.xml` 的 `abstractNum`/`num` 级别、`lvlOverride` 合并、`w:numPr` 标签模板、缩进与 `suff` 分隔符；支持 `decimal`、`decimalZero`、大小写 `Letter`、大小写 `Roman` 与 `ordinal` 格式。 |
 | 间距与分页 | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）网格吸附、孤行控制、`w:keepNext` 与 `w:keepLines` 分页、同页相邻段落 `max(after, before)`、左/中/右/两端对齐、制表位与点前导。 |
 | 页眉页脚与域 | 默认、首页、奇偶页页眉页脚（`titlePg`、`evenAndOddHeaders`），排在引用页底部的脚注，以及 `PAGE`、`NUMPAGES`、`PAGEREF` 域。 |
@@ -53,7 +53,7 @@ Ream 以 **837,120 B（817.5 KiB）** 的单个精简二进制将 `.docx` 转换
 |---|---|
 | `container.rs` · `xml.rs` | 通过 `zip`（仅 deflate 特性）读取 ZIP 条目，基于 `quick-xml` 的 XML 遍历辅助函数。 |
 | `doc.rs` | 将正文、表格、页眉页脚与脚注 XML 解析为 run、段落、行与节结构。 |
-| `styles.rs` · `theme.rs` | 样式层叠（`basedOn` 链、`docDefaults`、`tblStyle`）与 `theme1.xml` 按脚本选定的字体方案解析。 |
+| `styles.rs` · `theme.rs` | 样式级联（`basedOn` 继承链、`docDefaults`、`tblStyle` 的 `pPr`/`rPr` 与 `tblStylePr` 条件层）及按文字种属解析 `theme1.xml` 字体方案。 |
 | `model.rs` | 解析器、排版引擎与 PDF 写出器共享的内存文档结构。 |
 | `numbering.rs` | 解析 `word/numbering.xml` 列表编号：级别查找、`lvlOverride` 合并、计数器状态、标签模板、数字格式与段落缩进。 |
 | `font.rs` | 别名表、按需构建的字体目录索引、`rFonts` 回退、`themeFontLang` 脚本查询，以及各字体面的度量（`em_height`、`ascent`、`descender`、`line_gap`）。 |
@@ -102,8 +102,8 @@ ream --version
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92285 bytes  load=185.2ms(scan=6.7,read=120.9) parse=12.4ms layout=39.8ms
-  subset=3.7ms write=22.4ms total=269.1ms
+  font=91444 bytes pdf=92285 bytes  load=176.7ms(scan=6.9,read=111.1) parse=11.9ms layout=13.0ms
+  subset=3.2ms write=50.9ms total=262.8ms
 ```
 
 ### 作为 Rust 库调用
@@ -137,32 +137,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | 指标 | 实测值 | 测量口径 |
 |---|---|---|
-| 剥离后的发布二进制 | 837,120 B (817.5 KiB) | Windows x86_64 上 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| 剥离后的发布二进制 | 847,360 B (827.5 KiB) | Windows x86_64 上 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接 / 外部常规依赖 crate 数 | 4 / 16 | `cargo tree -p ream-core --edges normal`（不含 `ream-core` 自身） |
-| 峰值常驻内存（`zh-10p`） | 145.7 MB | `zh-10p` 经 4 次预热与 10 次实测的最大 `PeakWorkingSetSize`（默认字体，含预加载粗斜体变体字形面） |
-| 进程墙钟耗时（18 份手工样本） | 195.6–277.7 ms | 每个样本 4 次预热后 10 次运行的进程墙钟时间中位数（含进程创建与退出） |
+| 峰值常驻内存（`zh-10p`） | 145.9 MB | `zh-10p` 经 4 次预热与 10 次实测的最大 `PeakWorkingSetSize`（默认字体，含预加载粗斜体变体字形面） |
+| 进程墙钟耗时（18 份手工样本） | 219.2–269.6 ms | 每个样本 4 次预热后 10 次运行的进程墙钟时间中位数（含进程创建与退出） |
 | 产物 `pdf` / 源 `docx` 字节比（中位数 / 总体） | 0.47 / 0.63 | 115 份有效语料的 `pdf/docx` 字节比（中位数与总比值）；单文件最大比值 4.80 |
 
 ### 分阶段耗时
 
 | 样本 | 页数 / 字形数 | 字体加载(读盘) ms | 解析 ms | 排版 ms | 子集化 ms | 写出 ms | 总计 ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 178.2 (115.9) | 14.8 | 11.95 | 3.65 | 22.6 | **251.4** |
-| `zh-toc` | 7 / 5,600 | 166.2 (17.9) | 3.7 | 3.35 | 0.7 | 5.5 | **185.3** |
-| `zh-sections` | 5 / 2,349 | 174.8 (116.5) | 12.7 | 1 | 0.5 | 3.4 | **199.2** |
-| `zh-table` | 2 / 1,067 | 170.3 (111.3) | 12.2 | 1.1 | 0.8 | 3.8 | **194.0** |
-| `zh-sample` | 1 / 898 | 157.2 (10.8) | 0.6 | 0.4 | 3.2 | 10.0 | **177.2** |
+| `zh-10p` | 14 / 12,572 | 175.6 (112.1) | 9.8 | 10.85 | 3.15 | 23.4 | **235.7** |
+| `zh-toc` | 7 / 5,600 | 178.2 (18.4) | 3.5 | 3.4 | 0.7 | 5.3 | **196.9** |
+| `zh-sections` | 5 / 2,349 | 207.2 (136.7) | 10.3 | 1.05 | 0.5 | 5.1 | **231.9** |
+| `zh-table` | 2 / 1,067 | 180.4 (115.0) | 9.6 | 1.1 | 0.85 | 3.4 | **202.1** |
+| `zh-sample` | 1 / 898 | 170.5 (12.2) | 0.7 | 0.45 | 3.2 | 11.0 | **194.0** |
 
-Windows 下默认字体解析（不传 `--font`）经 4 次预热后 10 次实测的中位数。字体加载占主要耗时：`load` 包含字体索引与字形面文件读取，括号内为纯磁盘读取时间。14 页的 `zh-10p` 纯排版（layout）耗时为 11.95 ms。`total` 为引擎内部总耗时，还包含未单列的字体覆盖扫描与字符字槽解析时间。
+Windows 下默认字体解析（不传 `--font`）经 4 次预热后 10 次实测的中位数。字体加载占主要耗时：`load` 包含字体索引与字形面文件读取，括号内为纯磁盘读取时间。14 页的 `zh-10p` 纯排版（layout）耗时为 10.85 ms。`total` 为引擎内部总耗时，还包含未单列的字体覆盖扫描与字符字槽解析时间。
 
 ### Word 一致性与语料鲁棒性
 
 | 测试集 | 结果 |
 |---|---|
-| 手工回归集（18 份带 Word 参照 PDF 的样本） | 18/18 页数与 Word 一致；平均逐页非空白字符重合率 **99.86%**（17/18 达 100.00%，`zh-table` 为 97.53%） |
-| 公开语料集（128 份 Apache POI / ClusterFuzz 文件） | **115** 份转出有效 PDF（`pdf-fail=0`，0 次 panic）；**13** 个 ClusterFuzz 畸形压缩包在 ZIP EOCD/CDFH 解析阶段被拒绝；单文件平均引擎耗时 **173.9 ms** |
-| 带 Word 参照 PDF 的语料子集（15 份） | 页数一致 **15/15**；各文档平均字符重合率的均值 **99.08%** |
-| `bug65649` (15 个 `sectPr`、21 张表) | **177/177** 页；`ЛОКАЛЬНАЯ СМЕТА № 1–5` 起始页与 Word 完全一致（第 22、35、53、70、78 页），第 6 份落在第 87 页（Word 为第 88 页）；平均逐页字符重合率 **95.24%** |
+| 手工回归集（18 份带 Word 参照 PDF 的样本） | 18/18 页数与 Word 一致；逐页非空白字符重合率均值 **100.00%**（18/18 份样本每一页均达到 100.00%） |
+| 公开语料集（128 份 Apache POI / ClusterFuzz 文件） | **115** 份转出有效 PDF（`pdf-fail=0`，0 次 panic）；**13** 个 ClusterFuzz 畸形压缩包在 ZIP EOCD/CDFH 解析阶段被拒绝；单文件平均引擎耗时 **178.6 ms** |
+| 带 Word 参照 PDF 的语料子集（15 份） | **15/15** 页数与 Word 一致；文档字符重合率均值 **99.08%**（`55966` 为 90.98%，源于 Word 导出时对 `w:showingPlcHdr` 的占位文本替换，见已知差异） |
+| `bug65649` (15 个 `sectPr`、21 张表) | **177/177** 页；`ЛОКАЛЬНАЯ СМЕТА № 1–5` 起始页与 Word 完全一致（第 22、35、53、70、78 页），第 6 份落在第 87 页（Word 为第 88 页）；平均逐页字符重合率 **95.28%** |
 | 输出确定性（PDF 的 SHA-256） | 默认字体下连续两次生成的 SHA-256 逐字节一致：**18/18** |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -208,18 +208,18 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 - **按行取最高字体**：一行自然高度取行内所有字形 `size × base_lh` 的最大值，因此中文段落里的纯西文行会更矮。空段落字号取自段落标记（`w:pPr/w:rPr`）。
 - **`docGrid`（`type="lines"`）**：`snap` 向上吸附到整数倍 `linePitch`。18 pt 网格下 11 pt 宋体的单倍、1.5 倍、双倍行距分别走 18、27、36 pt；15.55 pt 网格下 10.5 pt 微软雅黑在这三档下都占 2 个网格（31.1 pt）。只写 `linePitch` 而省略 `w:type` 的 `docGrid` 不吸附。
 - **分页规则**：孤行控制保证断页两侧至少各留两行。`w:keepLines` 将单页可容纳的整段移到下一页；`w:keepNext` 将段落末行与下一块首行绑定，并做链式断页预测：若下一段因自身 `keepNext`/孤行规则在当前页一行也放不下，则把当前段一并下移；预测仅在整体换页确实能改善落位时触发，避免整篇标了 `keepNext` 的文档被逐页推空。同页相邻段落间距取 `max(prev.after, next.before)`。
-- **表格跨页**：页底剩余空间不足时按行切分，除非行设了 `cantSplit` 或 `exact` `trHeight`（此类行整体移到下一页，除非行高超过整页）。开头连续的 `tblHeader` 行在每页重复。`tblStyle` 的 `pPr` 行距覆盖 `docDefaults`，段落自身或其 `pStyle` 设置 `w:line` 时优先。
+- **表格分页**：未设置 `cantSplit` 或 `exact` `trHeight` 的行，按扣除单元格上下内边距后的剩余空间以完整文本行边界拆分（除非整行高度超过一页，否则无法容纳的行整行移到下一页）。若某行在当前页的首个分段无法为每个仍有文本行的单元格各放下至少一行，则该分段移到下一页，避免横向切断第一行带；当单行高度超过整个版心高度时，每次仍强制推进每个未完成单元格一行，以保证排版过程必然终止。前导 `tblHeader` 行在每页重复。表格样式的 `pPr` `before`/`after` 与行距覆盖 `docDefaults`，除非段落或其 `pStyle` 显式声明了同名属性；单元格末段的 `after` 计入行高。
 - **前导符与基线**：`w:leader="dot"` 在锚定于页原点 `x=0` 的网格上取点，步距为 `round(advance × 20) / 20` pt，每个点的末端不超过目标位置。表格单元格内每行基线位于行盒顶部下方 `max((font_lh + ascent − descent) / 2, ascent)` 处。
 
 ## 已知差异
 
 | 范围 | 现状 |
 |---|---|
-| `bug65649` 章节落页 | 总页数与 Word 一致（177 页），第 1–5 节起始页与 Word 完全相同（第 22、35、53、70、78 页），但第 6 节（`ЛОКАЛЬНАЯ СМЕТА № 6`）落在第 87 页而非 Word 的第 88 页（平均逐页字符重合率 95.24%）。 |
+| `bug65649` 章节落页 | 总页数与 Word 一致（177 页），第 1–5 节起始页与 Word 完全相同（第 22、35、53、70、78 页），但第 6 节（`ЛОКАЛЬНАЯ СМЕТА № 6`）落在第 87 页而非 Word 的第 88 页（平均逐页字符重合率 95.28%）。 |
 | 表格单元格内脚注 | 表格单元格内的脚注引用尚未接入页面底部脚注区。 |
-| 表格纵向位置（`zh-table`） | 同一表格行的 25 个非空白字符在 Ream 落在第 1 页底部、在 Word 落在第 2 页顶部（第 1 页重合率 98.09%，2/2 页数一致下全篇平均重合率 97.53%）。 |
+| 占位内容控件（`w:sdt`） | 带 `w:showingPlcHdr` 的控件按存储的 `sdtContent` run 渲染，不替换为占位词汇表文本；而 Word GUI 导出 PDF 时会把 `55966` 的第二个控件替换为占位提示串（1/1 页数一致，字符重合率 90.98%）。 |
 | 表格列宽 | 固定列宽手工表（`zh-table`、`zh-table2`）列边框与 Word 偏差不超过 0.11 pt；未实现按内容自动适应列宽，自动宽度表按 `tblGrid` 与 `tcW` 解析（`bug65649` 第 100 页列线最大偏差 5.7 pt）。 |
-| 页眉基线 | 页眉基线高于 Word：`zh-header` 高 2.5 pt（51.38 对 53.88 pt），`zh-first-even` 高 0.12 pt（44.88 对 45.0 pt）。 |
+| 页眉基线 | 参照样本的页眉基线高于 Word 0.02–2.09 pt（距页顶 y 坐标 Ream 对比 Word：`zh-sections` 47.11 对 49.20 pt、`zh-header` 52.02 对 53.88 pt、`zh-first-even` 43.73 对 45.00 pt、`zh-header-logo` 56.50 对 56.52 pt）；页脚基线相差 0.64–0.81 pt。 |
 | 水印与页眉形状 | 直接跳过，不绘制。 |
 | 双向文本与复杂整形 | 字符保持文档原顺序；阿拉伯文与印度文字母不做连写与重排。 |
 | 跨页纵向合并单元格 | 跨页切片的 `vMerge` 按剩余空间排布，尚未使用专门的续页合并单元格布局。 |

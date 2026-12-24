@@ -157,3 +157,86 @@ fn table_style_line_rule_applies_unless_paragraph_overrides() {
         "direct paragraph spacing must override table style: double={double}, single={single}"
     );
 }
+
+#[test]
+fn table_cell_trailing_after_sets_row_pitch_by_cascade() {
+    let dir = std::env::temp_dir().join("ream-cell-trailing-after");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let styles = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/></w:style>
+<w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:basedOn w:val="TableNormal"/><w:pPr><w:spacing w:after="0"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="CellSp"><w:name w:val="Cell Sp"/><w:pPr><w:spacing w:after="120"/></w:pPr></w:style>
+</w:styles>"#;
+    // Row 0 relies on tblStyle after=0; row 1 pStyle after=6pt; row 2 direct after=8pt; row 3 direct after=0.
+    let mk_row = |ppr: &str, text: &str| {
+        format!(
+            r#"<w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:pPr>{ppr}</w:pPr><w:r><w:t>{text}</w:t></w:r></w:p></w:tc></w:tr>"#
+        )
+    };
+    let rows = mk_row(r#"<w:spacing w:line="400" w:lineRule="exact"/>"#, "r0")
+        + &mk_row(
+            r#"<w:pStyle w:val="CellSp"/><w:spacing w:line="400" w:lineRule="exact" w:after="120"/>"#,
+            "r1",
+        )
+        + &mk_row(
+            r#"<w:spacing w:line="400" w:lineRule="exact" w:after="160"/>"#,
+            "r2",
+        )
+        + &mk_row(
+            r#"<w:spacing w:line="400" w:lineRule="exact" w:after="0"/>"#,
+            "r3",
+        )
+        + &mk_row(
+            r#"<w:spacing w:line="400" w:lineRule="exact" w:after="0"/>"#,
+            "r4",
+        );
+    let document = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>{rows}</w:tbl>
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>
+</w:body></w:document>"#
+    );
+    let docx = dir.join("cell-after.docx");
+    write_docx_with_styles(&docx, &document, styles).expect("fixture");
+    let parsed = ream_core::parse_file(&docx).expect("parse");
+    let _ = std::fs::remove_file(&docx);
+
+    let tbl = parsed.doc.tables().next().expect("table");
+    let afters: Vec<f32> = (0..5)
+        .map(|r| tbl.row_items[r].cells[0].paras[0].after)
+        .collect();
+    assert_eq!(
+        afters,
+        vec![0.0, 6.0, 8.0, 0.0, 0.0],
+        "effective cell after cascade"
+    );
+
+    let Some(font) = common::font_path() else {
+        return;
+    };
+    let set = ream_core::font::FontSet::new(&font).expect("font");
+    let (lo, _) =
+        ream_core::layout::layout(&parsed.doc, &set, &HashMap::new(), 10.5, &HashMap::new());
+    assert_eq!(lo.pages.len(), 1);
+    let b: Vec<f32> = lo.pages[0].lines.iter().map(|l| l.baseline).collect();
+    assert_eq!(b.len(), 5, "one line per row");
+    let g01 = b[0] - b[1];
+    let g12 = b[1] - b[2];
+    let g23 = b[2] - b[3];
+    let g34 = b[3] - b[4];
+    assert!(
+        (g34 - g01).abs() < 0.05,
+        "equal after gives equal pitch: {g01} vs {g34}"
+    );
+    assert!(
+        (g12 - g01 - 6.0).abs() < 0.05,
+        "after=6pt adds 6pt to pitch: {g12} vs {g01}"
+    );
+    assert!(
+        (g23 - g01 - 8.0).abs() < 0.05,
+        "after=8pt adds 8pt to pitch: {g23} vs {g01}"
+    );
+}

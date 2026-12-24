@@ -6,7 +6,7 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [Unreleased]
 
-The Windows x86_64 release binary is 837,120 B (817.5 KiB), below the 2 MB CI limit.
+The Windows x86_64 release binary is 847,360 B (827.5 KiB), below the 2 MB CI limit.
 
 ### Added
 
@@ -18,6 +18,11 @@ The Windows x86_64 release binary is 837,120 B (817.5 KiB), below the 2 MB CI li
 - `w:caps` character property with style inheritance and `w:val="0"` overrides (`caps.rs`, 6 tests).
 - List numbering from `word/numbering.xml` (`numbering.rs`): abstract and instance levels, `lvlOverride` merging, label templates, indents and `suff` separators (`numbering.rs`, 11 tests).
 - Real bold, italic and bold-italic outline loading alongside synthetic decoration fallback (PDF fill+stroke `2 Tr` at `size/35` pt line width for bold without a true bold face, 0.21 shear for italic without a true italic face), with PDF font metadata (`BaseFont` PostScript name plus 6-letter subset tag, `/FontName`, `/Flags`, `/ItalicAngle`, `/StemV`), sparse cross-reference entries and Flate-compressed content streams (`font_style.rs`, 3 tests).
+- Text `w:color` rendering across the pipeline: resolved run color is carried on laid-out glyphs and emitted as PDF fill (`rg`) and stroke (`RG`) operators for glyph outlines, synthetic bold strokes (`2 Tr`) and underline/strike rules. `w:color` with value `auto` breaks color inheritance from a base style.
+- Table conditional styles: `tblStylePr` character formatting (`rPr` run properties such as `w:b`, `w:i` and `w:color`) and cell shading (`w:shd`) are collected along `basedOn` chains and selected by `tblLook` (`wholeTable`, `band1Horz`/`band2Horz`, `band1Vert`/`band2Vert`, `firstRow`, `lastRow`, `firstCol`, `lastCol` and corner cells), with explicit `w:firstRow`/`w:firstColumn`/`w:noHBand` flags overriding `w:val` bits. Explicit cell shading and higher-precedence character properties override conditional layers.
+- Full character style cascade inside styled table cells: `tblStyle` `rPr` and matching `tblStylePr` `rPr` fill properties not declared by paragraph styles (`pStyle` chain and `w:pPr/w:rPr`), below which `rStyle` and direct run `w:rPr` take precedence.
+- Word ink behavior for TOC entries: TOC paragraph styles (`w:name` matching `toc <N>`) suppress cached `Hyperlink` character style color and underline from field results while still honoring direct run `w:color` on runs inside the TOC.
+- `color.rs` (6 tests) covers direct and inherited `w:color`, `auto` reset, TOC `Hyperlink` suppression, PDF color operators, and `tblStylePr` `tblLook` selection and cascade precedence.
 
 ### Changed
 
@@ -34,15 +39,19 @@ The Windows x86_64 release binary is 837,120 B (817.5 KiB), below the 2 MB CI li
 
 ### Fixed
 
+- Splittable table rows no longer slice a first line band at the bottom of a page when the remaining line budget fits zero lines of a cell that still has lines (`zh-table` row 24 no longer crosses into page 1). Such segments move whole to the next page, with a single retry and a guaranteed one-line-per-cell fallback when a line exceeds a full text area (`table_test.rs`, 15 tests).
+- Splitting a multi-line `atLeast` row across pages no longer sizes its final segment by text lines alone when an earlier slice already advanced `placed_h`; the last slice reserves the remaining `trHeight` minimum and bottom rule so pushed rows keep their intended height (`table_test.rs`).
+- Table cell content height now includes the trailing paragraph's `after` spacing, and table style `pPr` `before`/`after` values override `docDefaults` inside cells unless the paragraph or its `pStyle` declares them (`spacing.rs`, 3 tests). On `65099`, data-row pitch advances by 19.15 pt against Word's 19.2 pt with zero cumulative drift across bands.
+- Header baselines are positioned directly from laid-out header line boxes instead of shifting to a hard-coded slot-0 ascent formula, which also avoids shifting text lines without shifting header images. Mean absolute header baseline deviation across reference headers drops from 2.65 pt to 1.31 pt (`zh-header-logo` within 0.02 pt, `zh-header` 1.86 pt).
 - Narrow table columns now wrap Cyrillic words at the same character as Word once border widths are deducted from the wrap width.
 - Adjacent paragraphs on the same page separate by `max(after, before)` instead of summing both; deferred space after resets at page breaks.
-- Paragraphs inside table cells inherit line spacing from the table style's `pPr` (`tblStyle` or default table style) over `docDefaults` unless the paragraph or its paragraph style sets `w:line`.
+- Paragraphs inside table cells inherit line spacing and paragraph spacing (`before`/`after`) from the table style's `pPr` (`tblStyle` or default table style) over `docDefaults` unless the paragraph or its paragraph style sets the same property.
 - Dot leaders snap to a page-origin grid whose pitch is the dot glyph advance rounded to twips, matching Word's dot count and positions on `zh-toc` and `zh-tabs`.
 - Empty `a:ea` theme slots resolve script fonts from `<a:font script="...">` using `w:themeFontLang` `w:eastAsia` (`Jpan`, `Hang`, `Hant`, `Hans`); non-script languages keep the existing fallback. With built-in font resolution (no `--font`) 18/18 manual page counts match Word, including `zh-10p` (14 pages).
 - Han glyphs missing from the chosen East Asian face fall back to Microsoft YaHei before SimSun (except under the JIS coverage model for `MS Mincho` described above).
 - Baselines inside table cells center the single-spaced font box vertically instead of using the first glyph's ascent, matching Word's mixed-font cell baselines.
 - Repository policy, sample index and pull-request templates now point only to tracked files and current sample counts.
-- Documentation and all ten README translations rebuilt from fresh release-binary measurements (837,120 B; 18/18 manual page parity with 99.86% mean per-page character overlap, 17/18 at 100.00%; `bug65649` 177/177 pages; 115 valid and 13 malformed corpus outcomes with zero invalid PDFs; 15/15 page parity on the 15 Word-referenced corpus files), with regenerated Word-versus-Ream full-page and detail-crop images.
+- Documentation and all ten README translations rebuilt from fresh release-binary measurements (847,360 B; 18/18 manual page parity with 100.00% mean per-page character overlap, 18/18 documents at 100.00% on every page; `bug65649` 177/177 pages with 95.28% mean per-page character overlap; 115 valid and 13 malformed corpus outcomes with zero invalid PDFs; 15/15 page parity on the 15 Word-referenced corpus files), with regenerated Word-versus-Ream full-page and detail-crop images.
 
 ## [0.1.0] - 2026-12-23
 

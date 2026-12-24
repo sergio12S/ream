@@ -391,7 +391,24 @@ pub fn write_pdf(
             }
             cs.push_str("Q\n");
         }
-        let mut decos: Vec<(f32, f32, f32, f32)> = Vec::new();
+        let push_fill_stroke = |cs: &mut String, col: u32| {
+            if col == 0 {
+                cs.push_str("0 g 0 G\n");
+            } else {
+                let (rr, gg, bb) = ((col >> 16) & 0xff, (col >> 8) & 0xff, col & 0xff);
+                cs.push_str(&format!(
+                    "{:.3} {:.3} {:.3} rg {:.3} {:.3} {:.3} RG\n",
+                    rr as f32 / 255.0,
+                    gg as f32 / 255.0,
+                    bb as f32 / 255.0,
+                    rr as f32 / 255.0,
+                    gg as f32 / 255.0,
+                    bb as f32 / 255.0
+                ));
+            }
+        };
+        let mut decos: Vec<(f32, f32, f32, f32, u32)> = Vec::new();
+        let mut cur_color = 0u32;
         cs.push_str("BT\n");
         for line in &page.lines {
             if line.glyphs.is_empty() {
@@ -404,12 +421,14 @@ pub fn write_pdf(
                 let dec = g[i].dec;
                 let slot = g[i].slot;
                 let rise = g[i].rise;
+                let col = g[i].color.unwrap_or(0);
                 let start = i;
                 while i < g.len()
                     && g[i].size == size
                     && g[i].dec == dec
                     && g[i].slot == slot
                     && g[i].rise == rise
+                    && g[i].color.unwrap_or(0) == col
                 {
                     i += 1;
                 }
@@ -441,6 +460,10 @@ pub fn write_pdf(
                 if n == 0 {
                     continue;
                 }
+                if col != cur_color {
+                    push_fill_stroke(&mut cs, col);
+                    cur_color = col;
+                }
                 tj.push_str("] TJ\n");
                 let bold = dec & DEC_BOLD != 0;
                 let shear = if dec & DEC_ITALIC != 0 { 0.21 } else { 0.0 };
@@ -459,17 +482,32 @@ pub fn write_pdf(
                 let x1 = page.setup.margin_left + tail.x + tail.adv;
                 let lw = (size * 0.06).max(0.4);
                 if dec & DEC_UNDERLINE != 0 {
-                    decos.push((x0, x1, baseline - size * 0.13, lw));
+                    decos.push((x0, x1, baseline - size * 0.13, lw, col));
                 }
                 if dec & DEC_STRIKE != 0 {
-                    decos.push((x0, x1, baseline + size * 0.26, lw));
+                    decos.push((x0, x1, baseline + size * 0.26, lw, col));
                 }
             }
         }
         cs.push_str("0 Tr\nET\n");
         if !decos.is_empty() {
             cs.push_str("q 0 G\n");
-            for (x0, x1, y, lw) in &decos {
+            let mut dcol = 0u32;
+            for (x0, x1, y, lw, col) in &decos {
+                if *col != dcol {
+                    if *col == 0 {
+                        cs.push_str("0 G\n");
+                    } else {
+                        let (rr, gg, bb) = ((*col >> 16) & 0xff, (*col >> 8) & 0xff, *col & 0xff);
+                        cs.push_str(&format!(
+                            "{:.3} {:.3} {:.3} RG\n",
+                            rr as f32 / 255.0,
+                            gg as f32 / 255.0,
+                            bb as f32 / 255.0
+                        ));
+                    }
+                    dcol = *col;
+                }
                 cs.push_str(&format!(
                     "{:.2} w {:.2} {:.2} m {:.2} {:.2} l S\n",
                     lw, x0, y, x1, y
