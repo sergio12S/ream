@@ -196,30 +196,6 @@ fn variant_stems(stem: &str, bold: bool, italic: bool) -> Vec<String> {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{normalize, variant_stems};
-
-    #[test]
-    fn normalizes_separators_and_case() {
-        assert_eq!(normalize("Times New Roman"), "timesnewroman");
-        assert_eq!(normalize("NotoSansCJK-Regular"), "notosanscjkregular");
-    }
-
-    #[test]
-    fn variant_stems_covers_windows_and_regular_suffixed_files() {
-        assert_eq!(
-            variant_stems("cambria", true, true),
-            vec!["cambriabi", "cambriaz", "cambriabdi", "cambriabolditalic"]
-        );
-        let bold = variant_stems("notosanscjkregular", true, false);
-        assert!(bold.contains(&"notosanscjkregularbd".to_string()));
-        assert!(bold.contains(&"notosanscjkbold".to_string()));
-        let italic = variant_stems("notoserifregular", false, true);
-        assert!(italic.contains(&"notoserifitalic".to_string()));
-    }
-}
-
 fn font_dirs() -> Vec<PathBuf> {
     let mut v = Vec::new();
     #[cfg(target_os = "windows")]
@@ -742,5 +718,29 @@ impl Metrics {
     /// Word spaces a line by ascender plus descender, and SimSun declares a gap that Word ignores.
     pub fn em_height(&self) -> f32 {
         self.ascent - self.descender
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{normalize, variant_stems};
+
+    #[test]
+    fn normalizes_separators_and_case() {
+        assert_eq!(normalize("Times New Roman"), "timesnewroman");
+        assert_eq!(normalize("NotoSansCJK-Regular"), "notosanscjkregular");
+    }
+
+    #[test]
+    fn variant_stems_covers_windows_and_regular_suffixed_files() {
+        assert_eq!(
+            variant_stems("cambria", true, true),
+            vec!["cambriabi", "cambriaz", "cambriabdi", "cambriabolditalic"]
+        );
+        let bold = variant_stems("notosanscjkregular", true, false);
+        assert!(bold.contains(&"notosanscjkregularbd".to_string()));
+        assert!(bold.contains(&"notosanscjkbold".to_string()));
+        let italic = variant_stems("notoserifregular", false, true);
+        assert!(italic.contains(&"notoserifitalic".to_string()));
     }
 }
