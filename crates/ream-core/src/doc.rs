@@ -1842,8 +1842,11 @@ pub fn parse_endnotes(
         return (Vec::new(), Vec::new(), HashMap::new());
     }
     let sep = if sep_blocks.is_empty() {
+        let hp = styles.defaults.size_hp.unwrap_or(22);
         parse_document(
-            r#"<w:body xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:p></w:body>"#,
+            &format!(
+                r#"<w:body xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:rPr><w:sz w:val="{hp}"/></w:rPr></w:pPr></w:p></w:body>"#
+            ),
             styles,
             theme,
             media,

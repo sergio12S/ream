@@ -657,3 +657,41 @@ fn endnote_marks_follow_style_cascade_instead_of_forcing_superscript() {
     let c_note = find_g(&lay, "NOTETHREE", 'c');
     assert!((c_note.size - 11.0).abs() < 0.05 && c_note.rise.abs() < 0.05);
 }
+
+#[test]
+fn synthesized_endnote_separator_uses_default_size_seed() {
+    let marks: HashMap<u32, String> = [(1u32, "i".to_string())].into_iter().collect();
+    let en_xml = r#"<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote w:id="1"><w:p><w:r><w:t>NOTEONE</w:t></w:r></w:p></w:endnote></w:endnotes>"#;
+
+    // Normal is 14 pt (sz=28) while rPrDefault seeds 10 pt (sz=20): synthesized separator mark takes 20 half-points.
+    let sx1 = r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:rPr><w:sz w:val="28"/></w:rPr></w:style></w:styles>"#;
+    let st1 = parse_styles(sx1, &Theme::default());
+    let (sep1, _, _) = parse_endnotes(
+        en_xml,
+        &st1,
+        &Theme::default(),
+        &HashMap::new(),
+        &HashMap::new(),
+        &marks,
+    );
+    match &sep1[0] {
+        Block::Para(p) => assert_eq!(p.mark.size_hp, Some(20)),
+        _ => panic!("expected paragraph in synthesized separator"),
+    }
+
+    // Without rPrDefault, default size seed is 22 half-points (11 pt) rather than Normal's 14 pt.
+    let sx2 = r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:rPr><w:sz w:val="28"/></w:rPr></w:style></w:styles>"#;
+    let st2 = parse_styles(sx2, &Theme::default());
+    let (sep2, _, _) = parse_endnotes(
+        en_xml,
+        &st2,
+        &Theme::default(),
+        &HashMap::new(),
+        &HashMap::new(),
+        &marks,
+    );
+    match &sep2[0] {
+        Block::Para(p) => assert_eq!(p.mark.size_hp, Some(22)),
+        _ => panic!("expected paragraph in synthesized separator"),
+    }
+}
