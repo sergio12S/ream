@@ -18,6 +18,42 @@ fn script_size(base: f32) -> f32 {
     ((base * 0.65 * 2.0 - 1e-4).round().max(2.0)) / 2.0
 }
 
+/// CJK script size: half of the run size after rounding the run size to whole points, floor 2 pt.
+fn cjk_script_size(base: f32) -> f32 {
+    (base.round() * 0.5).max(2.0)
+}
+
+/// CJK subscript drop: half-point steps from `base / 8` rounded to an integer, floor 0.5 pt.
+fn cjk_sub_drop(base: f32) -> f32 {
+    ((base / 8.0).round() * 0.5).max(0.5)
+}
+
+/// Per-glyph `(size, rise, pos_rise)` for the resolved font slot. CJK superscripts rise by their
+/// scaled size; `w:position` adds a half-point baseline shift without changing the script size.
+fn run_glyph_metrics(
+    base: f32,
+    vert: Option<Vert>,
+    position: Option<i32>,
+    cjk: bool,
+) -> (f32, f32, f32) {
+    let (size, mut rise) = match vert {
+        Some(Vert::Superscript) if cjk => {
+            let s = cjk_script_size(base);
+            (s, s)
+        }
+        Some(Vert::Subscript) if cjk => (cjk_script_size(base), -cjk_sub_drop(base)),
+        Some(Vert::Superscript) => {
+            let s = script_size(base);
+            (s, base - s)
+        }
+        Some(Vert::Subscript) => (script_size(base), -(base * 0.1)),
+        _ => (base, 0.0),
+    };
+    let pos_rise = position.map(|p| p as f32 / 2.0).unwrap_or(0.0);
+    rise += pos_rise;
+    (size, rise, pos_rise)
+}
+
 /// Word single spacing, as a multiplier over the font metrics.
 ///
 /// From Word-exported PDFs: Deng at 10/11/12/18 pt gives 13.56/14.88/16.20/24.36 pt,
@@ -48,6 +84,8 @@ pub struct Glyph {
     pub dec: u8,
     /// Baseline shift for superscripts and subscripts, in pt.
     pub rise: f32,
+    /// `w:position` baseline offset in pt (positive = up), kept for line-box envelope sizing.
+    pub pos_rise: f32,
     /// Footnote number whose reference mark this glyph is, or `NO_NOTE`.
     pub note: u16,
     /// Text fill color 0xRRGGBB; `None` paints default black.
@@ -187,6 +225,8 @@ struct Fonts<'a> {
     faces: Vec<Option<ttf_parser::Face<'a>>>,
     metrics: Vec<Metrics>,
     base_lh: Vec<f32>,
+    /// True when the face has Han coverage; script scaling follows the drawing face slot.
+    cjk_face: Vec<bool>,
     names: &'a HashMap<String, usize>,
     variants: &'a HashMap<(usize, bool, bool), usize>,
     /// `(substitute slot, JIS coverage slot)` when MS Mincho falls back to Song outlines.
@@ -215,18 +255,22 @@ impl<'a> Fonts<'a> {
             .iter()
             .map(|f| f.as_ref().map(Metrics::of).unwrap_or(fallback))
             .collect();
+        let cjk_face: Vec<bool> = faces
+            .iter()
+            .map(|f| {
+                f.as_ref()
+                    .map(|x| x.glyph_index('中').is_some())
+                    .unwrap_or(true)
+            })
+            .collect();
         // A face with Han coverage spaces a line at 1.298 em of its body, gap excluded;
         // a Latin face adds its declared gap back: Times 12 pt at single spacing is
         // 13.8 pt, which is 1.149 em of its hhea metrics.
-        let base_lh = faces
+        let base_lh = cjk_face
             .iter()
             .zip(metrics.iter())
-            .map(|(f, m)| {
-                let cjk = f
-                    .as_ref()
-                    .map(|x| x.glyph_index('中').is_some())
-                    .unwrap_or(true);
-                if cjk {
+            .map(|(cjk, m)| {
+                if *cjk {
                     m.em_height() * WORD_LINE_HEADROOM
                 } else {
                     m.em_height() + m.line_gap
@@ -237,6 +281,7 @@ impl<'a> Fonts<'a> {
             faces,
             metrics,
             base_lh,
+            cjk_face,
             names,
             variants: set.variants(),
             mincho_sub: set.msmincho_substitution(),
@@ -508,6 +553,23 @@ fn wrap_runs(
             .unwrap_or(1.0);
         // Lines without sized text (blank cells, images only) fall back to the default size.
         let size = if size > 0.0 { size } else { default_pt };
+        let mut lh = lh.max(size * base);
+        // Table row heights read `RawLine::lh` directly: grow it for `w:position` envelopes.
+        if glyphs.iter().any(|g| g.pos_rise != 0.0) {
+            let mut a = 0.0f32;
+            let mut d = 0.0f32;
+            for g in glyphs.iter() {
+                let s = g.slot as usize;
+                let rlh = g.size * fonts.base_lh.get(s).copied().unwrap_or(1.0);
+                let rasc = g.size * fonts.metrics[s].ascent;
+                let rdesc = g.size * (-fonts.metrics[s].descender);
+                let hl = (rlh - rasc - rdesc).max(0.0) * 0.5;
+                let a0 = rasc + hl;
+                a = a.max(a0 + g.pos_rise);
+                d = d.max((rlh - a0) - g.pos_rise);
+            }
+            lh = lh.max(a + d);
+        }
         out.push(RawLine {
             width: x,
             glyphs: std::mem::take(glyphs),
@@ -515,7 +577,7 @@ fn wrap_runs(
             img_h: std::mem::take(img_h),
             size,
             slot_hint: 0,
-            lh: lh.max(size * base),
+            lh,
             align: Align::Left,
         });
     };
@@ -560,13 +622,6 @@ fn wrap_runs(
             .size_hp
             .map(|v| v as f32 / 2.0)
             .unwrap_or(default_pt);
-        // Superscripts and subscripts shrink to 65 % of the run size and shift off the baseline;
-        // the shift is the size they lose, which is what Word exports for raised marks.
-        let (size, rise) = match run.format.vert {
-            Some(Vert::Superscript) => (script_size(base), base - script_size(base)),
-            Some(Vert::Subscript) => (script_size(base), -(base * 0.1)),
-            _ => (base, 0.0),
-        };
         let note = run
             .note
             .map(|n| n.min(NO_NOTE as u32 - 1) as u16)
@@ -641,6 +696,12 @@ fn wrap_runs(
                             .and_then(|f| f.as_ref())
                             .and_then(|f| f.glyph_index(lc))
                         {
+                            let (size, _, _) = run_glyph_metrics(
+                                base,
+                                run.format.vert,
+                                run.format.position,
+                                fonts.cjk_face[lslot],
+                            );
                             let adv = fonts.advance(lslot, lg.0, size);
                             if stop.leader == Leader::Dot {
                                 // Word places dot leaders on a grid anchored at the page origin with
@@ -662,6 +723,7 @@ fn wrap_runs(
                                             dec: ldec,
                                             link,
                                             rise: 0.0,
+                                            pos_rise: 0.0,
                                             note: NO_NOTE,
                                             color: run.format.color,
                                         });
@@ -684,6 +746,7 @@ fn wrap_runs(
                                             dec: ldec,
                                             link,
                                             rise: 0.0,
+                                            pos_rise: 0.0,
                                             note: NO_NOTE,
                                             color: run.format.color,
                                         });
@@ -697,6 +760,12 @@ fn wrap_runs(
                 continue;
             }
             let (slot, ch_dec) = fonts.resolve_char(&run.format, ch, ea_space);
+            let (size, rise, pos_rise) = run_glyph_metrics(
+                base,
+                run.format.vert,
+                run.format.position,
+                fonts.cjk_face[slot],
+            );
             let face = match fonts.faces.get(slot).and_then(|f| f.as_ref()) {
                 Some(f) => f,
                 None => continue,
@@ -884,6 +953,7 @@ fn wrap_runs(
                         dec: carry.dec,
                         link: carry.link,
                         rise: carry.rise,
+                        pos_rise: carry.pos_rise,
                         note: carry.note,
                         color: carry.color,
                     });
@@ -928,6 +998,7 @@ fn wrap_runs(
                 dec: ch_dec,
                 link,
                 rise,
+                pos_rise,
                 note,
                 color: run.format.color,
             });
@@ -1418,14 +1489,27 @@ impl Ctx {
     fn line_box_slot(&self, line: &RawLine, size: f32, img_h: f32, slot_hint: usize) -> LineBox {
         // One line box per line, sized by the tallest font it holds: a Latin-only line is
         // shorter than a CJK line even inside the same paragraph.
+        // Fixed (exact) spacing overrides `w:position` on the line box, keeping plain baselines put.
+        let env_pos = !matches!(self.spacing, Spacing::Fixed(_))
+            && line.glyphs.iter().any(|g| g.pos_rise != 0.0);
         let mut font_lh = 0.0f32;
         let mut ascent = 0.0f32;
         let mut descent = 0.0f32;
         for g in &line.glyphs {
             let s = g.slot as usize;
-            font_lh = font_lh.max(g.size * self.base_lh.get(s).copied().unwrap_or(1.0));
-            ascent = ascent.max(g.size * self.ascent.get(s).copied().unwrap_or(0.75));
-            descent = descent.max(g.size * self.descent.get(s).copied().unwrap_or(0.2));
+            let rlh = g.size * self.base_lh.get(s).copied().unwrap_or(1.0);
+            let rasc = g.size * self.ascent.get(s).copied().unwrap_or(0.75);
+            let rdesc = g.size * self.descent.get(s).copied().unwrap_or(0.2);
+            font_lh = font_lh.max(rlh);
+            if env_pos {
+                let hl = (rlh - rasc - rdesc).max(0.0) * 0.5;
+                let a0 = rasc + hl;
+                ascent = ascent.max(a0 + g.pos_rise);
+                descent = descent.max((rlh - a0) - g.pos_rise);
+            } else {
+                ascent = ascent.max(rasc);
+                descent = descent.max(rdesc);
+            }
         }
         let fallback_slot = line
             .glyphs
@@ -1439,8 +1523,13 @@ impl Ctx {
         }
         let lh = self.spaced(font_lh);
         // Image lines grow to the image height: neither grid snapping nor fixed spacing may squeeze them to one text line.
+        // Grid-snapped position lines keep the grid pitch; ungridded lines grow to the shifted envelope.
         let lh = if img_h > 0.0 {
             lh.max(ascent.max(img_h) + size * 0.2)
+        } else if env_pos
+            && !(self.setup.grid.is_some() && !matches!(self.spacing, Spacing::Ungridded(_)))
+        {
+            lh.max(ascent + descent)
         } else {
             lh
         };
@@ -1460,6 +1549,7 @@ impl Ctx {
         } else {
             match self.spacing {
                 Spacing::Fixed(h) => h,
+                _ if env_pos => font_lh.max(ascent + descent),
                 _ => font_lh,
             }
         };
@@ -2461,20 +2551,32 @@ fn place_segment(
                         dec: g.dec,
                         link: g.link,
                         rise: g.rise,
+                        pos_rise: g.pos_rise,
                         note: g.note,
                         color: g.color,
                     });
                 }
             }
             let lh = line.lh;
+            let env_pos = line.glyphs.iter().any(|g| g.pos_rise != 0.0);
             let mut font_lh = 0.0f32;
             let mut ascent = 0.0f32;
             let mut descent = 0.0f32;
             for g in &glyphs {
                 let s = g.slot as usize;
-                font_lh = font_lh.max(g.size * ctx.base_lh.get(s).copied().unwrap_or(1.0));
-                ascent = ascent.max(g.size * ctx.ascent.get(s).copied().unwrap_or(0.75));
-                descent = descent.max(g.size * ctx.descent.get(s).copied().unwrap_or(0.2));
+                let rlh = g.size * ctx.base_lh.get(s).copied().unwrap_or(1.0);
+                let rasc = g.size * ctx.ascent.get(s).copied().unwrap_or(0.75);
+                let rdesc = g.size * ctx.descent.get(s).copied().unwrap_or(0.2);
+                font_lh = font_lh.max(rlh);
+                if env_pos {
+                    let hl = (rlh - rasc - rdesc).max(0.0) * 0.5;
+                    let a0 = rasc + hl;
+                    ascent = ascent.max(a0 + g.pos_rise);
+                    descent = descent.max((rlh - a0) - g.pos_rise);
+                } else {
+                    ascent = ascent.max(rasc);
+                    descent = descent.max(rdesc);
+                }
             }
             if font_lh <= 0.0 {
                 font_lh = line.size * ctx.base_lh.first().copied().unwrap_or(1.0);

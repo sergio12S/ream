@@ -514,6 +514,9 @@ pub fn apply_rpr(fmt: &mut Format, name: &[u8], e: &BytesStart<'_>, theme: &Them
                 None => None,
             }
         }
+        b"position" => {
+            fmt.position = attr(e, b"val").and_then(|v| v.parse::<i32>().ok());
+        }
         b"sz" => {
             if let Some(v) = attr(e, b"val").and_then(|s| s.parse::<u16>().ok()) {
                 fmt.size_hp = Some(v);

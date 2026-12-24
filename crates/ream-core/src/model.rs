@@ -21,7 +21,7 @@ impl Align {
     }
 }
 
-/// Vertical run position from `w:vertAlign`; Word shrinks superscripts and subscripts to 65 % of the run size.
+/// Vertical run position from `w:vertAlign`; Word shrinks scripts to 65 % on Latin faces and half of the integer point size on CJK faces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Vert {
     Baseline,
@@ -47,6 +47,8 @@ pub struct Format {
     /// 0xRRGGBB
     pub color: Option<u32>,
     pub vert: Option<Vert>,
+    /// w:position in half-points: positive raises text off the baseline, size unchanged.
+    pub position: Option<i32>,
 }
 
 impl Format {
@@ -73,6 +75,7 @@ impl Format {
         ov!(caps);
         ov!(color);
         ov!(vert);
+        ov!(position);
     }
 }
 
