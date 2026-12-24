@@ -25,8 +25,8 @@ fn script_size(base: f32) -> f32 {
 /// 1.5 lines scales that value, while `w:lineRule="exact"` takes `w:line` in points.
 pub const WORD_LINE_HEADROOM: f32 = 1.298;
 
-/// Minimum inter-word space used by Word's justified line breaker, relative to the font advance.
-const JUSTIFY_MIN_SPACE: f32 = 0.8;
+/// Minimum word-space ratio a justified line may squeeze to so that one more word fits on it.
+const JUSTIFY_MIN_SPACE: f32 = 0.75;
 
 pub const DEC_BOLD: u8 = 1;
 pub const DEC_ITALIC: u8 = 2;
@@ -184,6 +184,18 @@ struct Fonts<'a> {
     metrics: Vec<Metrics>,
     base_lh: Vec<f32>,
     names: &'a HashMap<String, usize>,
+    variants: &'a HashMap<(usize, bool, bool), usize>,
+    /// `(substitute slot, JIS coverage slot)` when MS Mincho falls back to Song outlines.
+    mincho_sub: Option<(usize, usize)>,
+}
+
+fn is_mincho_name(name: &str) -> bool {
+    let s: String = name
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect();
+    matches!(s.as_str(), "msmincho" | "ｍｓ明朝" | "ms明朝")
 }
 
 impl<'a> Fonts<'a> {
@@ -222,6 +234,8 @@ impl<'a> Fonts<'a> {
             metrics,
             base_lh,
             names,
+            variants: set.variants(),
+            mincho_sub: set.msmincho_substitution(),
         }
     }
 
@@ -247,12 +261,22 @@ impl<'a> Fonts<'a> {
         };
         let slot_of = |n: Option<&str>| n.and_then(|x| self.names.get(x).copied()).unwrap_or(0);
         let s = slot_of(primary);
-        if self.has_glyph(s, ch) {
+        // A substituted MS Mincho covers JIS kanji with Song outlines and routes non-JIS Han
+        // characters straight to the platform Han fallback, mirroring MS Mincho font linking.
+        let primary_mincho_sub = self.mincho_sub.map(|(sub, _)| sub) == Some(s)
+            && primary.map(is_mincho_name).unwrap_or(false);
+        let covered = match self.mincho_sub {
+            Some((_, cov)) if primary_mincho_sub => self.has_glyph(cov, ch),
+            _ => self.has_glyph(s, ch),
+        };
+        if covered {
             return s;
         }
-        let s = slot_of(secondary);
-        if self.has_glyph(s, ch) {
-            return s;
+        if !(primary_mincho_sub && is_cjk(ch)) {
+            let s2 = slot_of(secondary);
+            if self.has_glyph(s2, ch) {
+                return s2;
+            }
         }
         // Han text under a Latin face, or missing from a CJK font, takes the platform Han face.
         if is_cjk(ch) || (ea_space && ch == ' ') {
@@ -270,6 +294,37 @@ impl<'a> Fonts<'a> {
         (0..self.faces.len())
             .find(|&i| self.has_glyph(i, ch))
             .unwrap_or(0)
+    }
+
+    /// Pick the glyph's slot and decoration flags. Real bold/italic outlines drop the synthetic
+    /// stroke or shear bit so they are not emboldened or slanted twice.
+    fn resolve_char(&self, f: &Format, ch: char, ea_space: bool) -> (usize, u8) {
+        let base = self.pick_ctx(f, ch, ea_space);
+        let bold = f.bold == Some(true);
+        let italic = f.italic == Some(true);
+        let mut slot = base;
+        if bold || italic {
+            // Missing bold-italic face falls back to the bold outlines with a shear, as in Word.
+            let mut variant = self.variants.get(&(base, bold, italic)).copied();
+            if variant.is_none() && bold && italic {
+                variant = self.variants.get(&(base, true, false)).copied();
+            }
+            if let Some(v) = variant {
+                if self.has_glyph(v, ch) {
+                    slot = v;
+                }
+            }
+        }
+        let mut d = dec_of(f);
+        if let Some(face) = self.faces.get(slot).and_then(|x| x.as_ref()) {
+            if face.is_bold() {
+                d &= !DEC_BOLD;
+            }
+            if face.is_italic() {
+                d &= !DEC_ITALIC;
+            }
+        }
+        (slot, d)
     }
 
     fn advance(&self, slot: usize, gid: u16, size: f32) -> f32 {
@@ -347,7 +402,7 @@ fn width_ahead(
             if ch == '\t' || ch == '\n' {
                 return w;
             }
-            let slot = fonts.pick(&run.format, ch);
+            let slot = fonts.resolve_char(&run.format, ch, false).0;
             if let Some(gid) = fonts
                 .faces
                 .get(slot)
@@ -384,7 +439,7 @@ fn decimal_ahead(
             if ch == '\t' || ch == '\n' {
                 return w;
             }
-            let slot = fonts.pick(&run.format, ch);
+            let slot = fonts.resolve_char(&run.format, ch, false).0;
             let adv = fonts
                 .faces
                 .get(slot)
@@ -511,7 +566,6 @@ fn wrap_runs(
             .note
             .map(|n| n.min(NO_NOTE as u32 - 1) as u16)
             .unwrap_or(NO_NOTE);
-        let dec = dec_of(&run.format);
         let link = run.link.as_deref().map(|u| links.id(u)).unwrap_or(u16::MAX);
         // \u{2} is the field placeholder, replaced per page; during body layout (0, 0) disables page numbers.
         let mut text = field_text(run, refs);
@@ -575,7 +629,7 @@ fn wrap_runs(
                         Leader::MidDot => Some('\u{b7}'),
                     };
                     if let Some(lc) = lead {
-                        let lslot = fonts.pick(&run.format, lc);
+                        let (lslot, ldec) = fonts.resolve_char(&run.format, lc, false);
                         if let Some(lg) = fonts
                             .faces
                             .get(lslot)
@@ -600,7 +654,7 @@ fn wrap_runs(
                                             x: step * k as f32 - tab.left,
                                             adv: step,
                                             size,
-                                            dec,
+                                            dec: ldec,
                                             link,
                                             rise: 0.0,
                                             note: NO_NOTE,
@@ -621,7 +675,7 @@ fn wrap_runs(
                                             x: start + step * k as f32,
                                             adv: step,
                                             size,
-                                            dec,
+                                            dec: ldec,
                                             link,
                                             rise: 0.0,
                                             note: NO_NOTE,
@@ -635,7 +689,7 @@ fn wrap_runs(
                 }
                 continue;
             }
-            let slot = fonts.pick_ctx(&run.format, ch, ea_space);
+            let (slot, ch_dec) = fonts.resolve_char(&run.format, ch, ea_space);
             let face = match fonts.faces.get(slot).and_then(|f| f.as_ref()) {
                 Some(f) => f,
                 None => continue,
@@ -649,11 +703,6 @@ fn wrap_runs(
                 size * 0.5
             } else {
                 fonts.advance(slot, gid, size)
-            };
-            let adv = if compress_spaces && ch == ' ' {
-                adv * JUSTIFY_MIN_SPACE
-            } else {
-                adv
             };
             let lh = size * fonts.base_lh[slot];
 
@@ -677,14 +726,101 @@ fn wrap_runs(
                 }
                 _ => 0.0,
             };
+            let tolerance = if compress_spaces { 0.25 } else { 0.0 };
+            // At a word start, squeeze this line's spaces once toward their floor to fit the word.
+            let at_word_start = glyphs.last().map(|g| g.ch == ' ').unwrap_or(true);
+            if compress_spaces
+                && ch != ' '
+                && at_word_start
+                && x + gap + adv > cur_max + tolerance
+                && !glyphs.is_empty()
+            {
+                let spaces_natural = glyphs.iter().filter(|g| g.ch == ' ').all(|g| {
+                    let nat = if ea_space {
+                        g.size * 0.5
+                    } else {
+                        fonts.advance(g.slot as usize, g.gid, g.size)
+                    };
+                    g.adv >= nat - 0.01
+                });
+                if spaces_natural {
+                    let space_base: f32 =
+                        glyphs.iter().filter(|g| g.ch == ' ').map(|g| g.adv).sum();
+                    if space_base > 0.0 {
+                        let mut word_w = 0.0f32;
+                        for c in text.chars().skip(ci) {
+                            if matches!(c, ' ' | '\t' | '\n') {
+                                break;
+                            }
+                            let s = fonts.pick_ctx(&run.format, c, ea_space);
+                            if let Some(f) = fonts.faces.get(s).and_then(|f| f.as_ref()) {
+                                if let Some(gid2) = f.glyph_index(c) {
+                                    word_w += fonts.advance(s, gid2.0, size);
+                                }
+                            }
+                        }
+                        let need = (x + gap + word_w - cur_max).max(0.0);
+                        if x + gap + word_w > cur_max + tolerance
+                            && need <= space_base * (1.0 - JUSTIFY_MIN_SPACE) + 1e-3
+                        {
+                            let ratio = (1.0 - need / space_base).clamp(JUSTIFY_MIN_SPACE, 1.0);
+                            let mut shift = 0.0f32;
+                            let mut moved: Vec<(f32, f32)> = Vec::new();
+                            for g in &mut glyphs {
+                                g.x += shift;
+                                if g.ch == ' ' {
+                                    let d = g.adv * (ratio - 1.0);
+                                    moved.push((g.x - shift, d));
+                                    g.adv += d;
+                                    shift += d;
+                                }
+                            }
+                            x += shift;
+                            for image in &mut images {
+                                image.0 += moved
+                                    .iter()
+                                    .filter(|(ox, _)| *ox < image.0)
+                                    .map(|(_, d)| d)
+                                    .sum::<f32>();
+                            }
+                            if let Some((at, w)) = brk.as_mut() {
+                                if *at > 0 && *at <= glyphs.len() {
+                                    *w = glyphs
+                                        .get(*at)
+                                        .map(|g| g.x)
+                                        .unwrap_or_else(|| glyphs[*at - 1].x + glyphs[*at - 1].adv);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // Justified text may hang a comma or full stop after a word that fits at minimum spacing.
             let hanging = compress_spaces
                 && matches!(ch, ',' | '.')
                 && x + gap <= cur_max + 0.25
                 && x + gap + adv > cur_max;
-            let tolerance = if compress_spaces { 0.25 } else { 0.0 };
             let over = x + gap + adv > cur_max + tolerance && !glyphs.is_empty() && !hanging;
             if over {
+                if ch == ' ' {
+                    // A space past the right edge ends the line after the current word; keeping
+                    // the older brk would pull back a word that already fits.
+                    flush(
+                        &mut glyphs,
+                        &mut images,
+                        &mut img_h,
+                        &mut out,
+                        x,
+                        size_max,
+                        lh_max,
+                    );
+                    x = 0.0;
+                    cur_max = max_w;
+                    brk = None;
+                    size_max = 0.0;
+                    lh_max = 0.0;
+                    continue;
+                }
                 // Fall back to the nearest break opportunity and move the trailing word down;
                 // without one (long unbroken word, punctuation run) break per character.
                 if let Some((at, w)) = brk.filter(|&(at, _)| at > 0 && at <= glyphs.len()) {
@@ -781,7 +917,7 @@ fn wrap_runs(
                 x: x + gap,
                 adv,
                 size,
-                dec,
+                dec: ch_dec,
                 link,
                 rise,
                 note,
@@ -818,36 +954,14 @@ fn wrap_runs(
     out
 }
 
-/// Justify every line but the last, which returns to natural word spacing.
+/// Stretch inter-word spaces on every line but the last to fill the measure.
 fn finish_justified(lines: &mut [RawLine], avail: f32) {
-    let Some((last, rest)) = lines.split_last_mut() else {
+    let Some((_, rest)) = lines.split_last_mut() else {
         return;
     };
     for line in rest {
         justify_line(line, avail);
     }
-    let mut spaces = Vec::new();
-    let mut shift = 0.0f32;
-    for g in &mut last.glyphs {
-        let orig_x = g.x;
-        g.x += shift;
-        if g.ch == ' ' {
-            let natural = g.adv / JUSTIFY_MIN_SPACE;
-            let delta = natural - g.adv;
-            shift += delta;
-            spaces.push((orig_x, delta));
-            g.adv = natural;
-        }
-    }
-    for image in &mut last.images {
-        let d: f32 = spaces
-            .iter()
-            .filter(|(x, _)| *x < image.0)
-            .map(|(_, d)| d)
-            .sum();
-        image.0 += d;
-    }
-    last.width += shift;
 }
 
 /// Expand inter-word spaces to the measure; the paragraph's last line stays natural.
@@ -1062,41 +1176,36 @@ impl Ctx {
         });
     }
 
-    /// Minimum note area that keeps two lines beside a reference instead of moving its body line.
-    fn fn_split_area(&self, prior: &[u32], fresh: &[u32]) -> f32 {
-        if fresh.is_empty() {
-            return 0.0;
-        }
-        let mut h = self.fn_area(prior);
-        if h <= 0.0 {
-            h = self.fn_sep_h();
-        }
-        let mut lines = 0;
-        for n in fresh {
-            if self.fn_page.contains(n) || prior.contains(n) {
-                continue;
-            }
-            if let Some((cached, _)) = self.fn_cache.get(n) {
-                for line in cached {
-                    h += line.lh + line.gap;
-                    lines += 1;
-                    if lines == 2 {
-                        return h;
-                    }
-                }
-            }
-        }
-        if lines == 0 {
-            0.0
-        } else {
-            h
-        }
+    /// A body line fits when it leaves room either for all page notes or for the note prefix
+    /// that keeps at least one line of each referenced note on the page.
+    fn body_line_fits(&self, y: f32, edge: f32, area: f32, min_area: f32) -> bool {
+        let room = y - edge - self.bottom;
+        room >= area.min(min_area) - 0.01
     }
 
-    /// A long note may split beside its reference, but only when two note lines remain on the page.
-    fn body_line_fits(&self, y: f32, edge: f32, area: f32, split: f32, can_split: bool) -> bool {
-        let room = y - edge - self.bottom;
-        room >= area - 0.01 || (can_split && room >= split - 0.01)
+    /// Minimum footnote area on a page whose notes still need lines: footnotes are laid out in
+    /// reference order and cut from the end, keeping at least one line per referenced note on
+    /// this page and carrying the remaining lines over. Zero when the page holds no notes.
+    fn fn_min_area(&self, extra: &[u32]) -> f32 {
+        let mut order: Vec<u32> = self.fn_page.clone();
+        for n in extra {
+            if !order.contains(n) {
+                order.push(*n);
+            }
+        }
+        if order.is_empty() {
+            return 0.0;
+        }
+        let mut h: f32 = self.fn_carry.iter().map(|l| l.lh + l.gap).sum();
+        for n in &order[..order.len() - 1] {
+            h += self.fn_cache.get(n).map(|x| x.1).unwrap_or(0.0);
+        }
+        if let Some((cached, _)) = self.fn_cache.get(&order[order.len() - 1]) {
+            if let Some(first) = cached.first() {
+                h += first.lh + first.gap;
+            }
+        }
+        h + self.fn_sep_h()
     }
 
     /// Move the page's footnotes into the page: the block is bottom-aligned to the bottom margin.
@@ -1253,13 +1362,16 @@ impl Ctx {
     /// Lines of `lines` that still fit on the current page, counted without placing them.
     /// A line always starts a page when none is open, so an empty page holds at least one.
     fn count_fit(&self, lines: &[RawLine]) -> usize {
-        let mut y = self.y;
+        self.count_fit_from(self.y, lines)
+    }
+
+    /// Same count starting from cursor `y0`, used to test whether a block fits on an empty page.
+    fn count_fit_from(&self, y0: f32, lines: &[RawLine]) -> usize {
+        let mut y = y0;
         let mut n = 0;
-        // Notes brought by earlier lines reserve their full height; only the current reference may split its note.
         let mut brought: Vec<u32> = Vec::new();
         for l in lines {
             let b = self.line_box(l, l.size, l.img_h);
-            let prior = brought.len();
             for g in &l.glyphs {
                 if g.note != NO_NOTE {
                     let num = g.note as u32;
@@ -1268,10 +1380,9 @@ impl Ctx {
                     }
                 }
             }
-            let fresh = &brought[prior..];
             let area = self.fn_area(&brought);
-            let split = self.fn_split_area(&brought[..prior], fresh);
-            if !self.body_line_fits(y, b.edge, area, split, !fresh.is_empty()) {
+            let min_area = self.fn_min_area(&brought);
+            if !self.body_line_fits(y, b.edge, area, min_area) {
                 break;
             }
             y -= b.lh;
@@ -1314,8 +1425,8 @@ impl Ctx {
         }
         loop {
             let area = self.fn_area(&fresh);
-            let split = self.fn_split_area(&[], &fresh);
-            if self.body_line_fits(self.y, b.edge, area, split, !fresh.is_empty()) {
+            let min_area = self.fn_min_area(&fresh);
+            if self.body_line_fits(self.y, b.edge, area, min_area) {
                 break;
             }
             if self.lines.is_empty() && self.fn_page.is_empty() && self.fn_carry.is_empty() {
@@ -1751,9 +1862,57 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
         b.vm_offset_y = want_gap - row_gap;
     }
 
+    // Rows stay bound to the next row when marked keepNext in their paragraphs or as header rows.
+    // A row only needs to fit beside the first line of the next row, not the whole next row.
+    let row_keep_next: Vec<bool> = tbl
+        .row_items
+        .iter()
+        .map(|row| {
+            row.header
+                || row
+                    .cells
+                    .iter()
+                    .any(|c| c.paras.last().is_some_and(|p| p.keep_next))
+        })
+        .collect();
+    let first_line_h = |boxes: &[CellBox]| -> f32 {
+        boxes
+            .iter()
+            .filter_map(|b| b.lines.first())
+            .map(|l| l.raw.lh)
+            .fold(0.0f32, f32::max)
+            + pad_tb * 2.0
+    };
+
     let mut in_head = true;
     for (ri, row) in tbl.row_items.iter().enumerate() {
         let row_h = all_row_h[ri];
+        let page_h = ctx.top - ctx.limit();
+        let avail_now = ctx.y - ctx.limit();
+        if row_keep_next[ri] && !ctx.lines.is_empty() {
+            let mut need = 0.0f32;
+            let mut k = ri;
+            while k < tbl.row_items.len() && row_keep_next[k] {
+                need += all_row_h[k];
+                k += 1;
+            }
+            if k < tbl.row_items.len() {
+                let nk = if tbl.row_items[k].no_split
+                    || (tbl.row_items[k].height.is_some() && !tbl.row_items[k].at_least)
+                {
+                    all_row_h[k]
+                } else {
+                    first_line_h(&all_boxes[k])
+                };
+                need += nk;
+            }
+            if need <= page_h + 0.01
+                && need > avail_now + 0.01
+                && (!ctx.lines.is_empty() || !ctx.rects.is_empty())
+            {
+                new_page(ctx, tbl, &head_rows, cols_total);
+            }
+        }
         let boxes = std::mem::take(&mut all_boxes[ri]);
 
         if in_head && row.header {
@@ -2010,6 +2169,366 @@ fn place_segment(
     }
 }
 
+/// Line spacing of a paragraph, resolved from its first character font and `w:spacing`.
+fn para_spacing(
+    ctx: &Ctx,
+    p: &crate::model::Paragraph,
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+) -> Spacing {
+    let size = p
+        .runs
+        .iter()
+        .filter_map(|r| r.format.size_hp)
+        .map(|v| v as f32 / 2.0)
+        .fold(default_pt, f32::max);
+    let lead = p
+        .runs
+        .iter()
+        .find_map(|r| r.text.chars().next().map(|c| fonts.pick(&r.format, c)))
+        .unwrap_or(0);
+    let font_lh = size * ctx.base_lh[lead];
+    // Line height depends only on font metrics and `w:spacing`; docGrid linePitch stays out.
+    match p.line_rule {
+        LineRule::Auto => Spacing::Auto,
+        LineRule::Multiple(m) => Spacing::Multiple(m),
+        LineRule::Exact(pt) => Spacing::Fixed(pt),
+        LineRule::AtLeast(pt) => Spacing::Fixed(font_lh.max(pt)),
+    }
+}
+
+/// Wrap a paragraph at measure `max_w`; a blank paragraph yields one empty line.
+fn wrap_para_avail(
+    ctx: &mut Ctx,
+    p: &crate::model::Paragraph,
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+    nums: (usize, usize),
+    max_w: f32,
+) -> Vec<RawLine> {
+    let size = p
+        .runs
+        .iter()
+        .filter_map(|r| r.format.size_hp)
+        .map(|v| v as f32 / 2.0)
+        .fold(default_pt, f32::max);
+    if p.runs
+        .iter()
+        .all(|r| r.text.is_empty() && r.image.is_none())
+    {
+        return vec![RawLine {
+            glyphs: Vec::new(),
+            images: Vec::new(),
+            img_h: 0.0,
+            size,
+            lh: 0.0,
+            align: Align::Left,
+            width: 0.0,
+        }];
+    }
+    let tab = TabCfg {
+        stops: &p.tabs,
+        step: ctx.default_tab,
+        left: p.left_indent,
+    };
+    let mut raw = wrap_runs(
+        &p.runs,
+        p.auto_space,
+        fonts,
+        default_pt,
+        max_w,
+        p.align == Align::Justify,
+        p.first_indent,
+        nums,
+        &tab,
+        &mut ctx.links,
+        &ctx.page_refs,
+    );
+    if p.align == Align::Justify {
+        finish_justified(&mut raw, max_w);
+    }
+    raw
+}
+
+/// Height of the first row of a table for `keepNext` lookahead.
+fn first_table_row_h(
+    ctx: &mut Ctx,
+    tbl: &Table,
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+    nums: (usize, usize),
+) -> f32 {
+    let Some(row) = tbl.row_items.first() else {
+        return 0.0;
+    };
+    let cols = resolve_cols(tbl, ctx.body_w);
+    let mut col = 0usize;
+    let mut max_cell_h = 0.0f32;
+    for cell in &row.cells {
+        let span = cell.span.max(1);
+        let mut w: f32 = (0..span)
+            .map(|i| cols.get(col + i).copied().unwrap_or(0.0))
+            .sum();
+        if w <= 0.0 {
+            w = cell.width.unwrap_or(ctx.body_w);
+        }
+        col += span;
+        let inner_w = (w
+            - cell.pad_l.unwrap_or(tbl.cell_pad_l)
+            - cell.pad_r.unwrap_or(tbl.cell_pad_r)
+            - tbl.border.inner)
+            .max(1.0);
+        let mut cell_h = 0.0f32;
+        for p in &cell.paras {
+            ctx.spacing = para_spacing(ctx, p, fonts, default_pt);
+            let lines = wrap_para_avail(ctx, p, fonts, default_pt, nums, inner_w);
+            for l in &lines {
+                cell_h += ctx.line_box(l, l.size, l.img_h).lh;
+            }
+        }
+        max_cell_h = max_cell_h.max(cell_h);
+    }
+    max_cell_h + tbl.cell_pad_tb * 2.0 + tbl.border.inner.min(0.5)
+}
+
+/// Whether placing `take0` lines of block `bi` on the current page breaks a `keepNext` link
+/// further along its chain. A link breaks only when a paragraph finishes on this page and the
+/// following block places no line here. Bounded lookahead keeps pathological chains cheap.
+#[allow(clippy::too_many_arguments)]
+fn next_block_head(
+    ctx: &mut Ctx,
+    blocks: &[Block],
+    bi: usize,
+    prev_style: Option<&str>,
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+    nums: (usize, usize),
+) -> Option<(f32, f32, Vec<u32>)> {
+    let p_after = match blocks.get(bi) {
+        Some(Block::Para(p)) => p.after.max(0.0),
+        _ => 0.0,
+    };
+    let saved_spacing = ctx.spacing;
+    let out = match blocks.get(bi + 1) {
+        Some(Block::Para(q)) => {
+            ctx.spacing = para_spacing(ctx, q, fonts, default_pt);
+            let avail = (ctx.body_w - q.left_indent - q.right_indent).max(1.0);
+            let lines = wrap_para_avail(ctx, q, fonts, default_pt, nums, avail);
+            lines.first().map(|first| {
+                let b = ctx.line_box(first, first.size, first.img_h);
+                let same_style = q.contextual
+                    && !q.in_table
+                    && q.style_id.is_some()
+                    && prev_style == q.style_id.as_deref();
+                let qb = if same_style { 0.0 } else { q.before.max(0.0) };
+                let mut fresh: Vec<u32> = Vec::new();
+                for g in &first.glyphs {
+                    if g.note != NO_NOTE {
+                        let num = g.note as u32;
+                        if !ctx.fn_page.contains(&num) && !fresh.contains(&num) {
+                            fresh.push(num);
+                        }
+                    }
+                }
+                let need = match ctx.spacing {
+                    Spacing::Fixed(_) => b.edge,
+                    _ => b.ascent + b.extra,
+                };
+                (p_after.max(qb), need, fresh)
+            })
+        }
+        Some(Block::Table(t)) => {
+            let h = first_table_row_h(ctx, t, fonts, default_pt, nums);
+            Some((p_after, h, Vec::new()))
+        }
+        _ => None,
+    };
+    ctx.spacing = saved_spacing;
+    out
+}
+
+/// Line count of paragraph `bi_q` at cursor `y_top` after `keepLines`, `keepNext`, and widow rules.
+#[allow(clippy::too_many_arguments)]
+fn predict_para_take(
+    ctx: &mut Ctx,
+    blocks: &[Block],
+    bi_q: usize,
+    y_top: f32,
+    lines: &[RawLine],
+    on_page: bool,
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+    nums: (usize, usize),
+) -> usize {
+    let saved_spacing = ctx.spacing;
+    let out = if let Some(q) = blocks.get(bi_q).and_then(|b| match b {
+        Block::Para(q) if !q.in_table => Some(q),
+        _ => None,
+    }) {
+        ctx.spacing = para_spacing(ctx, q, fonts, default_pt);
+        if q.runs
+            .iter()
+            .all(|r| r.text.is_empty() && r.image.is_none())
+        {
+            // Empty paragraphs push one line directly without keepLines/keepNext/widow handling.
+            ctx.spacing = saved_spacing;
+            return ctx.count_fit_from(y_top, lines);
+        }
+        let total = lines.len();
+        if total == 0 {
+            ctx.spacing = saved_spacing;
+            return 0;
+        }
+        let first = &lines[0];
+        let fb = ctx.line_box(first, first.size, first.img_h);
+        let first_need = match ctx.spacing {
+            Spacing::Fixed(_) => fb.edge,
+            _ => fb.ascent + fb.extra,
+        };
+        let mut f1: Vec<u32> = Vec::new();
+        for g in &first.glyphs {
+            if g.note != NO_NOTE {
+                let num = g.note as u32;
+                if !ctx.fn_page.contains(&num) && !f1.contains(&num) {
+                    f1.push(num);
+                }
+            }
+        }
+        let farea = ctx.fn_area(&f1);
+        let fmin = ctx.fn_min_area(&f1);
+        let mut t = if ctx.body_line_fits(y_top, first_need, farea, fmin) {
+            ctx.count_fit_from(y_top, lines).max(1).min(total)
+        } else {
+            0
+        };
+        if t > 0 && t < total && q.keep_lines && ctx.count_fit_from(ctx.top, lines) >= total {
+            t = 0;
+        }
+        if t == total && q.keep_next && on_page {
+            let mut y_after = y_top;
+            for l in lines {
+                y_after -= ctx.line_box(l, l.size, l.img_h).lh;
+            }
+            if let Some((gap, q_edge, q_fresh)) = next_block_head(
+                ctx,
+                blocks,
+                bi_q,
+                q.style_id.as_deref(),
+                fonts,
+                default_pt,
+                nums,
+            ) {
+                ctx.spacing = para_spacing(ctx, q, fonts, default_pt);
+                let y_q = y_after - gap;
+                let area = ctx.fn_area(&q_fresh);
+                let min_area = ctx.fn_min_area(&q_fresh);
+                if !ctx.body_line_fits(y_q, q_edge, area, min_area) {
+                    t = 0;
+                }
+            }
+        }
+        if t < total && q.widow && total >= 2 {
+            if total - t == 1 {
+                t -= 1;
+            }
+            if t == 1 {
+                t = 0;
+            }
+        }
+        t
+    } else {
+        0
+    };
+    ctx.spacing = saved_spacing;
+    out
+}
+
+// Beyond pairwise first-line fit, break before a `keepNext` paragraph only when the next paragraph
+// places no line here after keepLines, widow, and pairwise rules yet places lines once both move.
+// A flow break resets cursor to `ctx.top` and clears `pending_after`, so space-before is not deducted.
+fn keep_chain_breaks(
+    ctx: &mut Ctx,
+    blocks: &[Block],
+    bi: usize,
+    first_lines: &[RawLine],
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+    nums: (usize, usize),
+) -> bool {
+    let saved_spacing = ctx.spacing;
+    let mut y_after = ctx.y;
+    for l in first_lines {
+        y_after -= ctx.line_box(l, l.size, l.img_h).lh;
+    }
+    ctx.spacing = saved_spacing;
+
+    let p0_style = match blocks.get(bi) {
+        Some(Block::Para(p)) => p.style_id.as_deref(),
+        _ => None,
+    };
+    let result = match blocks.get(bi + 1) {
+        Some(Block::Para(q)) if !q.in_table => {
+            let avail = (ctx.body_w - q.left_indent - q.right_indent).max(1.0);
+            let q_lines = wrap_para_avail(ctx, q, fonts, default_pt, nums, avail);
+            ctx.spacing = saved_spacing;
+            if let Some((gap, _, _)) =
+                next_block_head(ctx, blocks, bi, p0_style, fonts, default_pt, nums)
+            {
+                let y_top_q = y_after - gap;
+                let t1 = predict_para_take(
+                    ctx,
+                    blocks,
+                    bi + 1,
+                    y_top_q,
+                    &q_lines,
+                    true,
+                    fonts,
+                    default_pt,
+                    nums,
+                );
+                if t1 > 0 {
+                    false
+                } else {
+                    let mut y_fresh = ctx.top;
+                    for l in first_lines {
+                        y_fresh -= ctx.line_box(l, l.size, l.img_h).lh;
+                    }
+                    ctx.spacing = saved_spacing;
+                    let t1_fresh = predict_para_take(
+                        ctx,
+                        blocks,
+                        bi + 1,
+                        y_fresh - gap,
+                        &q_lines,
+                        true,
+                        fonts,
+                        default_pt,
+                        nums,
+                    );
+                    t1_fresh > 0
+                }
+            } else {
+                false
+            }
+        }
+        _ => {
+            if let Some((gap, q_edge, q_fresh)) =
+                next_block_head(ctx, blocks, bi, p0_style, fonts, default_pt, nums)
+            {
+                ctx.spacing = saved_spacing;
+                let y_q = y_after - gap;
+                let area = ctx.fn_area(&q_fresh);
+                let min_area = ctx.fn_min_area(&q_fresh);
+                !ctx.body_line_fits(y_q, q_edge, area, min_area)
+            } else {
+                false
+            }
+        }
+    };
+    ctx.spacing = saved_spacing;
+    result
+}
+
 fn layout_blocks(
     ctx: &mut Ctx,
     blocks: &[Block],
@@ -2018,7 +2537,7 @@ fn layout_blocks(
     nums: (usize, usize),
     secs: &[Section],
 ) {
-    for block in blocks {
+    for (bi, block) in blocks.iter().enumerate() {
         match block {
             Block::Para(p) => {
                 // The page here is where the paragraph starts, which is what a link to it should open.
@@ -2032,20 +2551,8 @@ fn layout_blocks(
                     .filter_map(|r| r.format.size_hp)
                     .map(|v| v as f32 / 2.0)
                     .fold(default_pt, f32::max);
-                // Paragraph spacing follows the first character font; Word applies one line height to the whole paragraph.
-                let lead = p
-                    .runs
-                    .iter()
-                    .find_map(|r| r.text.chars().next().map(|c| fonts.pick(&r.format, c)))
-                    .unwrap_or(0);
-                let font_lh = size * ctx.base_lh[lead];
                 // Line height depends only on font metrics and `w:spacing`; docGrid linePitch stays out.
-                ctx.spacing = match p.line_rule {
-                    LineRule::Auto => Spacing::Auto,
-                    LineRule::Multiple(m) => Spacing::Multiple(m),
-                    LineRule::Exact(pt) => Spacing::Fixed(pt),
-                    LineRule::AtLeast(pt) => Spacing::Fixed(font_lh.max(pt)),
-                };
+                ctx.spacing = para_spacing(ctx, p, fonts, default_pt);
                 // `w:contextualSpacing` suppresses space-before only between same-style paragraphs; space-after still applies.
                 // Word keeps space-before at the top of the document and after page or section breaks; a paragraph
                 // pushed to a fresh page by flow loses it, which `take == 0` below already does.
@@ -2097,9 +2604,30 @@ fn layout_blocks(
                     }
                     // Widow and orphan control: Word keeps two lines of a paragraph together
                     // across a page break, so a lone line at either edge moves to the next page.
+                    // `keepLines` moves the whole paragraph when it fits on one page.
                     while !pending.is_empty() {
                         let total = pending.len();
                         let mut take = ctx.count_fit(&pending);
+                        if take > 0
+                            && take < total
+                            && p.keep_lines
+                            && !p.in_table
+                            && ctx.count_fit_from(ctx.top, &pending) >= total
+                        {
+                            take = 0;
+                        }
+                        // Pairwise first-line fit, plus stranding check when the next paragraph's own
+                        // keepNext or widow rules would push every line to the following page.
+                        if take == total
+                            && p.keep_next
+                            && !p.in_table
+                            && (!ctx.lines.is_empty()
+                                || !ctx.rects.is_empty()
+                                || !ctx.images.is_empty())
+                            && keep_chain_breaks(ctx, blocks, bi, &pending, fonts, default_pt, nums)
+                        {
+                            take = 0;
+                        }
                         if take < total && p.widow && !p.in_table && total >= 2 {
                             if total - take == 1 {
                                 take -= 1;

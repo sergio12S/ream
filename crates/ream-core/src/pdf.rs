@@ -223,6 +223,7 @@ pub fn write_pdf(
     w.end();
 
     let font_res: String = (0..n_slots)
+        .filter(|&k| !widths[k].is_empty())
         .map(|k| format!("/F{} {} 0 R ", k + 1, obj_type0(k)))
         .collect();
 
@@ -448,7 +449,7 @@ pub fn write_pdf(
                 cs.push_str(&format!("/F{} {:.2} Tf\n", slot + 1, size));
                 cs.push_str(&format!("{} Tr\n", if bold { 2 } else { 0 }));
                 if bold {
-                    cs.push_str(&format!("{:.2} w\n", (size / 28.0).max(0.25)));
+                    cs.push_str(&format!("{:.4} w\n", (size / 35.0).max(0.2)));
                 }
                 cs.push_str(&format!(
                     "1 0 {:.3} 1 {:.2} {:.2} Tm\n{}",
@@ -520,7 +521,45 @@ pub fn write_pdf(
     }
 
     for k in 0..n_slots {
-        let base = format!("/ReamFont{}", k);
+        if widths[k].is_empty() {
+            continue;
+        }
+        let face = set.face(k);
+        let (ps_name, is_bold, is_italic, italic_angle) = match &face {
+            Some(f) => {
+                let raw = f
+                    .names()
+                    .into_iter()
+                    .find(|n| n.name_id == ttf_parser::name_id::POST_SCRIPT_NAME && n.is_unicode())
+                    .and_then(|n| n.to_string())
+                    .unwrap_or_else(|| format!("ReamFont{}", k));
+                let clean: String = raw
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+                    .collect();
+                let clean = if clean.is_empty() {
+                    format!("ReamFont{}", k)
+                } else {
+                    clean
+                };
+                (clean, f.is_bold(), f.is_italic(), f.italic_angle())
+            }
+            None => (format!("ReamFont{}", k), false, false, 0.0),
+        };
+        // Deterministic six-letter subset tag, stable across runs for identical font sets.
+        let mut h: u32 = 0x811c_9dc5 ^ (k as u32).wrapping_add(0x0100_0193);
+        for b in ps_name.bytes() {
+            h = h.wrapping_mul(16_777_619) ^ u32::from(b);
+        }
+        let tag: String = (0..6)
+            .map(|i| {
+                let idx = ((h >> (i * 5)) % 26) as u8;
+                (b'A' + idx) as char
+            })
+            .collect();
+        let base = format!("/{}+{}", tag, ps_name);
+        let flags = 4 | if is_italic { 64 } else { 0 };
+        let stem_v = if is_bold { 165 } else { 80 };
         let t0 = obj_type0(k);
 
         w.begin(t0);
@@ -544,12 +583,15 @@ pub fn write_pdf(
         w.raw("] >>\n");
         w.end();
 
-        let face = match set.face(k) {
+        let face = match face {
             Some(f) => f,
             None => {
                 // Unresolvable slots are never referenced; placeholders keep object numbers contiguous.
                 w.begin(t0 + 2);
-                w.raw("<< /Type /FontDescriptor /FontName /ReamFont /Flags 4 /FontBBox [0 0 0 0] /ItalicAngle 0 /Ascent 0 /Descent 0 /CapHeight 0 /StemV 80 >>\n");
+                w.raw(&format!(
+                    "<< /Type /FontDescriptor /FontName {} /Flags {} /FontBBox [0 0 0 0] /ItalicAngle {:.1} /Ascent 0 /Descent 0 /CapHeight 0 /StemV {} >>\n",
+                    base, flags, italic_angle, stem_v
+                ));
                 w.end();
                 w.begin(t0 + 3);
                 w.raw("<< /Length 0 >>\nstream\n\nendstream\n");
@@ -565,15 +607,18 @@ pub fn write_pdf(
         let bbox = face.global_bounding_box();
         w.begin(t0 + 2);
         w.raw(&format!(
-            "<< /Type /FontDescriptor /FontName {} /Flags 4 /FontBBox [{} {} {} {}] /ItalicAngle 0 /Ascent {} /Descent {} /CapHeight {} /StemV 80 /FontFile2 {} 0 R >>\n",
+            "<< /Type /FontDescriptor /FontName {} /Flags {} /FontBBox [{} {} {} {}] /ItalicAngle {:.1} /Ascent {} /Descent {} /CapHeight {} /StemV {} /FontFile2 {} 0 R >>\n",
             base,
+            flags,
             (bbox.x_min as f32 * s).round(),
             (bbox.y_min as f32 * s).round(),
             (bbox.x_max as f32 * s).round(),
             (bbox.y_max as f32 * s).round(),
+            italic_angle,
             (face.ascender() as f32 * s).round(),
             (face.descender() as f32 * s).round(),
             (face.capital_height().unwrap_or(face.ascender()) as f32 * s).round(),
+            stem_v,
             t0 + 3
         ));
         w.end();

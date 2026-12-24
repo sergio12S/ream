@@ -4,14 +4,9 @@
 # Local cargo config (e.g. target-dir override on ASCII paths)
 /.cargo/
 
-# Local pip configuration override
-/.pip.conf
-
-# Regression script outputs and Python bytecode
+# Local comparison and corpus output directories
 /.cmp/
 /.corpus-out/
-__pycache__/
-*.pyc
 
 # Untracked test corpora and Word reference PDFs rebuilt locally per CONTRIBUTING.md
 /samples/corpus/

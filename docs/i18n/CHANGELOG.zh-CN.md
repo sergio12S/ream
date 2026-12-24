@@ -6,7 +6,7 @@
 
 ## [Unreleased]
 
-发布二进制体积为 769,024 B（仍低于 2 MB 目标）。
+Windows x86_64 发布二进制为 837,120 B（817.5 KiB），低于 2 MB 的 CI 上限。
 
 ### Added
 
@@ -14,9 +14,15 @@
 - 跨行纵向合并（`w:vMerge`）：起始格与续行格共享合并组行高，在显式边框表格中不画合并区内部横线，并按合并范围计算垂直对齐偏移。
 - 段落行距规则（`w:spacing` 的 `auto`、倍数、`exact`、`atLeast`）同样应用于表格单元格内段落，不再只作用于正文段落。
 - `word/footnotes.xml` 中的脚注排在引用所在页底部；表格单元格内的脚注引用尚未接入页面脚注区。
+- 段落 `w:keepNext` 与 `w:keepLines` 分页属性支持样式继承与 `w:val="0"` 覆盖，并对连续 `keepNext` 段落做链式断页预测（`keep.rs`，7 项测试）。
+- 字符 `w:caps` 属性支持样式继承与 `w:val="0"` 覆盖（`caps.rs`，6 项测试）。
+- `word/numbering.xml` 列表编号（`numbering.rs`）：抽象级别与实例级别、`lvlOverride` 合并、标签模板、缩进及 `suff` 分隔符（`numbering.rs`，11 项测试）。
+- 加载真正的粗体、斜体与粗斜体字轮廓，并保留合成回退（缺真粗体面时用 PDF `2 Tr` 填充加描边、线宽 `size/35` pt；缺真斜体面时用 0.21 斜切）；写入完整 PDF 字体元数据（`BaseFont` PostScript 名加 6 字母子集前缀、`/FontName`、`/Flags`、`/ItalicAngle`、`/StemV`）、稀疏交叉引用表与 Flate 压缩内容流（`font_style.rs`，3 项测试）。
 
 ### Changed
 
+- 未安装 `msmincho.ttc` 时 `MS Mincho` 回退改为以 MS Gothic 仅作 JIS 覆盖判定：覆盖内的日文汉字用宋体衬线轮廓绘制，非 JIS 的简体专属汉字直接进入微软雅黑。这样复现了 `themeFontLang eastAsia="ja-JP"` 下 Word 混排明朝/雅黑的真实粗细，且避免了宋体覆盖简体字导致的行高膨胀。
+- 变体槽位与字符绘制共用同一套宽度测量（`width_ahead`、小数点对齐、制表位与前导点），粗斜体按自身字宽步进；未绘制字符的字体槽位不再写入 PDF 字体资源字典。
 - 空段落行高按段落标记（`w:pPr/w:rPr`）计算，不再统一取文档默认字体行高。
 - 两端对齐调整空格宽度；按段落应用右缩进；单元格内边距与表格缩进区分左右取值。
 - README 的 Star history 直接嵌入 `star-history.com` 实时图，不再使用仓库内生成的 SVG 或定时机器人提交任务。
@@ -24,8 +30,7 @@
 ### Removed
 
 - 此前误入库的开发临时文件：`samples/manual/` 内 4 个 Ream 自己输出的 PDF、`docs/evidence/` 调试截图，以及早期中文内部笔记（`docs/00-项目总览.md`、`docs/01-可行性基线.md`）。
-- 含本机硬编码路径或已过时的探针脚本（`probe-*.py`、`corpus-check.ps1`）、零散的 `make-*.py` 样本生成脚手架，以及自绘星标图脚本和工作流（`scripts/star-history.py`、`.github/workflows/star-history.yml`）。
-- `scripts/corpus-convert.py` 改为先解析 `--help` 与参数再执行转换，提前导入 PyMuPDF，并用真正中位数计算体积比。
+- 探针脚本（`probe-*.py`、`corpus-check.ps1`）、零散的 `make-*.py` 样本生成脚本、自绘星标图脚本和工作流，以及其余 Python/PowerShell 辅助脚本（`scripts/*.py`、`scripts/*.ps1`）和硬编码本机路径的 `crates/ream-core/examples/probe.rs`。构建、测试与样本对照现在只需要 Cargo 和 `ream` 二进制。
 
 ### Fixed
 
@@ -34,15 +39,10 @@
 - 表格单元格内段落行距继承表格样式的 `pPr`（`tblStyle` 或默认表格样式）并覆盖 `docDefaults`，段落自身或其段落样式设置 `w:line` 时优先。
 - 点前导按页原点网格排布，步距取点号字宽按 twip 舍入，`zh-toc` 与 `zh-tabs` 的点数与位置与 Word 一致。
 - 主题的 `a:ea` 为空时，按 `w:themeFontLang` 的 `w:eastAsia` 解析 `<a:font script="...">` 脚本字体（`Jpan`、`Hang`、`Hant`、`Hans`），非脚本语言保持原有回退逻辑。内置字体解析（不传 `--font`）下 18/18 手工样本页数与 Word 一致（含 `zh-10p` 的 14 页）。
-- 指定东亚字体缺字形时汉字回退优先使用微软雅黑再回退宋体；`ＭＳ 明朝` / `MS Mincho` 映射到 `msmincho`，系统未安装时回退到 `msgothic`。
+- 指定东亚字体缺字形时汉字优先回退微软雅黑再回退宋体（上述 `MS Mincho` 的 JIS 覆盖模型除外）。
 - 表格单元格内行基线改为垂直居中单倍字体框，不再取首字符 ascent，与 Word 混合字体单元格基线一致。
-- 仓库政策文档、样本索引与 PR 模板中的引用统一指向已入库文件与当前样本数（替换无法收信的 noreply 邮箱，清除对已删内部笔记的失效引用）。
-
-### Documentation
-
-- `scripts/paginate-compare.py` 在 `--font` 下不再隐式附带 `--single`，改为输出非空白字符多重集的逐页重合率（Sørensen–Dice）。
-- 十种语言 README 版式与内容重构：居中纯矢量 Logo 与语言切换、模块与分页规则表、转换流水线架构图、与 Word 对照的整页和局部放大渲染图、`ream-core` 库调用示例以及已知差异说明。
-- README 测量数据改为当前发布二进制在默认字体下多次运行的实测结果（二进制 769,024 B / 751 KiB；手工样本页数一致 18/18、平均逐页字符重合率 99.86%，带 Word 参照语料页数一致 15/15，`zh-10p` 峰值工作集 53.4 MB）；`.gitignore` 注释改为英文。
+- 仓库政策文档、样本索引与 PR 模板中的引用统一指向已入库文件与当前样本数。
+- 基于发布二进制重新实测结果重建全部十种语言 README，并重绘 Word 与 Ream 整页及局部放大对比图（二进制 837,120 B；手工样本页数一致 18/18、平均逐页字符重合率 99.86%，其中 17/18 为 100.00%；`bug65649` 177/177 页；语料 115 份正常转出、13 份畸形包拒绝且无损坏 PDF；15 份带 Word 参照的语料页数一致 15/15）。
 
 ## [0.1.0] - 2026-12-23
 

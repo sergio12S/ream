@@ -6,7 +6,7 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [Unreleased]
 
-The release binary is 769,024 B (still below the 2 MB target).
+The Windows x86_64 release binary is 837,120 B (817.5 KiB), below the 2 MB CI limit.
 
 ### Added
 
@@ -14,9 +14,15 @@ The release binary is 769,024 B (still below the 2 MB target).
 - Multi-row vertical merges (`w:vMerge`): restart and continuation cells share group row heights and omit internal horizontal rules in explicitly bordered tables, with vertical alignment applied across the merged span.
 - Line spacing rules (`w:spacing` with `auto`, multiple, `exact` and `atLeast`) now apply to paragraphs inside table cells as well as body paragraphs.
 - Footnotes from `word/footnotes.xml` are laid out at the bottom of the page of their reference; references inside table cells do not yet join the page footnote area.
+- `w:keepNext` and `w:keepLines` paragraph pagination with style inheritance and `w:val="0"` overrides, including chain-break prediction for consecutive `keepNext` paragraphs (`keep.rs`, 7 tests).
+- `w:caps` character property with style inheritance and `w:val="0"` overrides (`caps.rs`, 6 tests).
+- List numbering from `word/numbering.xml` (`numbering.rs`): abstract and instance levels, `lvlOverride` merging, label templates, indents and `suff` separators (`numbering.rs`, 11 tests).
+- Real bold, italic and bold-italic outline loading alongside synthetic decoration fallback (PDF fill+stroke `2 Tr` at `size/35` pt line width for bold without a true bold face, 0.21 shear for italic without a true italic face), with PDF font metadata (`BaseFont` PostScript name plus 6-letter subset tag, `/FontName`, `/Flags`, `/ItalicAngle`, `/StemV`), sparse cross-reference entries and Flate-compressed content streams (`font_style.rs`, 3 tests).
 
 ### Changed
 
+- `MS Mincho` fallback on systems without `msmincho.ttc` uses MS Gothic only as a JIS coverage oracle: JIS-covered kanji render in SimSun serif outlines, while non-JIS simplified Han characters go straight to Microsoft YaHei. This reproduces Word's mixed Mincho/YaHei weights under `themeFontLang eastAsia="ja-JP"` without line-height inflation from SimSun covering simplified characters.
+- Font variant slots share glyph measurement (`width_ahead`, decimal alignment, tab stops and leaders) with character placement, so bold and italic runs advance by their own metrics; unused font slots are omitted from the PDF font resource dictionary.
 - Empty paragraphs take their line height from the paragraph mark (`w:pPr/w:rPr`) rather than the document default font.
 - Justified text adjusts space widths, right indents apply per paragraph, and table cell padding and table indent use independent left and right values.
 - Star history in README uses the live `star-history.com` chart directly, with no repository-generated SVG or bot commit job.
@@ -24,8 +30,7 @@ The release binary is 769,024 B (still below the 2 MB target).
 ### Removed
 
 - Untracked development leftovers previously committed: four Ream-generated PDFs inside `samples/manual/`, `docs/evidence/` debug screenshots and legacy Chinese internal notes (`docs/00-项目总览.md`, `docs/01-可行性基线.md`).
-- Stale and hardcoded-path probe scripts (`probe-*.py`, `corpus-check.ps1`), the ad-hoc `make-*.py` sample generator scripts, and the custom star-history script and workflow (`scripts/star-history.py`, `.github/workflows/star-history.yml`).
-- `scripts/corpus-convert.py` now parses `--help` and arguments before running conversions, imports PyMuPDF up front and uses a true median.
+- Probe scripts (`probe-*.py`, `corpus-check.ps1`), ad-hoc `make-*.py` sample generators, the custom star-history script and workflow, and all remaining Python/PowerShell helper scripts (`scripts/*.py`, `scripts/*.ps1`) together with the hardcoded-path `crates/ream-core/examples/probe.rs`. Building, testing and sample comparison now require only Cargo and the `ream` binary.
 
 ### Fixed
 
@@ -34,15 +39,10 @@ The release binary is 769,024 B (still below the 2 MB target).
 - Paragraphs inside table cells inherit line spacing from the table style's `pPr` (`tblStyle` or default table style) over `docDefaults` unless the paragraph or its paragraph style sets `w:line`.
 - Dot leaders snap to a page-origin grid whose pitch is the dot glyph advance rounded to twips, matching Word's dot count and positions on `zh-toc` and `zh-tabs`.
 - Empty `a:ea` theme slots resolve script fonts from `<a:font script="...">` using `w:themeFontLang` `w:eastAsia` (`Jpan`, `Hang`, `Hant`, `Hans`); non-script languages keep the existing fallback. With built-in font resolution (no `--font`) 18/18 manual page counts match Word, including `zh-10p` (14 pages).
-- Han glyphs missing from the chosen East Asian face fall back to Microsoft YaHei before SimSun; `ＭＳ 明朝` / `MS Mincho` resolves to `msmincho` or `msgothic` when Mincho is not installed.
+- Han glyphs missing from the chosen East Asian face fall back to Microsoft YaHei before SimSun (except under the JIS coverage model for `MS Mincho` described above).
 - Baselines inside table cells center the single-spaced font box vertically instead of using the first glyph's ascent, matching Word's mixed-font cell baselines.
-- Repository policy, sample index and pull-request templates now point only to tracked files and current sample counts (removed broken noreply contact email and dead references to untracked internal notes).
-
-### Documentation
-
-- `scripts/paginate-compare.py` no longer implies `--single` with `--font` and reports per-page non-whitespace character-multiset overlap (Sørensen–Dice).
-- README layout and content rebuilt across all ten languages: centered vector logo, centered language switcher, module and pagination tables, conversion pipeline diagram, side-by-side and detail-crop renders against Word, `ream-core` library example and known gaps.
-- README measurements now come from repeated default-font runs of the current binary (769,024 B, 751 KiB; 18/18 manual page parity, 99.86% mean per-page character overlap, 15/15 corpus reference page parity, 53.4 MB peak RSS on `zh-10p`); `.gitignore` comments are in English.
+- Repository policy, sample index and pull-request templates now point only to tracked files and current sample counts.
+- Documentation and all ten README translations rebuilt from fresh release-binary measurements (837,120 B; 18/18 manual page parity with 99.86% mean per-page character overlap, 17/18 at 100.00%; `bug65649` 177/177 pages; 115 valid and 13 malformed corpus outcomes with zero invalid PDFs; 15/15 page parity on the 15 Word-referenced corpus files), with regenerated Word-versus-Ream full-page and detail-crop images.
 
 ## [0.1.0] - 2026-12-23
 

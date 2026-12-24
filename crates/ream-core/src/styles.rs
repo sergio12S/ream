@@ -162,6 +162,7 @@ struct Ctx {
     in_defaults: bool,
     /// Sits in `docDefaults/pPrDefault` or inside a style `pPr`.
     in_ppr: bool,
+    in_numpr: bool,
     cur: Option<(String, StyleDef)>,
     depth: usize,
 }
@@ -188,11 +189,9 @@ pub fn apply_ppr(pf: &mut ParaFormat, name: &[u8], e: &BytesStart<'_>) {
             let chars = |k: &[u8]| attr(e, k).and_then(|v| v.parse::<f32>().ok());
             pf.first_indent = chars(b"firstLineChars")
                 .map(|v| v / 100.0 * 10.5)
-                .or_else(|| {
-                    attr(e, b"firstLine")
-                        .and_then(|v| v.parse::<f32>().ok())
-                        .map(|v| v / 20.0)
-                });
+                .or_else(|| chars(b"firstLine").map(|v| v / 20.0))
+                .or_else(|| chars(b"hangingChars").map(|v| -v / 100.0 * 10.5))
+                .or_else(|| chars(b"hanging").map(|v| -v / 20.0));
             pf.left_indent = chars(b"leftChars").map(|v| v / 100.0 * 10.5).or_else(|| {
                 attr(e, b"left")
                     .and_then(|v| v.parse::<f32>().ok())
@@ -221,6 +220,18 @@ pub fn apply_ppr(pf: &mut ParaFormat, name: &[u8], e: &BytesStart<'_>) {
                 Some("0") | Some("false")
             ));
         }
+        b"keepNext" => {
+            pf.keep_next = Some(!matches!(
+                attr(e, b"val").as_deref(),
+                Some("0") | Some("false")
+            ));
+        }
+        b"keepLines" => {
+            pf.keep_lines = Some(!matches!(
+                attr(e, b"val").as_deref(),
+                Some("0") | Some("false")
+            ));
+        }
         _ => {}
     }
 }
@@ -236,7 +247,33 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
     match name {
         b"rPrDefault" => ctx.in_defaults = true,
         b"pPrDefault" => ctx.in_ppr = true,
-        b"pPr" => ctx.in_ppr = true,
+        b"pPr" => {
+            ctx.in_ppr = true;
+            ctx.in_numpr = false;
+        }
+        b"numPr" if ctx.in_ppr => ctx.in_numpr = true,
+        b"numId" if ctx.in_numpr => {
+            let v = attr(e, b"val").and_then(|s| s.parse::<u32>().ok());
+            let tgt = match ctx.cur.as_mut() {
+                Some((_, d)) => &mut d.para,
+                None => &mut table.para_defaults,
+            };
+            if v.is_some() {
+                tgt.num_id = v;
+            }
+        }
+        b"ilvl" if ctx.in_numpr => {
+            let v = attr(e, b"val")
+                .and_then(|s| s.parse::<u8>().ok())
+                .map(|v| v.min(8));
+            let tgt = match ctx.cur.as_mut() {
+                Some((_, d)) => &mut d.para,
+                None => &mut table.para_defaults,
+            };
+            if v.is_some() {
+                tgt.num_ilvl = v;
+            }
+        }
         b"style" => {
             let id = attr(e, b"styleId").unwrap_or_default();
             let kind = match attr(e, b"type").as_deref() {
@@ -274,7 +311,10 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
                 d.based_on = Some(v);
             }
         }
-        b"spacing" | b"ind" | b"jc" | b"contextualSpacing" | b"widowControl" if ctx.in_ppr => {
+        b"spacing" | b"ind" | b"jc" | b"contextualSpacing" | b"widowControl" | b"keepNext"
+        | b"keepLines"
+            if ctx.in_ppr =>
+        {
             let tgt = match ctx.cur.as_mut() {
                 Some((_, d)) => &mut d.para,
                 None => &mut table.para_defaults,
@@ -299,6 +339,7 @@ pub fn parse_styles(xml: &str, theme: &Theme) -> StyleTable {
         theme: theme.clone(),
         in_defaults: false,
         in_ppr: false,
+        in_numpr: false,
         cur: None,
         depth: 0,
     };
@@ -313,7 +354,12 @@ pub fn parse_styles(xml: &str, theme: &Theme) -> StyleTable {
                 let name = local_end(e.name().as_ref());
                 match name.as_slice() {
                     b"rPrDefault" => ctx.in_defaults = false,
-                    b"pPrDefault" | b"pPr" => ctx.in_ppr = false,
+                    b"pPrDefault" => ctx.in_ppr = false,
+                    b"pPr" => {
+                        ctx.in_ppr = false;
+                        ctx.in_numpr = false;
+                    }
+                    b"numPr" => ctx.in_numpr = false,
                     b"style" => {
                         if ctx.depth > 0 {
                             ctx.depth -= 1;
@@ -348,6 +394,7 @@ pub fn apply_rpr(fmt: &mut Format, name: &[u8], e: &BytesStart<'_>, theme: &Them
             }
         }
         b"strike" => fmt.strike = attr_bool(e),
+        b"caps" => fmt.caps = attr_bool(e),
         b"vertAlign" => {
             fmt.vert = match attr(e, b"val").as_deref() {
                 Some("superscript") => Some(Vert::Superscript),

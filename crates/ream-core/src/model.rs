@@ -42,6 +42,8 @@ pub struct Format {
     pub italic: Option<bool>,
     pub underline: Option<bool>,
     pub strike: Option<bool>,
+    /// `w:caps`: render letters in capitals while leaving punctuation and digits unchanged.
+    pub caps: Option<bool>,
     /// 0xRRGGBB
     pub color: Option<u32>,
     pub vert: Option<Vert>,
@@ -68,6 +70,7 @@ impl Format {
         ov!(italic);
         ov!(underline);
         ov!(strike);
+        ov!(caps);
         ov!(color);
         ov!(vert);
     }
@@ -104,14 +107,23 @@ pub struct ParaFormat {
     pub before: Option<f32>,
     pub after: Option<f32>,
     pub line_rule: Option<LineRule>,
+    /// First-line indent in pt; negative values come from `w:hanging`.
     pub first_indent: Option<f32>,
     pub left_indent: Option<f32>,
     pub right_indent: Option<f32>,
+    /// `w:numPr/w:numId`; `Some(0)` disables numbering inherited from a style.
+    pub num_id: Option<u32>,
+    /// `w:numPr/w:ilvl`, 0–8.
+    pub num_ilvl: Option<u8>,
     pub align: Option<Align>,
     /// `w:contextualSpacing`: drop space-before between paragraphs of the same style.
     pub contextual: Option<bool>,
     /// `w:widowControl`; absence inherits the style, then defaults to true.
     pub widow: Option<bool>,
+    /// `w:keepNext`; keeps the paragraph on the same page as the next block.
+    pub keep_next: Option<bool>,
+    /// `w:keepLines`; keeps every line of the paragraph on one page.
+    pub keep_lines: Option<bool>,
 }
 
 impl ParaFormat {
@@ -129,9 +141,13 @@ impl ParaFormat {
         ov!(first_indent);
         ov!(left_indent);
         ov!(right_indent);
+        ov!(num_id);
+        ov!(num_ilvl);
         ov!(align);
         ov!(contextual);
         ov!(widow);
+        ov!(keep_next);
+        ov!(keep_lines);
     }
 }
 
@@ -182,6 +198,10 @@ pub struct Paragraph {
     pub contextual: bool,
     /// `w:widowControl`, on by default: keep two lines of a paragraph on each side of a page break.
     pub widow: bool,
+    /// `w:keepNext`: keep this paragraph on the same page as the start of the next block.
+    pub keep_next: bool,
+    /// `w:keepLines`: keep all lines of this paragraph on one page.
+    pub keep_lines: bool,
     /// Paragraph-mark `w:rPr` (`w:pPr/w:rPr` over the style defaults); sizes blank paragraphs.
     pub mark: Format,
     /// `w:autoSpaceDE` and `w:autoSpaceDN`, on by default: a quarter em between Han and Latin text.

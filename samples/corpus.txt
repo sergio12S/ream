@@ -1,4 +1,4 @@
-# Apache POI test-data/document 中实际参与回归的 docx 文件，fetch-corpus.py 按此清单拉取。
+# Apache POI test-data/document (branch trunk) filenames used for extended local regression.
 51921-Word-Crash067.docx
 52288.docx
 52449.docx

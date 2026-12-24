@@ -6,7 +6,7 @@ Two groups: an untracked public corpus for broad parsing coverage, and tracked m
 
 Handwritten Chinese and Latin samples, each isolating one behaviour. `samples/word-ref/manual/` holds the Word export of each input as the comparison baseline (tracked so page-count and overlap checks run without Word). Never place Ream-generated PDFs in `samples/manual/` or `samples/word-ref/` as baselines.
 
-The default target of `scripts/paginate-compare.py` is the 19 `.docx` files directly in `samples/manual/`: 18 have a Word reference PDF and `zh-scripts.docx` is skipped by the page comparison because Arabic and Indic complex shaping are out of scope.
+The 19 `.docx` files directly in `samples/manual/` are the primary comparison set: 18 have a Word reference PDF and `zh-scripts.docx` has none because Arabic and Indic complex shaping are out of scope. Three additional fixtures live in `samples/manual/latin/` with references in `samples/word-ref/manual/latin/`.
 
 | File | Behaviour under test |
 |---|---|
@@ -35,18 +35,18 @@ The default target of `scripts/paginate-compare.py` is the 19 `.docx` files dire
 
 `samples/manual/src/` holds the XML package source of `zh-sample.docx`: edit `src/word/document.xml`, repack the contents of `src/` into a ZIP and rename it to `.docx` to rebuild that fixture.
 
-Current measurements with default font resolution on Windows (`python scripts/paginate-compare.py`): 18/18 compared page counts match Word, mean per-page non-whitespace character overlap is 99.86% (17/18 at 100.00%; `zh-table` 97.53% due to one row crossing a page boundary).
+Current measurements with default font resolution on Windows (release CLI compared against `samples/word-ref/manual/`): 18/18 compared page counts match Word, mean per-page non-whitespace character overlap is 99.86% (17/18 at 100.00%; `zh-table` is 97.53% because one table row of 25 non-whitespace characters is placed at the bottom of page 1 instead of the top of page 2). All 18 fixtures produce byte-identical PDFs across consecutive runs.
 
 ## word-ref/
 
-Word reference PDFs exported via `ExportAsFixedFormat` (`scripts/word-export.ps1` on Windows):
+Word reference PDFs exported with `ExportAsFixedFormat` (PDF 1.7):
 
 - `manual/*.pdf` (18 files): reference PDFs for the 18 top-level manual inputs (all except `zh-scripts`).
 - `manual/latin/*.pdf` (3 files): reference PDFs for `samples/manual/latin/`.
 
 ## corpus/
 
-`samples/corpus/` holds 128 `.docx` files from the public Apache POI test set `apache/poi:test-data/document` (branch `trunk`), listed in `samples/corpus.txt`. They are untracked and not redistributed with the repository; `python scripts/fetch-corpus.py` downloads them.
+`samples/corpus/` holds 128 `.docx` files from the public Apache POI test set `apache/poi:test-data/document` (branch `trunk`), listed in `samples/corpus.txt`. They are untracked and not redistributed with the repository; fetch each `<name>` from `https://raw.githubusercontent.com/apache/poi/trunk/test-data/document/<name>` into `samples/corpus/` for local extended runs.
 
 | Kind | Count |
 |---|---|
@@ -55,4 +55,4 @@ Word reference PDFs exported via `ExportAsFixedFormat` (`scripts/word-export.ps1
 
 Coverage: multiple sections, headers and footers, nested tables, images, charts, multi-script fonts, style inheritance, numbering and numbering overrides.
 
-`python scripts/corpus-convert.py` expects the 115 valid packages to produce PDFs that open cleanly with PyMuPDF and the 13 malformed packages to exit non-zero at ZIP parsing (`--allow-fail` defaults to 13). `samples/word-ref/corpus/` is an optional local directory for Word-exported PDFs of corpus files (untracked; 15 such reference PDFs were used for the 15/15 corpus page-count comparison reported in `README.md`).
+With the current release binary, the 115 regular packages convert to PDFs that open cleanly and the 13 malformed packages exit non-zero at ZIP EOCD/CDFH parsing, with zero invalid output PDFs. `samples/word-ref/corpus/` is an optional local directory for Word-exported PDFs of corpus files (untracked; 15 such reference PDFs were used for the 15/15 corpus page-count comparison reported in `README.md`).

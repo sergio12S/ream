@@ -4,6 +4,7 @@ pub mod font;
 pub mod image;
 pub mod layout;
 pub mod model;
+pub mod numbering;
 pub mod pdf;
 pub mod styles;
 pub mod subset;
@@ -270,7 +271,11 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
         images,
     } = read_rels(&mut c);
     let (media_map, mut media) = load_media(&mut c, images);
-    let mut doc = doc::parse_document_with_links(&dxml, &styles, &theme, &media_map, &links);
+    let numbering = match c.read("word/numbering.xml") {
+        Some(Ok(s)) => Some(numbering::parse_numbering(&s, &theme)),
+        _ => None,
+    };
+    let mut doc = doc::parse_document_full(&dxml, &styles, &theme, &media_map, &links, numbering);
     doc.default_tab = default_tab;
     doc.note_sep_size = styles
         .base_format()
@@ -520,6 +525,10 @@ pub fn convert(
     for n in &names {
         let slot = set.resolve(n);
         map.insert(n.clone(), slot);
+    }
+    if !single_font {
+        set.prefetch_variants(&list);
+        set.finish_font_setup();
     }
     st.fonts = set.len();
     st.font_load_ms = tf.elapsed().as_secs_f64() * 1000.0;

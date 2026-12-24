@@ -6,6 +6,7 @@ use crate::model::{
     Align, Block, Border, Cell, Doc, Format, Image, Leader, LineRule, PageSetup, Paragraph, Row,
     Run, Section, TabAlign, TabStop, Table, VAlign,
 };
+use crate::numbering::{NumState, Numbering};
 use crate::styles::{apply_rpr, StyleTable};
 use crate::theme::Theme;
 use crate::xml::{attr, attr_bool, parse_color, reader, unescape};
@@ -20,11 +21,17 @@ struct ParaBuild {
     first_indent: f32,
     left_indent: f32,
     right_indent: f32,
+    num_id: Option<u32>,
+    num_ilvl: Option<u8>,
+    left_set: bool,
+    first_set: bool,
     fmt: Format,
     runs: Vec<Run>,
     in_table: bool,
     contextual: bool,
     widow: bool,
+    keep_next: bool,
+    keep_lines: bool,
     auto_space: bool,
     tabs: Vec<TabStop>,
     bookmarks: Vec<Box<str>>,
@@ -129,6 +136,8 @@ struct State {
     tbls: Vec<TblBuild>,
     blocks: Vec<Block>,
     in_ppr: bool,
+    in_numpr: bool,
+    num_state: Option<NumState>,
     in_t: bool,
     rpr_para: bool,
     page: PageSetup,
@@ -175,6 +184,8 @@ impl State {
             tbls: Vec::new(),
             blocks: Vec::new(),
             in_ppr: false,
+            in_numpr: false,
+            num_state: None,
             in_t: false,
             rpr_para: false,
             page: PageSetup::default(),
@@ -227,11 +238,17 @@ impl State {
                     first_indent: pd.first_indent.unwrap_or(0.0),
                     left_indent: pd.left_indent.unwrap_or(0.0),
                     right_indent: pd.right_indent.unwrap_or(0.0),
+                    num_id: pd.num_id,
+                    num_ilvl: pd.num_ilvl,
+                    left_set: pd.left_indent.is_some(),
+                    first_set: pd.first_indent.is_some(),
                     fmt: styles.base_format(),
                     runs: Vec::new(),
                     in_table: !self.tbls.is_empty(),
                     contextual: pd.contextual.unwrap_or(false),
                     widow: pd.widow.unwrap_or(true),
+                    keep_next: pd.keep_next.unwrap_or(false),
+                    keep_lines: pd.keep_lines.unwrap_or(false),
                     auto_space: true,
                     tabs: Vec::new(),
                     bookmarks: std::mem::take(&mut self.bookmarks),
@@ -257,9 +274,17 @@ impl State {
                         }
                         if let Some(x) = pf.first_indent {
                             pb.first_indent = x;
+                            pb.first_set = true;
                         }
                         if let Some(x) = pf.left_indent {
                             pb.left_indent = x;
+                            pb.left_set = true;
+                        }
+                        if pf.num_id.is_some() {
+                            pb.num_id = pf.num_id;
+                        }
+                        if pf.num_ilvl.is_some() {
+                            pb.num_ilvl = pf.num_ilvl;
                         }
                         if let Some(x) = pf.right_indent {
                             pb.right_indent = x;
@@ -272,6 +297,12 @@ impl State {
                         }
                         if let Some(x) = pf.widow {
                             pb.widow = x;
+                        }
+                        if let Some(x) = pf.keep_next {
+                            pb.keep_next = x;
+                        }
+                        if let Some(x) = pf.keep_lines {
+                            pb.keep_lines = x;
                         }
                     }
                 }
@@ -302,6 +333,8 @@ impl State {
                     pb.first_indent = chars(b"firstLineChars")
                         .map(|v| v / 100.0 * 10.5)
                         .or_else(|| twips(e, b"firstLine"))
+                        .or_else(|| chars(b"hangingChars").map(|v| -v / 100.0 * 10.5))
+                        .or_else(|| twips(e, b"hanging").map(|v| -v))
                         .unwrap_or(0.0);
                     pb.left_indent = chars(b"leftChars")
                         .map(|v| v / 100.0 * 10.5)
@@ -311,6 +344,35 @@ impl State {
                         .map(|v| v / 100.0 * 10.5)
                         .or_else(|| twips(e, b"right"))
                         .unwrap_or(0.0);
+                    if chars(b"left").is_some() || chars(b"leftChars").is_some() {
+                        pb.left_set = true;
+                    }
+                    if chars(b"firstLine").is_some()
+                        || chars(b"firstLineChars").is_some()
+                        || chars(b"hanging").is_some()
+                        || chars(b"hangingChars").is_some()
+                    {
+                        pb.first_set = true;
+                    }
+                }
+            }
+            b"numPr" if self.in_ppr => self.in_numpr = true,
+            b"numId" if self.in_numpr => {
+                if let (Some(v), Some(pb)) = (
+                    attr(e, b"val").and_then(|s| s.parse::<u32>().ok()),
+                    self.para.as_mut(),
+                ) {
+                    pb.num_id = Some(v);
+                }
+            }
+            b"ilvl" if self.in_numpr => {
+                if let (Some(v), Some(pb)) = (
+                    attr(e, b"val")
+                        .and_then(|s| s.parse::<u8>().ok())
+                        .map(|v| v.min(8)),
+                    self.para.as_mut(),
+                ) {
+                    pb.num_ilvl = Some(v);
                 }
             }
             b"contextualSpacing" if self.in_ppr => {
@@ -328,6 +390,17 @@ impl State {
             b"widowControl" if self.in_ppr => {
                 if let Some(pb) = self.para.as_mut() {
                     pb.widow = !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"));
+                }
+            }
+            b"keepNext" if self.in_ppr => {
+                if let Some(pb) = self.para.as_mut() {
+                    pb.keep_next = !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"));
+                }
+            }
+            b"keepLines" if self.in_ppr => {
+                if let Some(pb) = self.para.as_mut() {
+                    pb.keep_lines =
+                        !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"));
                 }
             }
             b"jc" => {
@@ -382,7 +455,8 @@ impl State {
                     }
                 }
             }
-            b"b" | b"i" | b"u" | b"strike" | b"sz" | b"color" | b"rFonts" | b"vertAlign" => {
+            b"b" | b"i" | b"u" | b"strike" | b"caps" | b"sz" | b"color" | b"rFonts"
+            | b"vertAlign" => {
                 if self.rpr_para {
                     if let Some(pb) = self.para.as_mut() {
                         apply_rpr(&mut pb.fmt, name, e, &self.theme);
@@ -834,12 +908,17 @@ impl State {
                 }
             }
             b"t" => self.in_t = false,
+            b"numPr" => self.in_numpr = false,
             b"pPr" => {
                 self.in_ppr = false;
                 self.rpr_para = false;
+                self.in_numpr = false;
             }
             b"r" => {
-                if let (Some(rb), Some(pb)) = (self.run.take(), self.para.as_mut()) {
+                if let (Some(mut rb), Some(pb)) = (self.run.take(), self.para.as_mut()) {
+                    if rb.fmt.caps.unwrap_or(false) {
+                        rb.text = rb.text.to_uppercase();
+                    }
                     if !rb.text.is_empty() {
                         pb.runs.push(Run {
                             text: rb.text,
@@ -897,7 +976,9 @@ impl State {
                             }
                         }
                     }
-                    let p = Paragraph {
+                    let (num_id, num_ilvl, left_set, first_set) =
+                        (pb.num_id, pb.num_ilvl, pb.left_set, pb.first_set);
+                    let mut p = Paragraph {
                         style_id: pb.style_id,
                         align: pb.align,
                         before: pb.before,
@@ -910,6 +991,8 @@ impl State {
                         in_table: pb.in_table,
                         contextual: pb.contextual,
                         widow: pb.widow,
+                        keep_next: pb.keep_next,
+                        keep_lines: pb.keep_lines,
                         auto_space: pb.auto_space,
                         tabs: {
                             let mut t = pb.tabs;
@@ -919,6 +1002,11 @@ impl State {
                         bookmarks: pb.bookmarks,
                         mark: pb.fmt,
                     };
+                    if !only_break {
+                        if let Some(ns) = self.num_state.as_mut() {
+                            ns.apply(&mut p, num_id, num_ilvl, left_set, first_set);
+                        }
+                    }
                     match self.tbls.last_mut().and_then(|t| t.cell.as_mut()) {
                         Some(c) => c.paras.push(p),
                         None if !only_break => self.blocks.push(Block::Para(p)),
@@ -1003,7 +1091,7 @@ pub fn parse_document(
     theme: &Theme,
     media: &HashMap<String, usize>,
 ) -> Doc {
-    parse_document_with_links(xml, styles, theme, media, &HashMap::new())
+    parse_document_full(xml, styles, theme, media, &HashMap::new(), None)
 }
 
 /// Same parse, with `w:hyperlink` targets resolved through `document.xml.rels`.
@@ -1014,7 +1102,20 @@ pub fn parse_document_with_links(
     media: &HashMap<String, usize>,
     links: &HashMap<String, String>,
 ) -> Doc {
+    parse_document_full(xml, styles, theme, media, links, None)
+}
+
+/// Parse with optional list numbering applied once as runs and indents.
+pub fn parse_document_full(
+    xml: &str,
+    styles: &StyleTable,
+    theme: &Theme,
+    media: &HashMap<String, usize>,
+    links: &HashMap<String, String>,
+    numbering: Option<Numbering>,
+) -> Doc {
     let mut st = State::new(theme, media, links);
+    st.num_state = numbering.map(NumState::new);
     let mut body_open = false;
     let mut r = reader(xml);
     while let Ok(ev) = r.read_event() {

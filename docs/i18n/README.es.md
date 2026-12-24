@@ -8,7 +8,7 @@
 
 Motor de composición en Rust puro, subconjuntador TrueType/CFF y generador PDF 1.7: sin Office, LibreOffice ni navegador.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-751%20KiB-blue)](#mediciones) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-817.5%20KiB-blue)](#mediciones) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 **Español** | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@ Motor de composición en Rust puro, subconjuntador TrueType/CFF y generador PDF 
 
 ---
 
-Ream convierte `.docx` a PDF 1.7 con un binario de lanzamiento reducido a **769,024 B (751 KiB)**. La composición, los saltos de línea, la resolución de fuentes, la subconjuntación y la escritura PDF residen en `ream-core`, que enlaza **4 crates directos** (`zip` solo con deflate, `quick-xml`, `ttf-parser`, `miniz_oxide`) y `16` en total en su árbol de dependencias normal. El workspace fija `unsafe_code = "forbid"` y conversiones repetidas con el mismo documento y las mismas fuentes producen PDF idénticos byte a byte.
+Ream convierte `.docx` a PDF 1.7 desde un único binario reducido de **837,120 B (817.5 KiB)**. La lectura del contenedor, la cascada de estilos, la resolución de fuentes, la maquetación, la generación de subconjuntos y la escritura PDF residen en `ream-core`, que enlaza **4 crates directos** (`zip` solo con `deflate`, `quick-xml`, `ttf-parser` y `miniz_oxide`; 16 crates externos en el árbol de dependencias normales). Con `unsafe_code = "forbid"` en todo el workspace y recorridos ordenados (`BTreeSet`/`BTreeMap`), conversiones repetidas de la misma entrada con las mismas fuentes producen PDF idénticos byte a byte.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -30,13 +30,14 @@ Izquierda: PDF de referencia exportado por Word (`ExportAsFixedFormat`). Derecha
 | Área | Soporte |
 |---|---|
 | Estructura | Varias secciones con tamaño, márgenes y orientación de página propios (`sectPr`); `docDefaults` y herencia de estilos de párrafo, carácter y tabla a lo largo de `basedOn`. |
-| Estilo de caracteres | Tamaño, color, negrita, cursiva, subrayado y tachado para texto latino, CJK y de escrituras múltiples. |
+| Estilo de caracteres | Tamaño, color, negrita, cursiva, `w:caps`, subrayado y tachado en runs latinos, CJK y multiescritura; usa caras reales de negrita/cursiva y recurre al trazo y la inclinación PDF si faltan. |
 | Tipografía y escrituras | Selección por carácter de fuente CJK/latina, `rFonts` y `fontScheme` de `theme1.xml` con fuentes de script `themeFontLang`, reglas kinsoku de salto de línea y espaciado de 1/4 em `autoSpaceDE`/`autoSpaceDN`. |
 | Tablas | Herencia de `tblStyle` y estilo de tabla predeterminado, `gridSpan`, `vMerge`, `tcBorders` por borde (incluido `nil`), `tcMar`/`tblCellMar`, sombreado de celda, `trHeight` (`atLeast`/`exact`), `cantSplit` y repetición de filas de encabezado `tblHeader`. |
-| Espaciado y saltos | `w:spacing` `auto`/`atLeast`/`exact`, ajuste a retícula `docGrid` (`type="lines"`), control de líneas viudas y huérfanas, separación `max(after, before)` entre párrafos, alineación izquierda/centrada/derecha/justificada, tabulaciones y líderes de puntos. |
+| Listas y numeración | Niveles `abstractNum`/`num` de `word/numbering.xml`, combinación `lvlOverride`, plantillas de etiqueta `w:numPr`, sangrías y sufijos `suff`; formatos `decimal`, `decimalZero`, `Letter` mayúscula/minúscula, `Roman` mayúscula/minúscula y `ordinal`. |
+| Espaciado y saltos | `w:spacing` `auto`/`atLeast`/`exact`, ajuste a `docGrid` (`type="lines"`), control de viudas y huérfanas, paginación `w:keepNext` y `w:keepLines`, `max(after, before)` entre párrafos contiguos, alineación izquierda/centrada/derecha/justificada, tabulaciones y líderes de puntos. |
 | Encabezados, pies y campos | Encabezados y pies predeterminados, de primera página y pares/impares (`titlePg`, `evenAndOddHeaders`), notas al pie al final de la página de referencia y campos `PAGE`, `NUMPAGES` y `PAGEREF`. |
 | Imágenes | JPEG incrustado directamente con DCTDecode sin decodificarlo; PNG de 8 bits no entrelazado (RGB/RGBA) decodificado e incrustado. |
-| Salida PDF | PDF 1.7, una fuente Type0 CID por cada fuente incrustada con subconjuntos `glyf` (contornos CFF convertidos a curvas cuadráticas TrueType) y flujos FlateDecode. |
+| Salida PDF | PDF 1.7 con flujos de contenido FlateDecode, un subconjunto Type0 CID por cara que dibuja glifos (contornos `glyf` y CFF convertido a curvas cuadráticas TrueType), nombres `BaseFont` PostScript con etiqueta de subconjunto de 6 letras y anotaciones de enlace URI o de ancla. |
 
 **Fuera de alcance por diseño:** macros VBA, paquetes cifrados, renderizado literal de control de cambios, composición matemática OMML, formas flotantes y ajuste de texto, imágenes EMF/WMF/GIF, reordenamiento bidireccional y conformación compleja de escritura árabe o índica.
 
@@ -54,6 +55,7 @@ La conversión sigue una canalización lineal en `ream-core/src`; `lib.rs` coord
 | `doc.rs` | Parseo del cuerpo, tablas, encabezados/pies y notas al pie a estructuras de runs, párrafos, filas y secciones. |
 | `styles.rs` · `theme.rs` | Cascada de estilos (cadenas `basedOn`, `docDefaults`, `tblStyle`) y resolución del esquema de fuentes de `theme1.xml` por script. |
 | `model.rs` | Estructuras en memoria compartidas por el parser, el motor de composición y el escritor PDF. |
+| `numbering.rs` | Numeración de listas desde `word/numbering.xml`: búsqueda de nivel, combinación `lvlOverride`, estado de contadores, plantillas de etiqueta, formatos e indentación. |
 | `font.rs` | Tabla de alias, índice perezoso del directorio de fuentes, retorno de `rFonts`, consulta por `themeFontLang` y métricas por fuente (`em_height`, `ascent`, `descender`, `line_gap`). |
 | `layout.rs` | División de líneas, kinsoku, ajuste a retícula, espaciado y justificación, paginación, tablas, notas al pie, tabulaciones, líderes y líneas base. |
 | `subset.rs` | Subconjuntación de `glyf` TrueType y conversión de curvas cúbicas CFF a cuadráticas con tolerancia de 1/500 em, emitiendo contornos TrueType. |
@@ -63,7 +65,7 @@ La conversión sigue una canalización lineal en `ream-core/src`; `lib.rs` coord
 
 - **Doble pasada condicional**: la primera pasada recoge las páginas de los marcadores y la segunda solo se ejecuta si hay referencias `PAGEREF`.
 - **Orden de iteración determinista**: nombres de fuentes, conjuntos de caracteres e IDs de glifos usados pasan por `BTreeSet`/`BTreeMap`; 18/18 muestras manuales dieron el mismo SHA-256 en dos ejecuciones consecutivas.
-- **Superficie de dependencias pequeña**: 4 crates directos; `zip` con `default-features = false` y solo `deflate` activado; `unsafe_code` prohibido en todo el workspace.
+- **Superficie de dependencias pequeña y auditable**: 4 crates directos, `zip` con `default-features = false` y solo `deflate`, y `unsafe_code` prohibido en todo el workspace.
 
 ## Inicio rápido
 
@@ -76,7 +78,7 @@ cargo build --release
 # target/release/ream (.exe on Windows)
 ```
 
-El perfil de lanzamiento usa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic="abort"`, y produce 769,024 B. `scripts/cargo.ps1` restaura el entorno de rustup y reenvía los argumentos en shells que no heredan `RUSTUP_HOME`. En Windows, una ruta de proyecto con caracteres no ASCII hace fallar el enlazado de lld; defina `target-dir` a una carpeta ASCII en un `.cargo/config.toml` no rastreado.
+El perfil de lanzamiento activa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic="abort"`. En Windows, una ruta de proyecto con caracteres no ASCII impide enlazar con lld; configure `target-dir` en un directorio ASCII dentro de un `.cargo/config.toml` no versionado.
 
 ### CLI
 
@@ -93,15 +95,15 @@ ream --version
 | `--size <pt>` | Tamaño usado cuando el documento no declara ninguno; por defecto `10.5` pt. |
 | `--single` | Usa una sola fuente para todos los caracteres, para comparación glifo a glifo contra Word. |
 
-Los candidatos de plataforma se prueban en orden: DengXian / Microsoft YaHei / SimSun / SimHei en Windows, PingFang / Hiragino Sans GB en macOS y Noto Sans CJK / WenQuanYi en Linux. `parse` imprime recuentos de estructura (párrafos, tablas, runs, caracteres, nombres de fuente, tamaños, colores) sin escribir PDF.
+Los archivos candidatos de plataforma se comprueban en este orden: DengXian / Microsoft YaHei / SimSun / SimHei en Windows, PingFang / Hiragino Sans GB / Arial Unicode en macOS y Noto Sans CJK / WenQuanYi Micro Hei / WenQuanYi Zen Hei en Linux. `parse` imprime recuentos estructurales (párrafos, tablas, runs, caracteres, nombres de fuente, tamaños, colores) sin escribir PDF.
 
-Ambos subcomandos imprimen una línea de estadísticas con métricas de salida y tiempos por etapa en milisegundos (una ejecución real; la salida de una sola línea se ajusta aquí por legibilidad; medianas en Mediciones):
+Ejemplo de salida de una sola ejecución (cada comando imprime una línea con recuentos y tiempos por fase en ms; aquí ajustada de línea, los tiempos varían entre ejecuciones y las medianas están en Mediciones):
 
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
-pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=4
-  font=69660 bytes pdf=85554 bytes  load=105.3ms(scan=6.1,read=99.2) parse=14.4ms layout=7.4ms
-  subset=2.2ms write=22.5ms total=154.5ms
+pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
+  font=91444 bytes pdf=92285 bytes  load=185.2ms(scan=6.7,read=120.9) parse=12.4ms layout=39.8ms
+  subset=3.7ms write=22.4ms total=269.1ms
 ```
 
 ### Uso como biblioteca
@@ -135,46 +137,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Métrica | Medido | Método |
 |---|---|---|
-| Binario de lanzamiento | 769,024 B (751.0 KiB) | Perfil estándar `opt-level="z"` (`cargo build --release`) |
-| Dependencias crate normales (directas / totales) | 4 / 16 | Recuento de `cargo tree -p ream-core --edges normal` |
-| Pico de memoria residente (`zh-10p`) | 53.4 MB | Máximo `PeakWorkingSetSize` con `GetProcessMemoryInfo` en 14 ejecuciones, fuentes por defecto |
-| Tiempo de reloj del proceso (18 muestras manuales) | 57.8–184.4 ms | Mediana de 10 ejecuciones por muestra, incluyendo creación y salida del proceso |
-| Proporción de bytes `pdf` / `docx` (mediana / total) | 0.48 / 0.60 | 115 documentos del corpus convertidos (proporción máxima por archivo: 4.80) |
+| Binario de lanzamiento | 837,120 B (817.5 KiB) | `cargo build --release` en Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Crates normales directos / externos | 4 / 16 | `cargo tree -p ream-core --edges normal` (sin contar `ream-core`) |
+| Pico de memoria residente (`zh-10p`) | 145.7 MB | Máximo `PeakWorkingSetSize` durante 4 ejecuciones de calentamiento y 10 medidas en `zh-10p`, fuentes predeterminadas; incluye caras en negrita/cursiva precargadas |
+| Tiempo de reloj del proceso (18 muestras manuales) | 195.6–277.7 ms | Mediana del tiempo real de proceso por muestra en 10 ejecuciones tras 4 de calentamiento, incluidos creación y salida del proceso |
+| Proporción de bytes `pdf` / `docx` (mediana / total) | 0.47 / 0.63 | Relación de bytes `pdf/docx` en los 115 archivos válidos del corpus (mediana y total); relación máxima por archivo 4.80 |
 
 ### Tiempos por etapa
 
 | Muestra | Páginas / glifos | Carga (lect.), ms | Parseo, ms | Composic., ms | Subconj., ms | Escrit., ms | Total, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 106.8 (100.2) | 12.9 | 6.55 | 2.4 | 22.2 | **156.1** |
-| `zh-toc` | 7 / 5,600 | 22.9 (16.9) | 3.1 | 2.8 | 0.7 | 5.5 | **39.2** |
-| `zh-sections` | 5 / 2,349 | 113.2 (106.3) | 14.3 | 0.95 | 0.4 | 3.4 | **134.7** |
-| `zh-table` | 2 / 1,067 | 108.8 (102.5) | 12.6 | 0.9 | 0.8 | 3.6 | **129.5** |
-| `zh-sample` | 1 / 898 | 17.1 (10.6) | 0.6 | 0.3 | 2.9 | 9.2 | **33.2** |
+| `zh-10p` | 14 / 12,572 | 178.2 (115.9) | 14.8 | 11.95 | 3.65 | 22.6 | **251.4** |
+| `zh-toc` | 7 / 5,600 | 166.2 (17.9) | 3.7 | 3.35 | 0.7 | 5.5 | **185.3** |
+| `zh-sections` | 5 / 2,349 | 174.8 (116.5) | 12.7 | 1 | 0.5 | 3.4 | **199.2** |
+| `zh-table` | 2 / 1,067 | 170.3 (111.3) | 12.2 | 1.1 | 0.8 | 3.8 | **194.0** |
+| `zh-sample` | 1 / 898 | 157.2 (10.8) | 0.6 | 0.4 | 3.2 | 10.0 | **177.2** |
 
-Mediana de 10 ejecuciones tras 4 de calentamiento en Windows con resolución de fuentes por defecto (sin `--font`). La carga de fuentes está dominada por la lectura de colecciones TTF/TTC desde disco (en paréntesis el tiempo neto de lectura); componer las 14 páginas de `zh-10p` lleva solo 6.55 ms.
+Mediana de 10 ejecuciones medidas tras 4 de calentamiento en Windows con resolución predeterminada de fuentes (sin `--font`). La carga de fuentes domina el tiempo: `load` incluye la lectura del índice de fuentes y de los archivos de cara, y entre paréntesis figura solo la lectura de disco. La maquetación de `zh-10p` (14 páginas) toma 11.95 ms. `total` es el tiempo total del motor e incluye también la cobertura de fuentes y la asignación de ranuras de caracteres que no tienen columna propia.
 
 ### Fidelidad respecto a Word y corpus
 
 | Conjunto | Resultado |
 |---|---|
-| Conjunto manual (18 muestras con PDF de referencia de Word) | **18/18** recuentos de páginas iguales a Word; solapamiento medio por página de multiconjuntos de caracteres no vacíos **99.86%** (17/18 al 100.00 %, `zh-table` al 97.53 %) |
-| Corpus público (128 archivos de Apache POI / ClusterFuzz) | **115** convertidos a PDF válidos (`pdf-fail=0`); **13** archivos ZIP dañados rechazados al analizar EOCD/CDFH; **0** pánicos; media interna de **51.8 ms** (mediana de 3 ejecuciones con caché caliente) |
-| Subconjunto del corpus con PDF de Word (15 documentos) | **15/15** recuentos de páginas iguales a Word |
-| `bug65649` (16 secciones, 21 tablas) | **177** páginas, igual que Word; el encabezado de la sección 6 cae en la página 87 (Word: 88) |
-| Determinismo de salida (SHA-256 del PDF) | **18/18** idénticos byte a byte en dos ejecuciones seguidas |
+| Conjunto manual (18 muestras con PDF de referencia de Word) | **18/18** recuentos de páginas coinciden con Word; solapamiento medio por página de caracteres no blancos **99.86%** (17/18 al 100.00 %, `zh-table` 97.53 %) |
+| Corpus público (128 archivos de Apache POI / ClusterFuzz) | **115** convertidos a PDF válidos (`pdf-fail=0`, cero pánicos); **13** archivos ClusterFuzz malformados rechazados en el análisis EOCD/CDFH del ZIP; **173.9 ms** de tiempo medio de motor por archivo |
+| Subconjunto del corpus con PDF de Word (15 documentos) | **15/15** recuentos de páginas coinciden con Word; media de los solapamientos por documento **99.08 %** |
+| `bug65649` (15 `sectPr`, 21 tablas) | **177/177** páginas; `ЛОКАЛЬНАЯ СМЕТА № 1–5` empiezan en las mismas páginas que Word (22, 35, 53, 70, 78) y la n.º 6 empieza en la página 87 (Word: 88); solapamiento medio por página **95.24 %** |
+| Determinismo de salida (SHA-256 del PDF) | **18/18** con el mismo SHA-256 en dos ejecuciones consecutivas con fuentes predeterminadas |
 
 ![Detail crops](../assets/detail-crops.png)
 
 ### Cómo reproducir las cifras
 
 ```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --release --all
 cargo build --release
-python scripts/paginate-compare.py samples/manual --ref samples/word-ref/manual
-cargo test --release
-cargo clippy --release --all-targets -- -D warnings
+target/release/ream convert samples/manual/zh-10p.docx out.pdf
 ```
 
-`paginate-compare.py` compara página a página los multiconjuntos de caracteres no vacíos (Sørensen–Dice) frente a los PDF rastreados en `samples/word-ref/manual/`, y busca el binario en `target/release/ream` salvo que se defina `REAM_EXE`. En esta máquina la resolución de fuentes predeterminada coincide con `--font C:\Windows\Fonts\msyh.ttc` (18/18 páginas, 99.86% medio). El corpus no se rastrea: descárguelo con `python scripts/fetch-corpus.py` y ejecute `python scripts/corpus-convert.py` (también respeta `REAM_EXE`) para reproducir las filas del corpus. Qué prueba cada muestra se detalla en `samples/README.md`.
+Compile con `cargo build --release` y ejecute `target/release/ream` (`target/release/ream.exe` en Windows). El solapamiento de caracteres es el coeficiente de Sørensen–Dice entre los multiconjuntos de caracteres no blancos extraídos de cada página del PDF de Ream y de la página correspondiente de los PDF de referencia de Word versionados en `samples/word-ref/manual/`. La paridad de páginas exige igual recuento en las 18 muestras con referencia (`zh-scripts.docx` no tiene referencia porque el modelado complejo de textos arábigos e índicos queda fuera del alcance). Los tiempos son medianas de 10 ejecuciones tras 4 de calentamiento del binario de lanzamiento. El corpus público no versionado figura en `samples/corpus.txt` (nombres de `apache/poi` `test-data/document`, rama `trunk`, descargables en `samples/corpus/`); los 15 PDF locales de referencia de Word en `samples/word-ref/corpus/` son opcionales. El comportamiento por muestra está en `samples/README.md`.
 
 ## Fuentes
 
@@ -182,14 +185,14 @@ Las fuentes se resuelven carácter a carácter, no por documento ni por bloque d
 
 1. **Declaración del documento**: `w:rFonts` del run, heredado por su cadena `rStyle`/`pStyle` y `docDefaults`, y luego el `fontScheme` de `theme1.xml` (`latin`, `ea` y `<a:font script="Hans|Hant|Jpan|Hang">`).
 2. **Idioma de script del tema**: cuando `a:ea` está vacío, se elige `<a:font script="...">` según `w:themeFontLang` `w:eastAsia` (`ja` → `Jpan`, `ko` → `Hang`, `zh-TW`/`zh-HK`/`zh-MO` → `Hant`, `zh` → `Hans`); `Hans` solo se usa como retorno para chino.
-3. **De nombre a archivo**: primero la tabla de alias chinos/latinos (`宋体`, `微软雅黑`, `ＭＳ 明朝`, Times, Arial, Calibri, …) y después un índice perezoso de los directorios del sistema (~6 ms en el primer barrido).
-4. **Retorno por cobertura de glifos**: los glifos ausentes pasan a la fuente secundaria, y para hanzi a Microsoft YaHei y SimSun (`MS Mincho` recurre a `MS Gothic` si no está instalada); otros sistemas de escritura cargan fuentes bajo demanda (hangul, tailandés, devanagari, hebreo, árabe, símbolos).
+3. **De nombre a archivo y variantes**: los alias chinos y latinos (`宋体`, `微软雅黑`, `ＭＳ 明朝`, Times, Arial, Calibri…) se asignan primero a nombres base de archivo y luego un índice de directorio construido perezosamente recorre las carpetas de fuentes del sistema. Los archivos de negrita, cursiva y negrita cursiva (nombres `bd`/`b`/`bold`, `i`/`it`/`italic`, `bi`/`z`/`bolditalic`, verificados con los indicadores OS/2 y head) se precargan junto con las caras base.
+4. **Cobertura de glifos y reserva por escritura**: los caracteres ausentes de la cara elegida recurren a la fuente secundaria, luego a las fuentes han de la plataforma (Microsoft YaHei y SimSun en Windows) y después a fuentes por escritura cargadas bajo demanda (hangul, tailandés, devanagari, hebreo, árabe y símbolos). Sin `msmincho.ttc`, `MS Mincho` usa MS Gothic solo como oráculo de cobertura: los kanji cubiertos se dibujan con contornos serif de SimSun y los han simplificados fuera del repertorio de MS Gothic pasan directamente a Microsoft YaHei.
 
 - Los hanzi y las letras/dígitos latinos del mismo run pueden usar fuentes distintas y aportar sus propias métricas; un run de hanzi que solo nombra una fuente latina dibuja los hanzi con la fuente CJK de la plataforma y usa sus métricas para la altura de línea.
 - Se inserta un cuarto de em a ambos lados entre hanzi y caracteres latinos según `autoSpaceDE` y `autoSpaceDN`; cada párrafo puede desactivarlo.
 - El `lineGap` no entra en la altura de línea de las fuentes CJK (`base_lh = em_height × 1.298`); las fuentes latinas usan `em_height + line_gap` (~`1.15` em en Times).
 - Los contornos CFF (Noto CJK en Linux, PingFang en macOS) no tienen tabla `glyf`; al subconjuntar, las curvas cúbicas se convierten en cuadráticas con tolerancia de 1/500 em para que el subconjunto siga siendo TrueType puro.
-- Un archivo de fuente referenciado con varios nombres se carga una sola vez; cada fuente se incrusta como una Type0 CID que contiene solo los glifos usados.
+- Los contornos reales de negrita, cursiva y negrita cursiva avanzan con sus propias métricas y no llevan indicadores sintéticos. Una cara sin variante real recurre a relleno más trazo PDF (`2 Tr`, ancho de línea `size/35` pt) para negrita y a una inclinación de matriz de texto de 0.21 para cursiva. Los diccionarios de fuente solo se emiten para caras que dibujan glifos, con nombre `BaseFont` PostScript y prefijo de subconjunto determinista de 6 letras.
 
 ## Modelo de paginación
 
@@ -204,7 +207,7 @@ La altura de línea se calcula solo a partir de las métricas de la fuente y `w:
 
 - **Fuente más alta de la línea**: la altura natural toma el mayor `size × base_lh` entre los glifos de la línea, por lo que las líneas solo latinas dentro de un párrafo CJK son más bajas. Los párrafos vacíos toman el tamaño de la marca de párrafo (`w:pPr/w:rPr`).
 - **`docGrid` (`type="lines"`)**: `snap` redondea al siguiente `linePitch` entero. Con retícula de 18 pt y SimSun de 11 pt, interlineado simple, 1.5 y doble avanzan 18, 27 y 36 pt; Microsoft YaHei de 10.5 pt en retícula de 15.55 pt ocupa dos pasos (31.1 pt) en los tres casos. Un `docGrid` con `linePitch` pero sin `w:type` no ajusta.
-- **Saltos de página**: el control de viudas y huérfanas mantiene al menos dos líneas a cada lado del salto. Entre párrafos contiguos de la misma página se aplica `max(prev.after, next.before)`; `before` se descarta al pasar de forma natural a la página siguiente y el `after` diferido se reinicia en el salto.
+- **Saltos de página**: el control de viudas y huérfanas conserva al menos dos líneas a ambos lados del salto. `w:keepLines` traslada el párrafo entero a la página siguiente si cabe en una sola página; `w:keepNext` une la última línea del párrafo con la primera del siguiente bloque, con predicción de cadena cuando el siguiente párrafo, por sus propias reglas `keepNext` o de viudas, no colocaría ninguna línea en la página actual (la comprobación par a par evita que documentos con `keepNext` en casi todos los párrafos se vacíen en cascada). En una misma página los párrafos contiguos se separan por `max(prev.after, next.before)`.
 - **Flujo de tablas**: las filas se dividen según el espacio restante salvo `cantSplit` o `exact` `trHeight` (se mueven enteras salvo que superen una página). Las filas iniciales `tblHeader` se repiten en cada página. El interlineado del `pPr` de `tblStyle` anula `docDefaults`, salvo que el párrafo o su `pStyle` fijen `w:line`.
 - **Líderes y líneas base**: `w:leader="dot"` usa una retícula anclada en el origen de página `x=0` con paso `round(advance × 20) / 20` pt, situando cada punto de modo que termine antes del destino. En celdas de tabla, la línea base cae a `max((font_lh + ascent − descent) / 2, ascent)` bajo el borde superior de la caja de línea.
 
@@ -212,37 +215,22 @@ La altura de línea se calcula solo a partir de las métricas de la fuente y `w:
 
 | Área | Estado |
 |---|---|
-| Ubicación de secciones en `bug65649` | El total de páginas coincide con Word (177), pero el encabezado de la sección 6 queda en la página 87 en lugar de la 88 de Word. |
-| Notas al pie dentro de tablas | Las referencias a notas dentro de celdas no se adjuntan al área de notas al pie de la página; 5 de 6 notas de `bug65649` coinciden con Word. |
-| Posición vertical de tablas (`zh-table`) | El paso de línea es próximo a Word (18.49 frente a 18.48 pt) y la página 1 coincide al 98.09 %, pero diferencias acumuladas de ~0.5 pt empujan la fila etiquetada `行24` a la página siguiente (media global del 97.53 %). |
-| Anchuras de columna | Algunas anchuras resueltas difieren de Word entre 1 y 10 pt. |
-| Línea base de encabezado | Las líneas base de encabezado quedan 0.2–2.6 pt por debajo de Word. |
+| Ubicación de secciones en `bug65649` | El total de páginas coincide con Word (177 páginas) y las secciones 1–5 empiezan en las mismas páginas que Word (22, 35, 53, 70, 78), pero la sección 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) empieza en la página 87 en lugar de la 88 de Word (solapamiento medio por página 95.24 %). |
+| Notas al pie dentro de tablas | Las referencias de nota al pie dentro de celdas de tabla no se incorporan a la zona de notas al pie de la página. |
+| Posición vertical de tablas (`zh-table`) | Una fila de tabla de 25 caracteres queda al final de la página 1 en Ream y al principio de la página 2 en Word (98.09 % de solapamiento en la página 1 y 97.53 % de media en el documento, con 2/2 páginas coincidentes). |
+| Anchuras de columna | Las tablas manuales de ancho fijo (`zh-table`, `zh-table2`) sitúan los bordes de columna a menos de 0.11 pt de Word; el autoajuste de columnas al contenido no está implementado y las tablas de ancho automático se calculan con `tblGrid` y `tcW` (desviación de columna de hasta 5.7 pt en `bug65649`, página 100). |
+| Línea base de encabezado | Las líneas base de encabezado quedan por encima de Word: 2.5 pt en `zh-header` (51.38 frente a 53.88 pt) y 0.12 pt en `zh-first-even` (44.88 frente a 45.0 pt). |
 | Marcas de agua y formas en encabezados | Se omiten en lugar de dibujarse. |
 | Texto bidireccional y conformación compleja | Los caracteres conservan el orden del documento; el texto árabe e índico no se une ni se reordena. |
 | `vMerge` dividido entre páginas | Las porciones de `vMerge` entre páginas se colocan según el espacio restante, sin un diseño específico de continuación. |
 
-## Estructura del repositorio
-
-| Ruta | Contenido |
-|---|---|
-| `crates/ream-core` | Motor de conversión: análisis ZIP/XML, modelo de estilos y tema, fuentes, maquetación, subconjuntos y escritor PDF. |
-| `crates/ream-cli` | Interfaz CLI de `ream` (`convert`, `parse`). |
-| `samples/manual` | Muestras `.docx` manuales (raíz y `latin/`), con el origen XML de `zh-sample` en `src/`. |
-| `samples/word-ref/manual` | PDF de referencia de Word para las muestras (versionados para comparar sin Word). |
-| `samples/README.md` | Índice de muestras, comportamientos comprobados y composición del corpus. |
-| `samples/corpus` | Corpus público de Apache POI (sin versionar; se descarga con `python scripts/fetch-corpus.py` desde `samples/corpus.txt`). |
-| `scripts` | Descarga y verificación del corpus, comparación de solapamiento, exportación PDF desde Word y wrapper de `cargo`. |
-| `docs/assets` | Diagramas SVG e imágenes comparativas con Word incluidas en el README. |
-| `docs/i18n` | Traducciones del README y copias en chino simplificado de políticas y cambios. |
-| `.github/workflows` | `ci.yml`: formato, Clippy, pruebas en release, compilación y límite de 2 MB del binario. |
-
 ## Contribuir
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para la compilación, cómo añadir muestras manuales, reglas de código (comentarios y CLI en inglés, sin `unsafe`) y CI.
+La compilación, la regeneración de muestras, las normas de código (comentarios y salida CLI en inglés, sin código `unsafe`) y los controles de CI están en [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
-Los reportes de seguridad siguen [SECURITY.md](../../SECURITY.md), la conducta de la comunidad sigue [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md) y los cambios publicados o pendientes se listan en [CHANGELOG.md](../../CHANGELOG.md).
+Los reportes de seguridad siguen [SECURITY.md](../../SECURITY.md), la conducta de la comunidad sigue [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md) y los cambios publicados y pendientes se enumeran en [CHANGELOG.md](../../CHANGELOG.md).
 
-El comportamiento aislado por cada muestra manual está en [samples/README.md](../../samples/README.md).
+El comportamiento que aísla cada muestra `.docx` manual está descrito en [samples/README.md](../../samples/README.md).
 
 ## Licencia
 

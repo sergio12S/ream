@@ -13,7 +13,7 @@ On Windows, a project path holding non-ASCII characters breaks lld linking, so `
 target-dir = "C:/build-ream"
 ```
 
-Python is only needed for optional regression comparison scripts (not for building or testing Ream). Those scripts require Python 3.10+ and PyMuPDF (`pip install pymupdf`).
+Building and testing use Cargo and rustc alone. Neither Python, PowerShell wrapper scripts nor a Microsoft Office installation is required.
 
 ## Before committing
 
@@ -23,7 +23,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test --release --all
 ```
 
-All three block CI, together with a 2 MB cap on the executable. On PowerShell, `scripts/cargo.ps1` forwards the same arguments and supplies `RUSTUP_HOME` when unset.
+All three block CI, together with a 2 MB cap on the executable.
 
 Tests pick the first usable CJK font on the system. To exercise CFF outlines (the common case on Linux and macOS), point `REAM_TEST_FONT` at an OTF:
 
@@ -33,28 +33,25 @@ REAM_TEST_FONT=/path/to/NotoSansCJKsc-Regular.otf cargo test --release
 
 ## Corpus and reference baseline
 
-`crates/ream-core/tests/convert.rs` and the tracked Word reference PDFs in `samples/word-ref/manual/` run in CI without Word or Python. The external regression sets stay untracked: `samples/corpus/` is the public Apache POI test set (about 4.7 MB), and `samples/word-ref/corpus/` is optional Word-exported PDFs for that corpus.
+Integration tests in `crates/ream-core/tests/` run inside `cargo test` and compare output against the tracked Word reference PDFs in `samples/word-ref/manual/` without invoking Word: conversion and page counts (`convert.rs`), `keepNext`/`keepLines` pagination (`keep.rs`), font variants, synthetic stroke/shear and PDF font resources (`font_style.rs`), `caps` (`caps.rs`), list numbering (`numbering.rs`), spacing, tables, links, anchors and subsetting.
+
+For ad-hoc checks on a local build, convert a fixture with the release CLI and compare its page count and per-page non-whitespace characters against the matching reference PDF:
 
 ```sh
-python scripts/fetch-corpus.py     # download the corpus listed in samples/corpus.txt
-python scripts/corpus-convert.py   # convert all corpus files and verify output PDFs
-python scripts/paginate-compare.py # compare samples/manual against samples/word-ref/manual
+cargo build --release
+target/release/ream convert samples/manual/zh-10p.docx .cmp/zh-10p.pdf
 ```
 
-`paginate-compare.py` and `corpus-convert.py` use `target/release/ream` (`.exe` on Windows) unless `REAM_EXE` points to another binary. Default font resolution matches Word on 18/18 manual page counts; pass `--font <path>` when comparing against references exported with a specific font file. Generated PDFs go to `.cmp/` and `.corpus-out/`, both gitignored.
+`--font <path>` pins the base font file when comparing against references exported with a specific face; default font resolution is what CI and the tracked manual references assume.
 
-On Windows with Word installed, `scripts/word-export.ps1` exports Word reference PDFs (`ExportAsFixedFormat`) into a reference directory without overwriting existing PDFs unless `-Force` is passed:
-
-```powershell
-powershell -File scripts/word-export.ps1 -Source samples/manual -Target samples/word-ref/manual
-```
+External regression inputs are untracked. `samples/corpus.txt` lists 128 filenames from `apache/poi` `test-data/document` (branch `trunk`); download them from `https://raw.githubusercontent.com/apache/poi/trunk/test-data/document/<name>` into `samples/corpus/`. Optional locally exported Word reference PDFs for corpus files go into `samples/word-ref/corpus/`. `samples/corpus/`, `samples/word-ref/corpus/`, `.cmp/` and `.corpus-out/` are all gitignored.
 
 ## Adding a manual sample
 
 1. Create a minimal `.docx` that isolates one layout or format behaviour; place it in `samples/manual/` (or `samples/manual/latin/` for Latin-only cases).
-2. Export its Word reference PDF with `scripts/word-export.ps1` into the matching folder under `samples/word-ref/manual/` (never commit Ream-generated PDFs as references).
-3. Add one row describing the tested behaviour to the table in `samples/README.md`.
-4. Run `python scripts/paginate-compare.py` and `cargo test --release --all`.
+2. Export its Word reference PDF (`ExportAsFixedFormat`, PDF 1.7) into the matching folder under `samples/word-ref/manual/` (never commit Ream-generated PDFs as references).
+3. Add one row describing the tested behaviour to the table in `samples/README.md`, and add a Rust integration test under `crates/ream-core/tests/` for assertions that run without parsing a reference PDF.
+4. Run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test --release --all`.
 
 ## Code conventions
 
@@ -62,7 +59,7 @@ powershell -File scripts/word-export.ps1 -Source samples/manual -Target samples/
 - Constants describing Word behaviour need a sample and a measured difference against an exported PDF. Values from memory are rejected. Record the sample name and before/after measurements in the commit body and `CHANGELOG.md`.
 - The parse layer converts twips, EMU and half-points to pt; the layout layer works in pt only.
 - Explicit non-goals are listed under Out of scope in the Capabilities section of `README.md` (including VBA, encrypted packages, tracked-change rendering and floating shapes); known limitations live in Known gaps.
-- Comments, log lines, error messages and script CLI output are English. The Chinese and East Asian font alias tables in `font.rs` are lookup data, not prose, and stay in their native scripts.
+- Comments, log lines and error messages are English. The Chinese and East Asian font alias tables in `font.rs` are lookup data, not prose, and stay in their native scripts.
 
 ## Documentation
 

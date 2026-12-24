@@ -13,7 +13,7 @@ Windows 下项目路径含非 ASCII 字符时 lld 链接失败，因此 `target-
 target-dir = "C:/build-ream"
 ```
 
-Python 只用于可选的回归对比脚本，构建和测试 Ream 本身不需要 Python。这些脚本要求 Python 3.10+ 与 PyMuPDF（`pip install pymupdf`）。
+构建与测试只依赖 Cargo 和 rustc，不需要 Python、PowerShell 包装脚本或安装 Microsoft Office。
 
 ## 提交前检查
 
@@ -23,7 +23,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test --release --all
 ```
 
-三项在 CI 上都是阻断条件，另有 2 MB 的可执行文件上限。PowerShell 下可用 `scripts/cargo.ps1` 透传同样的参数，并在未设置时补上 `RUSTUP_HOME`。
+三项在 CI 上都是阻断条件，另有 2 MB 的可执行文件上限。
 
 测试取系统中第一个可用的中日韩字体。要专门验证 CFF 轮廓（Linux 与 macOS 的常见情形），用 `REAM_TEST_FONT` 指定一个 OTF：
 
@@ -33,28 +33,25 @@ REAM_TEST_FONT=/path/to/NotoSansCJKsc-Regular.otf cargo test --release
 
 ## 语料与参照基线
 
-`crates/ream-core/tests/convert.rs` 和 `samples/word-ref/manual/` 中已入库的 Word 参照 PDF 在无 Word、无 Python 的 CI 环境中即可运行。外部回归集不入库：`samples/corpus/` 是 Apache POI 公开测试集（约 4.7 MB），`samples/word-ref/corpus/` 是该语料可选的 Word 导出 PDF。
+`crates/ream-core/tests/` 下的集成测试在 `cargo test` 内直接对照已入库的 `samples/word-ref/manual/` Word 参照 PDF 运行，不调用 Word：转换与页数（`convert.rs`）、`keepNext`/`keepLines` 分页（`keep.rs`）、真变体字体、合成描边/斜切与 PDF 字体资源（`font_style.rs`）、`caps`（`caps.rs`）、列表编号（`numbering.rs`），以及行距、表格、链接、锚点和子集化测试。
+
+在本机做临时核对时，用发布版 CLI 转换样本，再与对应参照 PDF 对比页数和逐页非空白字符：
 
 ```sh
-python scripts/fetch-corpus.py     # 按 samples/corpus.txt 下载语料
-python scripts/corpus-convert.py   # 全量转换语料并验证输出 PDF 可打开
-python scripts/paginate-compare.py # 用 samples/word-ref/manual 对比 samples/manual
+cargo build --release
+target/release/ream convert samples/manual/zh-10p.docx .cmp/zh-10p.pdf
 ```
 
-`paginate-compare.py` 与 `corpus-convert.py` 默认使用 `target/release/ream`（Windows 为 `.exe`），也可通过 `REAM_EXE` 指定二进制。默认字体解析在 18/18 手工样本页数上与 Word 一致；与指定字体导出的参照 PDF 对比时可传 `--font <路径>`。生成的 PDF 写入 `.cmp/` 与 `.corpus-out/`，均已被 gitignore 忽略。
+`--font <路径>` 可指定基准字体文件，用于对照特定字体导出的参照 PDF；CI 与入库手工样本参照默认使用内置字体解析。
 
-在装有 Word 的 Windows 机器上，可用 `scripts/word-export.ps1` 通过 `ExportAsFixedFormat` 导出 Word 参照 PDF（未加 `-Force` 时不覆盖已有 PDF）：
-
-```powershell
-powershell -File scripts/word-export.ps1 -Source samples/manual -Target samples/word-ref/manual
-```
+外部回归输入不入库。`samples/corpus.txt` 列出 `apache/poi` `test-data/document`（`trunk` 分支）的 128 个文件名，可从 `https://raw.githubusercontent.com/apache/poi/trunk/test-data/document/<name>` 下载到 `samples/corpus/`。语料文件可选的本地 Word 参照 PDF 放在 `samples/word-ref/corpus/`。`samples/corpus/`、`samples/word-ref/corpus/`、`.cmp/` 和 `.corpus-out/` 均已被 gitignore 忽略。
 
 ## 新增手工样本
 
 1. 制作只隔离一种排版或格式行为的最小 `.docx`，放入 `samples/manual/`（纯西文场景放 `samples/manual/latin/`）。
-2. 用 `scripts/word-export.ps1` 导出对应的 Word 参照 PDF 到 `samples/word-ref/manual/` 下相同层级（切勿把 Ream 自己生成的 PDF 当作参照提交）。
-3. 在 `samples/README.md` 的表格中增加一行，写明该样本验证的行为。
-4. 运行 `python scripts/paginate-compare.py` 与 `cargo test --release --all`。
+2. 导出对应的 Word 参照 PDF（`ExportAsFixedFormat`，PDF 1.7）到 `samples/word-ref/manual/` 下相同层级（切勿把 Ream 自己生成的 PDF 当作参照提交）。
+3. 在 `samples/README.md` 的表格中增加一行写明该样本验证的行为；不依赖解析参照 PDF 即可断言的行为，在 `crates/ream-core/tests/` 中补充 Rust 集成测试。
+4. 运行 `cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings` 与 `cargo test --release --all`。
 
 ## 代码约定
 
@@ -62,7 +59,7 @@ powershell -File scripts/word-export.ps1 -Source samples/manual -Target samples/
 - 涉及 Word 行为的常数需要样本与导出 PDF 的实测差值支撑，不接受按印象取值。把样本名与改前改后的测量值写进提交正文和 `CHANGELOG.md`。
 - 解析层把 twips、EMU、half-point 换算成 pt，布局层只用 pt。
 - 明确的非目标列在 `README.md` 的 Capabilities 一节中的 Out of scope（包括 VBA、加密文档包、修订标记原样渲染和浮动形状）；已知局限写在 Known gaps。
-- 注释、日志、错误信息与脚本 CLI 输出统一用英文。`font.rs` 中的中文与东亚字体别名表是查找数据而非散文，保留其原生文字。
+- 注释、日志与错误信息统一用英文。`font.rs` 中的中文与东亚字体别名表是查找数据而非散文，保留其原生文字。
 
 ## 文档
 

@@ -7,6 +7,8 @@ use ttf_parser::Face;
 pub struct Slot {
     pub data: Vec<u8>,
     pub index: u32,
+    /// Normalized file stem, used to locate bold and italic siblings.
+    pub stem: String,
     /// File path and sub-font index; deduplicates one file referenced by several names.
     pub key: String,
 }
@@ -15,6 +17,12 @@ pub struct Slot {
 pub struct FontSet {
     slots: Vec<Slot>,
     by_name: HashMap<String, usize>,
+    /// Maps `(base slot, bold, italic)` to a verified sibling face when one exists on disk.
+    styled: HashMap<(usize, bool, bool), usize>,
+    /// SimSun slot standing in for MS Mincho outlines when `msmincho` is absent on the machine.
+    msmincho_sub: Option<usize>,
+    /// MS Gothic slot used only for JIS character coverage checks on a substituted MS Mincho.
+    msmincho_cov: Option<usize>,
     /// Font directories. A file-name hit comes first; only a miss builds the directory index.
     dirs: Vec<PathBuf>,
     files: Option<HashMap<String, PathBuf>>,
@@ -99,6 +107,71 @@ fn normalize(name: &str) -> String {
         .collect()
 }
 
+/// Candidate file stems for a bold, italic or bold-italic sibling of `stem`, in priority order.
+fn variant_stems(stem: &str, bold: bool, italic: bool) -> Vec<String> {
+    if !bold && !italic {
+        return vec![stem.to_string()];
+    }
+    let mut out: Vec<String> = match (bold, italic) {
+        (true, false) => vec![
+            format!("{stem}bd"),
+            format!("{stem}b"),
+            format!("{stem}bold"),
+        ],
+        (false, true) => vec![
+            format!("{stem}i"),
+            format!("{stem}it"),
+            format!("{stem}italic"),
+        ],
+        (true, true) => vec![
+            format!("{stem}bi"),
+            format!("{stem}z"),
+            format!("{stem}bdi"),
+            format!("{stem}bolditalic"),
+        ],
+        (false, false) => Vec::new(),
+    };
+    // File stems like `NotoSansCJK-Regular` carry `Regular`; replace it with the style suffix.
+    if let Some(prefix) = stem.strip_suffix("regular") {
+        let extra: Vec<String> = match (bold, italic) {
+            (true, false) => vec![format!("{prefix}bold"), format!("{prefix}bd")],
+            (false, true) => vec![format!("{prefix}italic"), format!("{prefix}i")],
+            (true, true) => vec![format!("{prefix}bolditalic"), format!("{prefix}bi")],
+            (false, false) => Vec::new(),
+        };
+        for e in extra {
+            if !out.contains(&e) {
+                out.push(e);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{normalize, variant_stems};
+
+    #[test]
+    fn normalizes_separators_and_case() {
+        assert_eq!(normalize("Times New Roman"), "timesnewroman");
+        assert_eq!(normalize("NotoSansCJK-Regular"), "notosanscjkregular");
+    }
+
+    #[test]
+    fn variant_stems_covers_windows_and_regular_suffixed_files() {
+        assert_eq!(
+            variant_stems("cambria", true, true),
+            vec!["cambriabi", "cambriaz", "cambriabdi", "cambriabolditalic"]
+        );
+        let bold = variant_stems("notosanscjkregular", true, false);
+        assert!(bold.contains(&"notosanscjkregularbd".to_string()));
+        assert!(bold.contains(&"notosanscjkbold".to_string()));
+        let italic = variant_stems("notoserifregular", false, true);
+        assert!(italic.contains(&"notoserifitalic".to_string()));
+    }
+}
+
 fn font_dirs() -> Vec<PathBuf> {
     let mut v = Vec::new();
     #[cfg(target_os = "windows")]
@@ -162,16 +235,22 @@ impl FontSet {
     pub fn new(default: &Path) -> Option<FontSet> {
         let data = std::fs::read(default).ok()?;
         let mut by_name = HashMap::new();
-        if let Some(stem) = default.file_stem().and_then(|s| s.to_str()) {
-            by_name.insert(normalize(stem), 0);
+        let mut stem = String::new();
+        if let Some(s) = default.file_stem().and_then(|s| s.to_str()) {
+            stem = normalize(s);
+            by_name.insert(stem.clone(), 0);
         }
         Some(FontSet {
             slots: vec![Slot {
                 data,
                 index: 0,
+                stem,
                 key: format!("#{}", default.display()),
             }],
             by_name,
+            styled: HashMap::new(),
+            msmincho_sub: None,
+            msmincho_cov: None,
             dirs: font_dirs(),
             files: None,
         })
@@ -180,9 +259,10 @@ impl FontSet {
     /// Find a path by font-file stem: try known extensions first, then build the directory index.
     fn lookup(&mut self, stem: &str) -> Option<PathBuf> {
         self.lookup_stem(stem).or_else(|| {
-            // MS Mincho is optional on Windows; MS Gothic shares its JIS coverage and metrics.
+            // MS Mincho is optional on Windows; fall back to a serif Mincho or Song face, not a gothic face.
             if stem == "msmincho" {
-                self.lookup_stem("msgothic")
+                self.lookup_stem("yumin")
+                    .or_else(|| self.lookup_stem("simsun"))
             } else {
                 None
             }
@@ -260,6 +340,9 @@ impl FontSet {
                             self.slots.push(Slot {
                                 data: b,
                                 index,
+                                stem: normalize(
+                                    path.file_stem().and_then(|s| s.to_str()).unwrap_or(&key),
+                                ),
                                 key: fkey.clone(),
                             });
                             let i = self.slots.len() - 1;
@@ -270,7 +353,12 @@ impl FontSet {
                 }
                 _ => 0,
             };
-            self.by_name.insert(key, slot);
+            self.by_name.insert(key.clone(), slot);
+            if matches!(key.as_str(), "msmincho" | "ｍｓ明朝" | "ms明朝")
+                && self.slots[slot].stem == "simsun"
+            {
+                self.msmincho_sub = Some(slot);
+            }
         }
     }
 
@@ -302,6 +390,7 @@ impl FontSet {
                         self.slots.push(Slot {
                             data,
                             index,
+                            stem: stem.clone(),
                             key: fkey,
                         });
                         self.slots.len() - 1
@@ -311,8 +400,42 @@ impl FontSet {
             _ => 0,
         };
         // Record failures too, so a bad name costs one read, not one per run.
-        self.by_name.insert(key, slot);
+        self.by_name.insert(key.clone(), slot);
+        if matches!(key.as_str(), "msmincho" | "ｍｓ明朝" | "ms明朝")
+            && self.slots[slot].stem == "simsun"
+        {
+            self.msmincho_sub = Some(slot);
+        }
         slot
+    }
+
+    /// Load MS Gothic once as a coverage reference for a substituted MS Mincho, so characters
+    /// outside JIS kanji still fall back to the platform Han face instead of filling with Songti.
+    pub fn finish_font_setup(&mut self) {
+        let Some(sub) = self.msmincho_sub else {
+            return;
+        };
+        let Some(path) = self.lookup_stem("msgothic") else {
+            return;
+        };
+        let fkey = format!("{}#0", path.display());
+        let slot = self.slots.iter().position(|s| s.key == fkey).or_else(|| {
+            let data = std::fs::read(&path).ok()?;
+            ttf_parser::Face::parse(&data, 0).ok()?;
+            self.slots.push(Slot {
+                data,
+                index: 0,
+                stem: "msgothic".to_string(),
+                key: fkey,
+            });
+            Some(self.slots.len() - 1)
+        });
+        self.msmincho_cov = slot.filter(|&s| s != sub);
+    }
+
+    /// Returns `(simsun slot, JIS coverage slot)` when MS Mincho is replaced by SimSun outlines.
+    pub fn msmincho_substitution(&self) -> Option<(usize, usize)> {
+        self.msmincho_sub.zip(self.msmincho_cov)
     }
 
     pub fn len(&self) -> usize {
@@ -383,10 +506,125 @@ impl FontSet {
             self.slots.push(Slot {
                 data,
                 index: 0,
+                stem: path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .map(normalize)
+                    .unwrap_or_else(|| stem.to_string()),
                 key,
             });
             for c in covers {
                 needed.remove(&c);
+            }
+        }
+    }
+
+    /// Verified bold, italic and bold-italic sibling slots for `(base slot, bold, italic)`.
+    pub fn variants(&self) -> &HashMap<(usize, bool, bool), usize> {
+        &self.styled
+    }
+
+    /// Load real sibling bold/italic faces so `w:b` and `w:i` use outlines instead of strokes or shear.
+    /// A candidate is accepted only when its `OS/2` and `post` tables confirm the requested style,
+    /// which rejects non-bold extended-charset files that merely share a stem prefix.
+    pub fn prefetch_variants(&mut self, names: &[String]) {
+        let mut bases: Vec<usize> = Vec::new();
+        for n in names {
+            let b = self.resolve(n);
+            if !bases.contains(&b) {
+                bases.push(b);
+            }
+        }
+        // Include fallback faces already loaded by `cover` (for example a platform Han face).
+        for b in 0..self.slots.len() {
+            if !bases.contains(&b) {
+                bases.push(b);
+            }
+        }
+
+        // One entry per (base, style): candidate paths in priority order.
+        let mut want: Vec<(usize, bool, bool, Vec<PathBuf>)> = Vec::new();
+        for b in bases {
+            let stem = self.slots[b].stem.clone();
+            for (bold, italic) in [(true, false), (false, true), (true, true)] {
+                let paths: Vec<PathBuf> = variant_stems(&stem, bold, italic)
+                    .iter()
+                    .filter_map(|cs| self.lookup_stem(cs))
+                    .collect();
+                if !paths.is_empty() {
+                    want.push((b, bold, italic, paths));
+                }
+            }
+        }
+        if want.is_empty() {
+            return;
+        }
+
+        let mut uniq: Vec<PathBuf> = Vec::new();
+        for (_, _, _, paths) in &want {
+            for p in paths {
+                if !uniq.contains(p) {
+                    uniq.push(p.clone());
+                }
+            }
+        }
+        let mut data: Vec<Option<Vec<u8>>> = vec![None; uniq.len()];
+        std::thread::scope(|s| {
+            let mut handles = Vec::new();
+            for (i, p) in uniq.iter().enumerate() {
+                handles.push((i, s.spawn(move || std::fs::read(p).ok())));
+            }
+            for (i, h) in handles {
+                data[i] = h.join().unwrap_or(None);
+            }
+        });
+        let index_of: HashMap<&Path, usize> = uniq
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (p.as_path(), i))
+            .collect();
+
+        let mut by_file: HashMap<String, usize> = self
+            .slots
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.key.clone(), i))
+            .collect();
+        for (b, bold, italic, paths) in want {
+            if self.slots.len() >= 250 {
+                break;
+            }
+            let slot = paths.iter().find_map(|p| {
+                let bytes = data.get(*index_of.get(p.as_path())?)?;
+                let raw = bytes.as_ref()?;
+                let fkey = format!("{}#0", p.display());
+                if let Some(&i) = by_file.get(&fkey) {
+                    let ok = self
+                        .face(i)
+                        .map(|f| f.is_bold() == bold && f.is_italic() == italic);
+                    return if ok == Some(true) { Some(i) } else { None };
+                }
+                let face = ttf_parser::Face::parse(raw, 0).ok()?;
+                if face.is_bold() != bold || face.is_italic() != italic {
+                    return None;
+                }
+                let stem = p
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .map(normalize)
+                    .unwrap_or_default();
+                let i = self.slots.len();
+                self.slots.push(Slot {
+                    data: raw.clone(),
+                    index: 0,
+                    stem,
+                    key: fkey.clone(),
+                });
+                by_file.insert(fkey, i);
+                Some(i)
+            });
+            if let Some(slot) = slot {
+                self.styled.insert((b, bold, italic), slot);
             }
         }
     }
