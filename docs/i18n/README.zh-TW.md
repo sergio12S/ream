@@ -29,7 +29,7 @@ Ream 以 **877,056 B（856.5 KiB）** 的單一精簡二進位檔將 `.docx` 轉
 
 | 範圍 | 支援內容 |
 |---|---|
-| 文件結構 | 多節文件，每節獨立的頁面尺寸、頁邊界與方向（`sectPr`）；`docDefaults` 以及沿 `basedOn` 繼承的段落、字元與表格樣式。 |
+| 文件結構 | 多節文件，每節獨立的頁面尺寸、頁邊界與方向（`sectPr`）；`docDefaults` 以及沿 `basedOn` 繼承的段落、字元與表格樣式。 `keepNext` 鏈在未開始鏈首於目前頁排不下整鏈時整體移至次頁，並保持與末列帶 `keepNext` 表格的鏈連接。 |
 | 字元樣式 | 字級、`w:color`（`auto` 截斷樣式顏色繼承）、粗體、斜體、`w:caps`、底線與刪除線，涵蓋拉丁、CJK 與多文字 run。顏色套用至字形填滿、合成粗體描邊與裝飾線；有真粗/斜體字型檔時優先使用，缺少時回退 PDF 描邊與斜切。`w:vertAlign` 上下標按實際繪製的字面孔槽縮放：Latin 槽位取 65% 半磅取整、上標升幅為 `base - size`；CJK 槽位（含 `'中'` 字形覆蓋的等線、宋體等字體）取整數字號一半的半磅字號（下限 2 pt），上標升幅等於縮放後字號、下標降幅為 `(round(base / 8) × 0.5).max(0.5)`，純 `vertAlign` 不撐大行盒。`w:position`（半磅單位，正值上移）按 `val/2` pt 平移基線且字號不變（與 `vertAlign` 升幅疊加，支援直接 `rPr`、段落標記 `rPr`、字元樣式與 `0` 覆蓋）。正文與表格儲存格中含位移 run 的行統一按普通字形半行距盒與位移字形平移盒的包絡建行高：非網格 `auto` 增加 `(up + down - font_lh).max(0)`，`atLeast` 取 `max(spaced_min, up + down)`，`multiple` 在倍乘行高上只加一次包絡增量，吸格線行將 `up + down` 向上取整到格線行距整數倍，分頁容納判定使用文字實際佔據底部。`lineRule="exact"` 保持固定行盒高 `H`、不吸 `docGrid` 格線（與 `w:snapToGrid` 無關），正文、頁首、頁尾與表格儲存格的普通基線均位於行盒頂下方 `0.8 × H` 處，位移字形在此基礎上按 `rise` 平移。 |
 | 文字排印與文字系統 | 按字元分槽選擇中西文字型、`rFonts` 與 `theme1.xml` `fontScheme`（含 `themeFontLang` 腳本字型）、東亞避頭點禁則、`autoSpaceDE`/`autoSpaceDN` 的 1/4 em 中西文間距。 |
 | 表格 | 表格樣式 `pPr` 間距級聯、依 `tblLook` 選取的 `tblStylePr` 條件字元格式與儲存格底紋（`wholeTable`、列/欄條帶、首尾列與首尾欄、四角儲存格），以及 `gridSpan`、`vMerge`、含 `nil` 的逐邊 `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit` 與 `tblHeader` 跨頁重複標題列。表格 `tblInd` 定位依 `settings.xml` 的 `compatibilityMode` 區分基準（15 及以後相對外框，14 及更早相對首格文字），並支援 `w:tblPr/w:jc` 水平對齊（`left`、`center`、`right`）。 欄寬遵循 `w:tblLayout`：`fixed` 採用 `tcW` 與 `tblGrid` 幾何，`auto` 綜合儲存格內容最小寬與首選寬、`tcW`、`tblW`、`tblGrid` 及跨欄儲存格平衡分配。 |
@@ -231,7 +231,7 @@ CLI 資料夾批次（`ream convert <dir> --out-dir <dir>`）：
 | 手工回歸集（18 份附 Word 參照 PDF 的樣本） | 18/18 頁數與 Word 一致；逐頁非空白字元重合率均值 **100.00%**（18/18 份樣本每一頁皆達 100.00%） |
 | 公開語料集（128 份 Apache POI / ClusterFuzz 檔案） | **115** 份轉出有效 PDF（`pdf-fail=0`，0 次 panic）；**13** 個 ClusterFuzz 畸形封存檔在 ZIP EOCD/CDFH 解析階段被拒絕；單檔平均引擎耗時 **156.1 ms** |
 | 附 Word 參照 PDF 的語料子集（15 份） | **15/15** 頁數與 Word 一致；文件字元重合率均值 **99.32%**（`55966` 為 90.98%，源於 Word GUI 對第二個 `w:showingPlcHdr` 控制項的呈現方式，見已知差異） |
-| `bug65649` (15 個 `sectPr`、21 張表) | **177/177** 頁；全部 6 個分節標題（`ЛОКАЛЬНАЯ СМЕТА № 1–6`）均落在 Word 的精確起始頁（22、35、53、70、78、88）；平均逐頁字元重合率 **99.27%**（123/177 頁達 100.00%）；全部 6 條註腳（含 1 條表格內註腳）均落在 Word 對應頁 |
+| `bug65649` (15 個 `sectPr`、21 張表) | **177/177** 頁；全部 6 個分節標題（`ЛОКАЛЬНАЯ СМЕТА № 1–6`）均落在 Word 的精確起始頁（22、35、53、70、78、88）；平均逐頁字元重合率 **99.40%**（124/177 頁達 100.00%）；全部 6 條註腳（含 1 條表格內註腳）均落在 Word 對應頁 |
 | 輸出確定性（PDF 的 SHA-256） | 預設字型下連續兩次產生的 SHA-256 逐位元組一致：**18/18** |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -284,7 +284,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 | 範圍 | 現狀 |
 |---|---|
-| `bug65649` 其餘表格儲存格折行殘差 | 全部 6 個分節標題均從 Word 的精確頁碼（22、35、53、70、78、88）開始，177 頁中有 123 頁與 Word 的逐頁文字 100% 一致（平均逐頁字元重合率 99.27%）。其餘 54 頁上，窄表格儲存格內微小的折行差異會使少量表格列在相鄰頁邊界處前後移動。 |
+| `bug65649` 其餘折行與分頁殘差 | 全部 6 個分節標題均從 Word 的精確頁碼（22、35、53、70、78、88）開始，177 頁中有 124 頁與 Word 的逐頁文字 100% 一致（平均逐頁字元重合率 99.40%）。其餘 53 頁上，微小的折行或連續段鏈流排差異會使少量文字列或表格列在相鄰頁邊界處前後移動。 |
 | 尾註 | 已建模文件末（`docEnd`）與節末（`sectEnd`）兩種位置（位置取自 `settings.xml` 的 `endnotePr/pos`；`sectEnd` 時編號 `numFmt`/`numStart`/`numRestart` 取各節 `sectPr/endnotePr`），支援分隔段、跨頁溢位頁的 `continuationSeparator` 續排分隔段，尾註孤行控制取尾註段落自身樣式鏈而非無關的預設段落樣式。尾註標號（`endnoteReference`、`endnoteRef`）的 `w:vertAlign` 取自 run 與字元樣式級聯，CJK 字面孔槽上的上標標號按半整磅 50% 縮放（等線標號實測 5.0/5.5 pt，Word 為 5.04/5.52 pt，`c8_contsep_custom` 上相對升幅差在 0.05 pt 內）。`endnotes.docx` 實測 Word 與 Ream 均輸出 1 頁且詞級 Dice 為 100%；相對最後正文行基線的尾註首行偏移差 0.09 pt，分隔線位置差 0.00 pt。21 組針對性位置、編號與溢位探針的頁數 21/21 與 Word 一致，共 58 頁的逐頁字元多重集 Dice 全部為 100.00%。剩餘差距均為位置類殘差：自訂 `continuationSeparator` 中緊跟 `<w:continuationSeparator/>` 前的尾隨空格使橫線起點與 Word 最多相差 2.25 pt（等線字型空格步進特例）；緊鄰吸格線分隔段的第一個 `w:snapToGrid="0"` 尾註因半行距耦合與 Word 基線相差約 1.1 pt（相鄰尾註之間的行距差僅 0.01 pt）。 |
 | 佔位內容控制項（`w:sdt`） | 帶 `w:showingPlcHdr` 的控制項依儲存的 `sdtContent` run 呈現。在 `55966` 上，Word GUI 匯出 PDF 時會在第二個控制項（含 `<w:br/>` 且無 `PlaceholderText` 字元樣式）內重複前一個控制項的文字並略去換行，而不繪製儲存的第二行文字（1/1 頁數一致，字元重合率 90.98%）。 |
 | 表格欄寬 | 固基於內容的自動適應（`tblLayout="auto"`）綜合儲存格內容最小寬與首選寬、`tcW`（`dxa`/`pct`）、`tblW` 及 `tblGrid` 比例解析欄寬；在儲存格內邊距一致的探針上，73 組自動佈局探針中有 67 組欄框線位置與 Word 相差不超過 1 pt、70 組不超過 3 pt，不規則非對稱跨欄格線或百分比與自動寬度混合衝突時仍可能存在較大偏差。 |

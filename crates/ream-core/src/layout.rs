@@ -3325,242 +3325,119 @@ fn first_table_row_h(
     max_cell_h + tbl.cell_pad_tb * 2.0 + tbl.border.inner.min(0.5)
 }
 
-/// Whether placing `take0` lines of block `bi` on the current page breaks a `keepNext` link
-/// further along its chain. A link breaks only when a paragraph finishes on this page and the
-/// following block places no line here. Bounded lookahead keeps pathological chains cheap.
+/// Whether the keepNext chain of non-table paragraphs `cs..=ce` (inclusive) fits on the current
+/// page from cursor `y_start` (first paragraph's before gap already applied). When the chain's
+/// last paragraph has keepNext before a table, the table's first row must also fit.
 #[allow(clippy::too_many_arguments)]
-fn next_block_head(
+fn chain_fits_here(
     ctx: &mut Ctx,
     blocks: &[Block],
-    bi: usize,
-    prev_style: Option<&str>,
-    fonts: &Fonts<'_>,
-    default_pt: f32,
-    nums: (usize, usize),
-) -> Option<(f32, f32, Vec<u32>)> {
-    let p_after = match blocks.get(bi) {
-        Some(Block::Para(p)) => p.after.max(0.0),
-        _ => 0.0,
-    };
-    let saved_spacing = ctx.spacing;
-    let out = match blocks.get(bi + 1) {
-        Some(Block::Para(q)) => {
-            ctx.spacing = para_spacing(q);
-            let avail = (ctx.body_w - q.left_indent - q.right_indent).max(1.0);
-            let lines = wrap_para_avail(ctx, q, fonts, default_pt, nums, avail);
-            lines.first().map(|first| {
-                let b = ctx.line_box(first, first.size, first.img_h);
-                let same_style = q.contextual
-                    && !q.in_table
-                    && q.style_id.is_some()
-                    && prev_style == q.style_id.as_deref();
-                let qb = if same_style { 0.0 } else { q.before.max(0.0) };
-                let mut fresh: Vec<u32> = Vec::new();
-                for g in &first.glyphs {
-                    if g.note != NO_NOTE {
-                        let num = g.note as u32;
-                        if !ctx.fn_page.contains(&num) && !fresh.contains(&num) {
-                            fresh.push(num);
-                        }
-                    }
-                }
-                let need = match ctx.spacing {
-                    Spacing::Fixed(_) | Spacing::AtLeast(_) => b.edge,
-                    _ => b.ascent + b.extra,
-                };
-                (p_after.max(qb), need, fresh)
-            })
-        }
-        Some(Block::Table(t)) => {
-            let h = first_table_row_h(ctx, t, fonts, default_pt, nums);
-            Some((p_after, h, Vec::new()))
-        }
-        _ => None,
-    };
-    ctx.spacing = saved_spacing;
-    out
-}
-
-/// Line count of paragraph `bi_q` at cursor `y_top` after `keepLines`, `keepNext`, and widow rules.
-#[allow(clippy::too_many_arguments)]
-fn predict_para_take(
-    ctx: &mut Ctx,
-    blocks: &[Block],
-    bi_q: usize,
-    y_top: f32,
-    lines: &[RawLine],
-    on_page: bool,
-    fonts: &Fonts<'_>,
-    default_pt: f32,
-    nums: (usize, usize),
-) -> usize {
-    let saved_spacing = ctx.spacing;
-    let out = if let Some(q) = blocks.get(bi_q).and_then(|b| match b {
-        Block::Para(q) if !q.in_table => Some(q),
-        _ => None,
-    }) {
-        ctx.spacing = para_spacing(q);
-        if q.runs
-            .iter()
-            .all(|r| r.text.is_empty() && r.image.is_none())
-        {
-            // Empty paragraphs push one line directly without keepLines/keepNext/widow handling.
-            ctx.spacing = saved_spacing;
-            return ctx.count_fit_from(y_top, lines);
-        }
-        let total = lines.len();
-        if total == 0 {
-            ctx.spacing = saved_spacing;
-            return 0;
-        }
-        let first = &lines[0];
-        let fb = ctx.line_box(first, first.size, first.img_h);
-        let first_need = match ctx.spacing {
-            Spacing::Fixed(_) | Spacing::AtLeast(_) => fb.edge,
-            _ => fb.ascent + fb.extra,
-        };
-        let mut f1: Vec<u32> = Vec::new();
-        for g in &first.glyphs {
-            if g.note != NO_NOTE {
-                let num = g.note as u32;
-                if !ctx.fn_page.contains(&num) && !f1.contains(&num) {
-                    f1.push(num);
-                }
-            }
-        }
-        let farea = ctx.fn_area(&f1);
-        let fmin = ctx.fn_min_area(&f1);
-        let mut t = if ctx.body_line_fits(y_top, first_need, farea, fmin) {
-            ctx.count_fit_from(y_top, lines).max(1).min(total)
-        } else {
-            0
-        };
-        if t > 0 && t < total && q.keep_lines && ctx.count_fit_from(ctx.top, lines) >= total {
-            t = 0;
-        }
-        if t == total && q.keep_next && on_page {
-            let mut y_after = y_top;
-            for l in lines {
-                y_after -= ctx.line_box(l, l.size, l.img_h).lh;
-            }
-            if let Some((gap, q_edge, q_fresh)) = next_block_head(
-                ctx,
-                blocks,
-                bi_q,
-                q.style_id.as_deref(),
-                fonts,
-                default_pt,
-                nums,
-            ) {
-                ctx.spacing = para_spacing(q);
-                let y_q = y_after - gap;
-                let area = ctx.fn_area(&q_fresh);
-                let min_area = ctx.fn_min_area(&q_fresh);
-                if !ctx.body_line_fits(y_q, q_edge, area, min_area) {
-                    t = 0;
-                }
-            }
-        }
-        if t < total && q.widow && total >= 2 {
-            if total - t == 1 {
-                t -= 1;
-            }
-            if t == 1 {
-                t = 0;
-            }
-        }
-        t
-    } else {
-        0
-    };
-    ctx.spacing = saved_spacing;
-    out
-}
-
-// Beyond pairwise first-line fit, break before a `keepNext` paragraph only when the next paragraph
-// places no line here after keepLines, widow, and pairwise rules yet places lines once both move.
-// A flow break resets cursor to `ctx.top` and clears `pending_after`, so space-before is not deducted.
-fn keep_chain_breaks(
-    ctx: &mut Ctx,
-    blocks: &[Block],
-    bi: usize,
-    first_lines: &[RawLine],
+    cs: usize,
+    ce: usize,
+    y_start: f32,
     fonts: &Fonts<'_>,
     default_pt: f32,
     nums: (usize, usize),
 ) -> bool {
     let saved_spacing = ctx.spacing;
-    let mut y_after = ctx.y;
-    for l in first_lines {
-        y_after -= ctx.line_box(l, l.size, l.img_h).lh;
-    }
-    ctx.spacing = saved_spacing;
+    let links_len = ctx.links.uris.len();
+    let mut y = y_start;
+    let mut extra_notes: Vec<u32> = Vec::new();
+    let mut prev_after = 0.0f32;
+    let mut prev_style: Option<&str> = None;
+    let mut fits = true;
 
-    let p0_style = match blocks.get(bi) {
-        Some(Block::Para(p)) => p.style_id.as_deref(),
-        _ => None,
-    };
-    let result = match blocks.get(bi + 1) {
-        Some(Block::Para(q)) if !q.in_table => {
-            let avail = (ctx.body_w - q.left_indent - q.right_indent).max(1.0);
-            let q_lines = wrap_para_avail(ctx, q, fonts, default_pt, nums, avail);
-            ctx.spacing = saved_spacing;
-            if let Some((gap, _, _)) =
-                next_block_head(ctx, blocks, bi, p0_style, fonts, default_pt, nums)
-            {
-                let y_top_q = y_after - gap;
-                let t1 = predict_para_take(
-                    ctx,
-                    blocks,
-                    bi + 1,
-                    y_top_q,
-                    &q_lines,
-                    true,
-                    fonts,
-                    default_pt,
-                    nums,
-                );
-                if t1 > 0 {
-                    false
-                } else {
-                    let mut y_fresh = ctx.top;
-                    for l in first_lines {
-                        y_fresh -= ctx.line_box(l, l.size, l.img_h).lh;
+    for k in cs..=ce {
+        let Some(Block::Para(q)) = blocks.get(k) else {
+            fits = false;
+            break;
+        };
+        if q.in_table {
+            fits = false;
+            break;
+        }
+        if k > cs {
+            let same_style =
+                q.contextual && q.style_id.is_some() && prev_style == q.style_id.as_deref();
+            let qb = if same_style { 0.0 } else { q.before.max(0.0) };
+            y -= prev_after.max(qb);
+        }
+        ctx.spacing = para_spacing(q);
+        let avail = (ctx.body_w - q.left_indent - q.right_indent).max(1.0);
+        let lines = wrap_para_avail(ctx, q, fonts, default_pt, nums, avail);
+        let total = lines.len();
+        let mut y_local = y;
+        let mut extra_local = extra_notes.clone();
+        let mut n_fit = 0usize;
+        for l in &lines {
+            let mut new_here = Vec::new();
+            for g in &l.glyphs {
+                if g.note != NO_NOTE {
+                    let num = g.note as u32;
+                    if !ctx.fn_page.contains(&num)
+                        && !extra_local.contains(&num)
+                        && !new_here.contains(&num)
+                    {
+                        new_here.push(num);
                     }
-                    ctx.spacing = saved_spacing;
-                    let t1_fresh = predict_para_take(
-                        ctx,
-                        blocks,
-                        bi + 1,
-                        y_fresh - gap,
-                        &q_lines,
-                        true,
-                        fonts,
-                        default_pt,
-                        nums,
-                    );
-                    t1_fresh > 0
                 }
-            } else {
-                false
+            }
+            let mut trial_notes = extra_local.clone();
+            trial_notes.extend(new_here.iter().copied());
+            let area = ctx.fn_area(&trial_notes);
+            let min_area = ctx.fn_min_area(&trial_notes);
+            let b = ctx.line_box(l, l.size, l.img_h);
+            if !ctx.body_line_fits(y_local, b.edge, area, min_area) {
+                break;
+            }
+            y_local -= b.lh;
+            extra_local = trial_notes;
+            n_fit += 1;
+        }
+        if n_fit > 0 && n_fit < total && q.widow && total >= 2 {
+            if total - n_fit == 1 {
+                n_fit -= 1;
+            }
+            if n_fit == 1 {
+                n_fit = 0;
             }
         }
-        _ => {
-            if let Some((gap, q_edge, q_fresh)) =
-                next_block_head(ctx, blocks, bi, p0_style, fonts, default_pt, nums)
-            {
-                ctx.spacing = saved_spacing;
-                let y_q = y_after - gap;
-                let area = ctx.fn_area(&q_fresh);
-                let min_area = ctx.fn_min_area(&q_fresh);
-                !ctx.body_line_fits(y_q, q_edge, area, min_area)
-            } else {
-                false
+        if n_fit > 0 && n_fit < total && q.keep_lines {
+            n_fit = 0;
+        }
+        if n_fit == 0 {
+            fits = false;
+            break;
+        }
+        if !q.keep_lines && n_fit < total {
+            break;
+        }
+        y = y_local;
+        extra_notes = extra_local;
+        prev_after = q.after.max(0.0);
+        prev_style = q.style_id.as_deref();
+    }
+
+    if fits {
+        if let Some(Block::Para(q_last)) = blocks.get(ce) {
+            if q_last.keep_next {
+                if let Some(Block::Table(t)) = blocks.get(ce + 1) {
+                    ctx.spacing = para_spacing(q_last);
+                    let th = first_table_row_h(ctx, t, fonts, default_pt, nums);
+                    let need_y = y - q_last.after.max(0.0);
+                    let area = ctx.fn_area(&extra_notes);
+                    let min_area = ctx.fn_min_area(&extra_notes);
+                    if !ctx.body_line_fits(need_y, th, area, min_area) {
+                        fits = false;
+                    }
+                }
             }
         }
-    };
+    }
+
+    ctx.links.uris.truncate(links_len);
     ctx.spacing = saved_spacing;
-    result
+    fits
 }
 
 /// Section-end endnotes grouped by section, laid out before each section break when active.
@@ -3604,7 +3481,41 @@ fn layout_blocks(
                 // On one page adjacent paragraph spacing is max(after, before); a fresh page top
                 // starts with `pending_after` already cleared, so only space-before applies there.
                 let before = if same_style { 0.0 } else { p.before.max(0.0) };
-                ctx.y -= ctx.pending_after.max(before);
+                let keeps_next = |b: &Block| -> bool {
+                    match b {
+                        Block::Para(q) => !q.in_table && q.keep_next,
+                        Block::Table(t) => t.row_items.last().is_some_and(|row| {
+                            row.cells
+                                .iter()
+                                .any(|c| c.paras.last().is_some_and(|p| p.keep_next))
+                        }),
+                        _ => false,
+                    }
+                };
+                let linked_from_prev = bi > 0 && keeps_next(&blocks[bi - 1]);
+                let mut ce = bi;
+                while matches!(blocks.get(ce), Some(Block::Para(q)) if !q.in_table && q.keep_next)
+                    && matches!(blocks.get(ce + 1), Some(Block::Para(q)) if !q.in_table)
+                {
+                    ce += 1;
+                }
+                let body_page_nonempty = ctx.top - ctx.y > 0.05;
+                // A keepNext chain moves to the next page only as a whole from its start when it
+                // cannot fit on the current page; once a chain has begun on a page (also across a
+                // keepNext-bound table), later paragraphs flow by their own keepLines and widow rules.
+                let mut broke_for_chain = false;
+                if !linked_from_prev && p.keep_next && body_page_nonempty {
+                    let start_y = ctx.y - ctx.pending_after.max(before);
+                    if !chain_fits_here(ctx, blocks, bi, ce, start_y, fonts, default_pt, nums) {
+                        ctx.end_page();
+                        broke_for_chain = true;
+                    }
+                }
+                ctx.y -= if broke_for_chain {
+                    ctx.pending_after
+                } else {
+                    ctx.pending_after.max(before)
+                };
                 ctx.pending_after = 0.0;
                 let left = p.left_indent;
                 let avail = (body_w - left - p.right_indent).max(1.0);
@@ -3665,18 +3576,6 @@ fn layout_blocks(
                             && p.keep_lines
                             && !p.in_table
                             && ctx.count_fit_from(ctx.top, &pending) >= total
-                        {
-                            take = 0;
-                        }
-                        // Pairwise first-line fit, plus stranding check when the next paragraph's own
-                        // keepNext or widow rules would push every line to the following page.
-                        if take == total
-                            && p.keep_next
-                            && !p.in_table
-                            && (!ctx.lines.is_empty()
-                                || !ctx.rects.is_empty()
-                                || !ctx.images.is_empty())
-                            && keep_chain_breaks(ctx, blocks, bi, &pending, fonts, default_pt, nums)
                         {
                             take = 0;
                         }

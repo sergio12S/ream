@@ -258,3 +258,99 @@ fn table_header_row_keeps_with_next_row() {
         "test range should exercise header page breaks"
     );
 }
+
+fn one_row_table_with_ppr(cell_ppr: &str) -> String {
+    format!(
+        r#"<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="400" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/>{cell_ppr}</w:pPr><w:r><w:t>cellmark</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
+    )
+}
+
+#[test]
+fn keep_next_started_chain_relaxes_mid_chain_keep_next() {
+    // Chain starts at page 1 top inside a 30-line keepNext filler (600 pt of 697.9 pt used).
+    // Q1 (2 lines, keepNext) fits on page 1; Q2 (5 lines, keepLines) does not and moves to page 2.
+    let body = lines_p("<w:keepNext/>", "fillk", 30)
+        + &lines_p("<w:keepNext/><w:keepLines/>", "qone_", 2)
+        + &lines_p("<w:keepLines/>", "qtwo_", 5);
+    let Some(lay) = run_layout(&body, None) else {
+        return;
+    };
+    assert_eq!(distribution(&lay, "qone_"), vec![(0, 2)]);
+    assert_eq!(distribution(&lay, "qtwo_"), vec![(1, 5)]);
+}
+
+#[test]
+fn keep_next_fresh_chain_head_moves_multi_para_chain() {
+    // Non-keepNext filler leaves 97.9 pt; C1 (2 lines) + C2 (3 lines) + C3 (4 lines) = 180 pt chain
+    // cannot fit whole on page 1, so the fresh chain head and its chain start on page 2.
+    let body = fillers(30)
+        + &lines_p("<w:keepNext/><w:keepLines/>", "c1_", 2)
+        + &lines_p("<w:keepNext/><w:keepLines/>", "c2_", 3)
+        + &lines_p("<w:keepLines/>", "c3_", 4);
+    let Some(lay) = run_layout(&body, None) else {
+        return;
+    };
+    assert_eq!(distribution(&lay, "c1_"), vec![(1, 2)]);
+    assert_eq!(distribution(&lay, "c2_"), vec![(1, 3)]);
+    assert_eq!(distribution(&lay, "c3_"), vec![(1, 4)]);
+}
+
+#[test]
+fn keep_next_table_last_row_binds_following_chain() {
+    // A keepNext on the last row's cell paragraph links the table to the paragraph after it:
+    // T0 after the table is mid-chain on page 1, not a fresh chain head that moves to page 2.
+    let chain = one_line_p("<w:keepNext/><w:keepLines/>", "t0a");
+    let mut tail = String::new();
+    for i in 0..14 {
+        let kn = if i < 13 { "<w:keepNext/>" } else { "" };
+        tail.push_str(&lines_p(
+            &format!("{kn}<w:keepLines/>"),
+            &format!("k{i:02}_"),
+            4,
+        ));
+    }
+    let body = fillers(6) + &one_row_table_with_ppr("<w:keepNext/>") + &chain + &tail;
+    let Some(lay) = run_layout(&body, None) else {
+        return;
+    };
+    assert_eq!(
+        page_of_first(&lay, "t0a"),
+        0,
+        "paragraph linked after keepNext table must stay on page 1"
+    );
+    assert_eq!(
+        page_of_first(&lay, "k00_0"),
+        0,
+        "chain following keepNext table continues on page 1"
+    );
+}
+
+#[test]
+fn keep_next_chain_started_at_page_top_flows_across_keep_next_table() {
+    // Chain head sits at page 1 top, then a keepNext-bound table, then an empty keepNext paragraph
+    // and a long chain taller than one page. The page-1 chain already started, so later paragraphs
+    // flow on page 1 instead of pushing the post-table paragraph to a fresh page.
+    let empty_kn = r#"<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="400" w:lineRule="exact"/></w:pPr></w:p>"#;
+    let mut body = lines_p("<w:keepNext/><w:keepLines/>", "head_", 1)
+        + &one_row_table_with_ppr("<w:keepNext/>")
+        + empty_kn
+        + &lines_p("<w:keepNext/><w:keepLines/>", "postt_", 2);
+    for i in 0..14 {
+        let kn = if i < 13 { "<w:keepNext/>" } else { "" };
+        body.push_str(&lines_p(
+            &format!("{kn}<w:keepLines/>"),
+            &format!("p{i:02}_"),
+            8,
+        ));
+    }
+    let Some(lay) = run_layout(&body, None) else {
+        return;
+    };
+    assert_eq!(page_of_first(&lay, "postt_0"), 0);
+    assert_eq!(
+        page_of_first(&lay, "p02_0"),
+        0,
+        "page 1 keeps filling the started chain"
+    );
+    assert_eq!(page_of_first(&lay, "p03_0"), 1);
+}
