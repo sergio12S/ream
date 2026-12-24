@@ -290,6 +290,12 @@ pub fn apply_ppr(pf: &mut ParaFormat, name: &[u8], e: &BytesStart<'_>) {
                 Some("0") | Some("false")
             ));
         }
+        b"snapToGrid" => {
+            pf.snap_to_grid = Some(!matches!(
+                attr(e, b"val").as_deref(),
+                Some("0") | Some("false")
+            ));
+        }
         _ => {}
     }
 }
@@ -398,7 +404,7 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
             }
         }
         b"spacing" | b"ind" | b"jc" | b"contextualSpacing" | b"widowControl" | b"keepNext"
-        | b"keepLines"
+        | b"keepLines" | b"snapToGrid"
             if ctx.in_ppr =>
         {
             let tgt = match ctx.cur.as_mut() {

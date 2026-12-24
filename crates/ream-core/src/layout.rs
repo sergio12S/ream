@@ -1021,6 +1021,8 @@ enum Spacing {
     Auto,
     Multiple(f32),
     Fixed(f32),
+    /// `w:snapToGrid` is off: auto and multiple heights use font metrics without `docGrid` rounding.
+    Ungridded(LineRule),
 }
 
 /// Vertical metrics of a line, resolved from its fonts and the paragraph spacing.
@@ -1100,6 +1102,16 @@ struct Ctx {
     fn_carry: Vec<FnLine>,
     /// Font size of the separator slot's paragraph, in pt.
     fn_size: f32,
+    /// Continuation separator lines precomputed relative to page top: `(glyphs, size, baseline_depth, end_x)`.
+    en_cont_lines: Vec<(Vec<Glyph>, f32, f32, f32)>,
+    /// Line-box height of the continuation separator block, in pt.
+    en_cont_bottom: f32,
+    /// Space-after of the last continuation separator paragraph, in pt.
+    en_cont_after: f32,
+    /// True while laying out an endnote stream's note paragraphs, so new pages carry a continuation rule.
+    en_flow: bool,
+    /// `pages.len()` when continuation separator was last placed; `usize::MAX` when unset.
+    en_cont_pages_len: usize,
 }
 
 impl Ctx {
@@ -1119,6 +1131,10 @@ impl Ctx {
             Spacing::Multiple(m) => (self.snap(font_lh) * m).min(self.snap(font_lh * m)),
             // Exact and at-least heights override the grid, as in Word.
             Spacing::Fixed(h) => h,
+            Spacing::Ungridded(rule) => match rule {
+                LineRule::Multiple(m) => font_lh * m,
+                _ => font_lh,
+            },
         }
     }
 
@@ -1174,6 +1190,51 @@ impl Ctx {
         self.recalc_top();
         self.y = self.top;
         self.pending_after = 0.0;
+        if self.en_flow {
+            self.place_cont_sep();
+        }
+    }
+
+    /// True when the open page holds nothing but continuation separator lines.
+    fn only_cont_sep_on_page(&self) -> bool {
+        self.pages.len() == self.en_cont_pages_len && self.lines.len() <= self.en_cont_lines.len()
+    }
+
+    /// Place the continuation separator at the top of an endnote continuation page and draw its rule
+    /// from the end of the last separator line to the right margin (same baseline offset as leading rule).
+    fn place_cont_sep(&mut self) {
+        self.en_cont_pages_len = self.pages.len();
+        if self.en_cont_lines.is_empty() {
+            return;
+        }
+        for (glyphs, size, dy, _) in &self.en_cont_lines {
+            self.stats.glyphs += glyphs.len();
+            self.lines.push(Line {
+                baseline: self.top - *dy,
+                size: *size,
+                glyphs: glyphs.clone(),
+            });
+            self.stats.lines += 1;
+        }
+        // Cursor advances past space-after directly: a continuation fragment on this page never
+        // passes the paragraph-level `pending_after` deduction.
+        self.y = self.top - self.en_cont_bottom - self.en_cont_after;
+        self.pending_after = 0.0;
+        self.prev_style = None;
+        self.spacing = Spacing::Auto;
+        if let Some((_, _, dy, end_x)) = self.en_cont_lines.last() {
+            let base = self.top - *dy;
+            let x = end_x.clamp(0.0, self.body_w);
+            let w = (self.body_w - x).max(0.0);
+            self.rects.push(Rect {
+                x,
+                y: base + 2.4 - 0.36,
+                w,
+                h: 0.72,
+                lw: 0.0,
+                fill: Some(0),
+            });
+        }
     }
 
     /// Height of the separator slot above the footnote text.
@@ -1387,7 +1448,7 @@ impl Ctx {
         // Image lines take no leading gap.
         let extra = if img_h > 0.0 {
             0.0
-        } else if self.setup.grid.is_some() {
+        } else if self.setup.grid.is_some() && !matches!(self.spacing, Spacing::Ungridded(_)) {
             (lh - ascent - descent).max(0.0) * 0.5
         } else {
             (font_lh - ascent - descent).max(0.0) * 0.5
@@ -1482,7 +1543,10 @@ impl Ctx {
             if self.body_line_fits(self.y, b.edge, area, min_area) {
                 break;
             }
-            if self.lines.is_empty() && self.fn_page.is_empty() && self.fn_carry.is_empty() {
+            if (self.lines.is_empty() || self.only_cont_sep_on_page())
+                && self.fn_page.is_empty()
+                && self.fn_carry.is_empty()
+            {
                 break;
             }
             self.end_page();
@@ -2506,11 +2570,16 @@ fn para_spacing(
         .unwrap_or(0);
     let font_lh = size * ctx.base_lh[lead];
     // Line height depends only on font metrics and `w:spacing`; docGrid linePitch stays out.
-    match p.line_rule {
+    let base = match p.line_rule {
         LineRule::Auto => Spacing::Auto,
         LineRule::Multiple(m) => Spacing::Multiple(m),
         LineRule::Exact(pt) => Spacing::Fixed(pt),
         LineRule::AtLeast(pt) => Spacing::Fixed(font_lh.max(pt)),
+    };
+    if p.snap_to_grid || matches!(base, Spacing::Fixed(_)) {
+        base
+    } else {
+        Spacing::Ungridded(p.line_rule)
     }
 }
 
@@ -2854,6 +2923,12 @@ fn keep_chain_breaks(
     result
 }
 
+/// Section-end endnotes grouped by section, laid out before each section break when active.
+struct SectEndNotes<'a> {
+    sep: &'a [Block],
+    notes: &'a [Vec<Block>],
+}
+
 fn layout_blocks(
     ctx: &mut Ctx,
     blocks: &[Block],
@@ -2861,6 +2936,7 @@ fn layout_blocks(
     default_pt: f32,
     nums: (usize, usize),
     secs: &[Section],
+    sect_end: Option<&SectEndNotes<'_>>,
 ) {
     for (bi, block) in blocks.iter().enumerate() {
         match block {
@@ -2942,7 +3018,8 @@ fn layout_blocks(
                     // `keepLines` moves the whole paragraph when it fits on one page.
                     while !pending.is_empty() {
                         let total = pending.len();
-                        let mut take = ctx.count_fit(&pending);
+                        let fit = ctx.count_fit(&pending);
+                        let mut take = fit;
                         if take > 0
                             && take < total
                             && p.keep_lines
@@ -2972,7 +3049,12 @@ fn layout_blocks(
                             }
                         }
                         if take == 0 {
-                            if ctx.lines.is_empty()
+                            if ctx.only_cont_sep_on_page()
+                                && ctx.fn_page.is_empty()
+                                && ctx.fn_carry.is_empty()
+                            {
+                                take = fit.max(1);
+                            } else if ctx.lines.is_empty()
                                 && ctx.fn_page.is_empty()
                                 && ctx.fn_carry.is_empty()
                             {
@@ -3046,10 +3128,26 @@ fn layout_blocks(
                     ctx.end_page();
                 }
             }
-            // Section break: non-continuous starts a new page, then lays out with the new geometry.
+            // Section break: flush this section's endnotes when placed at `sectEnd`, then start the
+            // next section on a new page. Word ends the page after section-end notes even for `continuous`.
             Block::SectionBreak(k) => {
-                ctx.pending_after = 0.0;
                 let Some(sec) = secs.get(*k) else { continue };
+                let prev_notes = sect_end.and_then(|se| se.notes.get(k.saturating_sub(1)));
+                if let (Some(se), Some(sn)) = (sect_end, prev_notes) {
+                    if !sn.is_empty() {
+                        // Keep the preceding paragraph's space-after before the leading separator,
+                        // matching the document-final endnote stream.
+                        layout_endnote_stream(ctx, se.sep, sn, fonts, default_pt, nums, secs);
+                        ctx.pending_after = 0.0;
+                        if !ctx.lines.is_empty() || !ctx.rects.is_empty() || !ctx.images.is_empty()
+                        {
+                            ctx.end_page();
+                        }
+                        ctx.enter_section(sec, *k, true);
+                        continue;
+                    }
+                }
+                ctx.pending_after = 0.0;
                 let has_content = !ctx.lines.is_empty() || !ctx.rects.is_empty();
                 if !sec.continuous && has_content {
                     ctx.end_page();
@@ -3059,6 +3157,39 @@ fn layout_blocks(
             }
         }
     }
+}
+
+/// Lay out one endnote run in body flow: leading separator paragraph and rule, then note paragraphs.
+/// Pages entered while note paragraphs are being placed receive the continuation separator at page top.
+fn layout_endnote_stream(
+    ctx: &mut Ctx,
+    sep: &[Block],
+    notes: &[Block],
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+    nums: (usize, usize),
+    secs: &[Section],
+) {
+    if notes.is_empty() {
+        return;
+    }
+    if !sep.is_empty() {
+        layout_blocks(ctx, sep, fonts, default_pt, nums, secs, None);
+        if let Some(base) = ctx.lines.last().map(|l| l.baseline) {
+            ctx.rects.push(Rect {
+                x: 0.0,
+                y: base + 2.4 - 0.36,
+                w: NOTE_SEP_WIDTH.min(ctx.body_w),
+                h: 0.72,
+                lw: 0.0,
+                fill: Some(0),
+            });
+        }
+    }
+    ctx.en_flow = true;
+    layout_blocks(ctx, notes, fonts, default_pt, nums, secs, None);
+    ctx.en_flow = false;
+    ctx.en_cont_pages_len = usize::MAX;
 }
 
 /// Lay out every footnote at the body width once; the page pass only moves the lines it needs.
@@ -3088,11 +3219,16 @@ fn wrap_footnotes(
                 .find_map(|r| r.text.chars().next().map(|c| fonts.pick(&r.format, c)))
                 .unwrap_or(0);
             let font_lh = size * ctx.base_lh[lead];
-            ctx.spacing = match p.line_rule {
+            let fn_base = match p.line_rule {
                 LineRule::Auto => Spacing::Auto,
                 LineRule::Multiple(m) => Spacing::Multiple(m),
                 LineRule::Exact(pt) => Spacing::Fixed(pt),
                 LineRule::AtLeast(pt) => Spacing::Fixed(font_lh.max(pt)),
+            };
+            ctx.spacing = if p.snap_to_grid || matches!(fn_base, Spacing::Fixed(_)) {
+                fn_base
+            } else {
+                Spacing::Ungridded(p.line_rule)
             };
             let left = p.left_indent;
             let avail = ctx.body_w - left;
@@ -3219,8 +3355,13 @@ pub fn layout(
             fn_page: Vec::new(),
             fn_carry: Vec::new(),
             fn_size: 0.0,
+            en_cont_lines: Vec::new(),
+            en_cont_bottom: 0.0,
+            en_cont_after: 0.0,
+            en_flow: false,
+            en_cont_pages_len: usize::MAX,
         };
-        layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[]);
+        layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[], None);
         let end_y = c.y;
         let (p, _) = c.finish();
         let mut lines = Vec::new();
@@ -3259,6 +3400,75 @@ pub fn layout(
     }
 
     let first = doc.sections.first().map(|s| s.page).unwrap_or_default();
+    // Precompute the continuation separator lines and rule geometry once so page-break hooks
+    // can stamp them without font wrapping inside `end_page`.
+    let (en_cont_lines, en_cont_bottom, en_cont_after) = if doc.endnote_cont_sep.is_empty() {
+        (Vec::new(), 0.0, 0.0)
+    } else {
+        // Word suppresses space-before of the continuation separator at page top.
+        let mut cs = doc.endnote_cont_sep.clone();
+        if let Some(Block::Para(p)) = cs.iter_mut().find(|b| matches!(b, Block::Para(_))) {
+            p.before = 0.0;
+        }
+        let (ls, _, end_y) = region(&cs, 0.0, (0, 0), first.body_width(), &first);
+        // Pen end per wrapped line includes tab stops and trailing spaces that leave no glyph.
+        let mut pen_ends: Vec<f32> = Vec::with_capacity(ls.len());
+        for b in &cs {
+            if let Block::Para(p) = b {
+                if p.runs
+                    .iter()
+                    .all(|r| r.text.is_empty() && r.image.is_none())
+                {
+                    pen_ends.push(p.left_indent.max(0.0));
+                    continue;
+                }
+                let left = p.left_indent;
+                let avail = (first.body_width() - left - p.right_indent).max(1.0);
+                let tab = TabCfg {
+                    stops: &p.tabs,
+                    step: doc.default_tab,
+                    left,
+                };
+                let mut rls = wrap_runs(
+                    &p.runs,
+                    p.auto_space,
+                    &fonts,
+                    default_pt,
+                    avail,
+                    p.align == Align::Justify,
+                    p.first_indent,
+                    (0, 0),
+                    &tab,
+                    &mut Links::default(),
+                    page_refs,
+                );
+                if p.align == Align::Justify {
+                    finish_justified(&mut rls, avail);
+                }
+                pen_ends.extend(rls.iter().map(|rl| rl.width));
+            }
+        }
+        let mut pen_iter = pen_ends.into_iter();
+        let lines = ls
+            .into_iter()
+            .map(|l| {
+                let end_x = pen_iter
+                    .next()
+                    .unwrap_or_else(|| l.glyphs.iter().map(|g| g.x + g.adv).fold(0.0f32, f32::max));
+                (l.glyphs, l.size, -l.baseline, end_x)
+            })
+            .collect();
+        let after = doc
+            .endnote_cont_sep
+            .iter()
+            .rev()
+            .find_map(|b| match b {
+                Block::Para(p) => Some(p.after.max(0.0)),
+                _ => None,
+            })
+            .unwrap_or(0.0);
+        (lines, (-end_y).max(0.0), after)
+    };
     let mut ctx = Ctx {
         pages: Vec::new(),
         lines: Vec::new(),
@@ -3307,6 +3517,11 @@ pub fn layout(
         } else {
             10.0
         },
+        en_cont_lines,
+        en_cont_bottom,
+        en_cont_after,
+        en_flow: false,
+        en_cont_pages_len: usize::MAX,
     };
     ctx.recalc_top();
     ctx.y = ctx.top;
@@ -3314,6 +3529,31 @@ pub fn layout(
         wrap_footnotes(&mut ctx, &doc.footnotes, &fonts, default_pt);
     }
 
+    let sect_notes: Vec<Vec<Block>> = if doc.endnote_pos_sect {
+        (0..doc.sections.len())
+            .map(|s| {
+                let mut v = Vec::new();
+                if let Some(ids) = doc.endnote_sec_ids.get(s) {
+                    for id in ids {
+                        if let Some(bs) = doc.endnotes.get(id) {
+                            v.extend_from_slice(bs);
+                        }
+                    }
+                }
+                v
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let sect_plan = if doc.endnote_pos_sect {
+        Some(SectEndNotes {
+            sep: &doc.endnote_sep,
+            notes: &sect_notes,
+        })
+    } else {
+        None
+    };
     layout_blocks(
         &mut ctx,
         &doc.blocks,
@@ -3321,38 +3561,40 @@ pub fn layout(
         default_pt,
         (0, 0),
         &doc.sections,
+        sect_plan.as_ref(),
     );
-    // Document-end endnotes continue the body flow: separator paragraph and rule, then notes in
-    // reference order, so page breaks and space-after margins follow ordinary paragraph rules.
-    if !doc.endnotes.is_empty() {
-        if !doc.endnote_sep.is_empty() {
-            layout_blocks(
+    // Endnotes continue body flow: separator paragraph and rule, then notes in reference order;
+    // `docEnd` places all notes after the body, `sectEnd` places each section's notes at its break.
+    if !doc.endnote_order.is_empty() {
+        if doc.endnote_pos_sect {
+            if let Some(last) = sect_notes.last() {
+                layout_endnote_stream(
+                    &mut ctx,
+                    &doc.endnote_sep,
+                    last,
+                    &fonts,
+                    default_pt,
+                    (0, 0),
+                    &doc.sections,
+                );
+            }
+        } else {
+            let mut all = Vec::new();
+            for id in &doc.endnote_order {
+                if let Some(bs) = doc.endnotes.get(id) {
+                    all.extend_from_slice(bs);
+                }
+            }
+            layout_endnote_stream(
                 &mut ctx,
                 &doc.endnote_sep,
+                &all,
                 &fonts,
                 default_pt,
                 (0, 0),
                 &doc.sections,
             );
-            if let Some(base) = ctx.lines.last().map(|l| l.baseline) {
-                ctx.rects.push(Rect {
-                    x: 0.0,
-                    y: base + 2.4 - 0.36,
-                    w: NOTE_SEP_WIDTH.min(ctx.body_w),
-                    h: 0.72,
-                    lw: 0.0,
-                    fill: Some(0),
-                });
-            }
         }
-        layout_blocks(
-            &mut ctx,
-            &doc.endnotes,
-            &fonts,
-            default_pt,
-            (0, 0),
-            &doc.sections,
-        );
     }
 
     let links = std::mem::take(&mut ctx.links);

@@ -1,10 +1,10 @@
-//! Endnote marks, numbering format, document-end flow order, separator rule and page breaks.
+//! Endnote marks, section numbering, `docEnd`/`sectEnd` placement, rules and continuation pages.
 
 mod common;
 
 use std::collections::HashMap;
 
-use ream_core::doc::{parse_document, parse_document_with_endnotes, parse_endnotes, EndnoteNum};
+use ream_core::doc::{parse_document, parse_document_full, parse_endnotes};
 use ream_core::font::FontSet;
 use ream_core::layout::{layout, Layout, NO_NOTE};
 use ream_core::model::{Block, Doc};
@@ -12,6 +12,18 @@ use ream_core::styles::{parse_styles, StyleTable};
 use ream_core::theme::Theme;
 
 const SECT: &str = r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>"#;
+const EN_SPACING: &str = r#"<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>"#;
+
+fn sect_xml(fmt: &str, start: u32, extra_pr: &str, sect_type: &str) -> String {
+    let t = if sect_type.is_empty() {
+        String::new()
+    } else {
+        format!(r#"<w:type w:val="{sect_type}"/>"#)
+    };
+    format!(
+        r#"<w:sectPr><w:endnotePr><w:numFmt w:val="{fmt}"/><w:numStart w:val="{start}"/>{extra_pr}</w:endnotePr>{t}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>"#
+    )
+}
 
 fn doc_xml(inner: &str) -> String {
     format!(
@@ -24,29 +36,35 @@ fn er_style_xml() -> StyleTable {
     parse_styles(xml, &Theme::default())
 }
 
-fn endnote_doc(inner: &str, fmt: &str, start: u32, styles: &StyleTable) -> Doc {
-    parse_document_with_endnotes(
-        &doc_xml(inner),
+fn full_doc(inner: &str, end_sect: &str, styles: &StyleTable) -> Doc {
+    let xml = format!(
+        r#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{inner}{end_sect}</w:body></w:document>"#
+    );
+    parse_document_full(
+        &xml,
         styles,
         &Theme::default(),
         &HashMap::new(),
         &HashMap::new(),
         None,
-        &EndnoteNum::new(fmt, start),
     )
 }
 
-fn attach_endnotes(doc: &mut Doc, xml: &str, styles: &StyleTable, fmt: &str, start: u32) {
-    let (sep, notes) = parse_endnotes(
+fn endnote_doc(inner: &str, fmt: &str, start: u32, styles: &StyleTable) -> Doc {
+    full_doc(inner, &sect_xml(fmt, start, "", ""), styles)
+}
+
+fn attach_endnotes(doc: &mut Doc, xml: &str, styles: &StyleTable) {
+    let (sep, cont, notes) = parse_endnotes(
         xml,
         styles,
         &Theme::default(),
         &HashMap::new(),
         &HashMap::new(),
-        &doc.endnote_order,
-        &EndnoteNum::new(fmt, start),
+        &doc.endnote_marks,
     );
     doc.endnote_sep = sep;
+    doc.endnote_cont_sep = cont;
     doc.endnotes = notes;
 }
 
@@ -60,6 +78,14 @@ fn line_text(l: &ream_core::layout::Line) -> String {
     l.glyphs.iter().map(|g| g.ch).collect()
 }
 
+fn page_text(page: &ream_core::layout::Page) -> String {
+    page.lines
+        .iter()
+        .map(line_text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn find_line_baseline(lay: &Layout, page: usize, needle: &str) -> f32 {
     lay.pages[page]
         .lines
@@ -69,17 +95,37 @@ fn find_line_baseline(lay: &Layout, page: usize, needle: &str) -> f32 {
         .baseline
 }
 
+fn ref_run(id: u32) -> String {
+    format!(r#"<w:r><w:rPr><w:rStyle w:val="ER"/></w:rPr><w:endnoteReference w:id="{id}"/></w:r>"#)
+}
+
+fn note_xml(id: u32, text: &str, spacing: &str) -> String {
+    format!(
+        r#"<w:endnote w:id="{id}"><w:p><w:pPr>{spacing}</w:pPr><w:r><w:rPr><w:vertAlign w:val="superscript"/><w:sz w:val="20"/></w:rPr><w:endnoteRef/></w:r><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve"> {text}</w:t></w:r></w:p></w:endnote>"#
+    )
+}
+
+fn en_wrap(inner: &str) -> String {
+    format!(
+        r#"<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">{inner}</w:endnotes>"#
+    )
+}
+
 #[test]
 fn inline_endnote_marks_are_superscript_without_page_notes() {
     let styles = er_style_xml();
-    let body = r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>Alpha</w:t></w:r><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:endnoteReference w:id="7"/></w:r><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>Beta</w:t></w:r><w:r><w:rPr><w:rStyle w:val="ER"/><w:sz w:val="22"/></w:rPr><w:endnoteReference w:id="7"/></w:r><w:r><w:rPr><w:rStyle w:val="ER"/><w:sz w:val="22"/></w:rPr><w:endnoteReference w:id="3"/></w:r></w:p>"#;
-    let doc = endnote_doc(body, "lowerRoman", 1, &styles);
+    let body = format!(
+        "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/></w:pPr><w:r><w:rPr><w:sz w:val=\"22\"/></w:rPr><w:t>Alpha</w:t></w:r>{}<w:r><w:rPr><w:sz w:val=\"22\"/></w:rPr><w:t>Beta</w:t></w:r>{}{}</w:p>",
+        ref_run(7),
+        ref_run(7),
+        ref_run(3)
+    );
+    let doc = endnote_doc(&body, "lowerRoman", 1, &styles);
     assert!(doc.note_order.is_empty());
     assert_eq!(doc.endnote_order, vec![7, 3]);
 
     let lay = run(&doc);
     assert_eq!(lay.pages.len(), 1);
-    // No page-bottom footnote lines may appear: the only line is the body line itself.
     assert_eq!(lay.pages[0].lines.len(), 1);
     let l = &lay.pages[0].lines[0];
     let base_g = l
@@ -100,34 +146,31 @@ fn inline_endnote_marks_are_superscript_without_page_notes() {
 #[test]
 fn endnote_section_orders_notes_draws_rule_and_skips_orphans() {
     let styles = er_style_xml();
-    let body = r#"<w:p><w:pPr><w:spacing w:before="0" w:after="200"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>BODYALPHA</w:t></w:r><w:r><w:rPr><w:rStyle w:val="ER"/><w:sz w:val="22"/></w:rPr><w:endnoteReference w:id="20"/></w:r></w:p><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>BODYOMEGA</w:t></w:r><w:r><w:rPr><w:rStyle w:val="ER"/><w:sz w:val="22"/></w:rPr><w:endnoteReference w:id="10"/></w:r></w:p>"#;
-    let mut doc = endnote_doc(body, "lowerRoman", 1, &styles);
+    let body = format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="200"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>BODYALPHA</w:t></w:r>{}</w:p><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>BODYOMEGA</w:t></w:r>{}</w:p>"#,
+        ref_run(20),
+        ref_run(10)
+    );
+    let mut doc = endnote_doc(&body, "lowerRoman", 1, &styles);
     assert_eq!(doc.endnote_order, vec![20, 10]);
 
-    // XML order (10 before 20) is deliberately not reference order.
-    let en_xml = r#"<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote w:type="separator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:endnote><w:endnote w:type="continuationSeparator" w:id="1"><w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p></w:endnote><w:endnote w:id="10"><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:endnoteRef/></w:r><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve"> SECONDNOTE</w:t></w:r></w:p></w:endnote><w:endnote w:id="20"><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:endnoteRef/></w:r><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve"> FIRSTNOTE</w:t></w:r></w:p></w:endnote><w:endnote w:id="99"><w:p><w:r><w:t>ORPHANNOTE</w:t></w:r></w:p></w:endnote></w:endnotes>"#;
-    attach_endnotes(&mut doc, en_xml, &styles, "lowerRoman", 1);
+    let en_xml = en_wrap(&format!(
+        "<w:endnote w:type=\"separator\" w:id=\"0\"><w:p><w:pPr>{EN_SPACING}</w:pPr><w:r><w:separator/></w:r></w:p></w:endnote><w:endnote w:type=\"continuationSeparator\" w:id=\"1\"><w:p><w:pPr>{EN_SPACING}</w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>{}{}<w:endnote w:id=\"99\"><w:p><w:r><w:t>ORPHANNOTE</w:t></w:r></w:p></w:endnote>",
+        note_xml(10, "SECONDNOTE", EN_SPACING),
+        note_xml(20, "FIRSTNOTE", EN_SPACING)
+    ));
+    attach_endnotes(&mut doc, &en_xml, &styles);
     assert!(!doc.endnote_sep.is_empty() && !doc.endnotes.is_empty());
 
     let lay = run(&doc);
     assert_eq!(lay.pages.len(), 1);
-    let all: String = lay.pages[0]
-        .lines
-        .iter()
-        .map(line_text)
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(!all.contains("ORPHANNOTE"));
+    assert!(!page_text(&lay.pages[0]).contains("ORPHANNOTE"));
 
     let b_body = find_line_baseline(&lay, 0, "BODYOMEGA");
     let b_one = find_line_baseline(&lay, 0, "FIRSTNOTE");
     let b_two = find_line_baseline(&lay, 0, "SECONDNOTE");
-    assert!(
-        b_body > b_one && b_one > b_two,
-        "endnotes must flow below body in reference order: {b_body}, {b_one}, {b_two}"
-    );
+    assert!(b_body > b_one && b_one > b_two);
 
-    // First endnote line begins with its own roman mark "i" raised above the line baseline.
     let l_one = lay.pages[0]
         .lines
         .iter()
@@ -141,7 +184,6 @@ fn endnote_section_orders_notes_draws_rule_and_skips_orphans() {
     assert_eq!(mark.note, NO_NOTE);
     assert_eq!(line_text(l_one).chars().next(), Some('i'));
 
-    // Separator rule sits between last body text and the first endnote line.
     let rules: Vec<_> = lay.pages[0]
         .rects
         .iter()
@@ -150,27 +192,17 @@ fn endnote_section_orders_notes_draws_rule_and_skips_orphans() {
     assert_eq!(rules.len(), 1);
     let rule = rules[0];
     assert!((rule.w - 144.0).abs() < 1e-3 && rule.x.abs() < 1e-3);
-    assert!(
-        b_body > rule.y + rule.h && rule.y > b_one,
-        "rule y {} must lie between body baseline {b_body} and endnote baseline {b_one}",
-        rule.y
-    );
+    assert!(b_body > rule.y + rule.h && rule.y > b_one);
 }
 
 #[test]
 fn endnote_number_formats_and_starts_apply() {
     let styles = StyleTable::default();
-    let refs = |id: u32| {
-        format!(
-            r#"<w:r><w:rPr><w:rStyle w:val="ER"/></w:rPr><w:endnoteReference w:id="{id}"/></w:r>"#
-        )
-    };
-    let sep_run = r#"<w:r><w:t>|</w:t></w:r>"#;
     let inner = format!(
-        "<w:p>{sep_run}{}{sep_run}{}{sep_run}{}{sep_run}</w:p>",
-        refs(8),
-        refs(9),
-        refs(8)
+        "<w:p><w:r><w:t>|</w:t></w:r>{}<w:r><w:t>|</w:t></w:r>{}<w:r><w:t>|</w:t></w:r>{}<w:r><w:t>|</w:t></w:r></w:p>",
+        ref_run(8),
+        ref_run(9),
+        ref_run(8)
     );
 
     let doc = parse_document(
@@ -199,23 +231,25 @@ fn endnote_number_formats_and_starts_apply() {
     let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
     assert_eq!(text, "|c|d|c|");
 
-    // endnoteRef inside endnote bodies follows the same format and start.
-    let en_xml = r#"<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote w:id="8"><w:p><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteRef/></w:r><w:r><w:t xml:space="preserve"> NoteA</w:t></w:r></w:p></w:endnote><w:endnote w:id="9"><w:p><w:r><w:endnoteRef/></w:r><w:r><w:t xml:space="preserve"> NoteB</w:t></w:r></w:p></w:endnote></w:endnotes>"#;
-    let (sep_fallback, notes) = parse_endnotes(
-        en_xml,
+    let en_xml = en_wrap(&format!(
+        "{}{}",
+        note_xml(8, "NoteA", ""),
+        note_xml(9, "NoteB", "")
+    ));
+    let (sep_fallback, _, notes) = parse_endnotes(
+        &en_xml,
         &styles,
         &Theme::default(),
         &HashMap::new(),
         &HashMap::new(),
-        &roman_upper.endnote_order,
-        &EndnoteNum::new("upperRoman", 4),
+        &roman_upper.endnote_marks,
     );
-    assert!(
-        !sep_fallback.is_empty(),
-        "fallback separator paragraph expected"
-    );
-    let joined: String = notes
+    assert!(!sep_fallback.is_empty());
+    let joined: String = roman_upper
+        .endnote_order
         .iter()
+        .filter_map(|id| notes.get(id))
+        .flatten()
         .filter_map(|b| match b {
             Block::Para(p) => Some(p.runs.iter().map(|r| r.text.as_str()).collect::<String>()),
             _ => None,
@@ -230,8 +264,6 @@ fn endnotes_move_to_next_page_when_rule_cannot_fit() {
     let styles = StyleTable::default();
     let probe = endnote_doc("", "lowerRoman", 1, &styles);
     let body_h = probe.page.height - probe.page.margin_top - probe.page.margin_bottom;
-    // 18 pt fixed lines pack page 1 to within (0, 18) pt of remaining space; the 24 pt exact
-    // separator line box cannot fit there, so the separator and endnote must both move to page 2.
     let n_fill = ((body_h / 18.0).floor() as usize).max(2) - 1;
     let mut inner: String = (0..n_fill)
         .map(|i| {
@@ -240,36 +272,291 @@ fn endnotes_move_to_next_page_when_rule_cannot_fit() {
             )
         })
         .collect();
-    inner.push_str(r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>AlphaTAIL</w:t></w:r><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:endnoteReference w:id="5"/></w:r></w:p>"#);
+    inner.push_str(&format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>AlphaTAIL</w:t></w:r>{}</w:p>"#,
+        ref_run(5)
+    ));
     let mut doc = endnote_doc(&inner, "lowerRoman", 1, &styles);
     assert_eq!(doc.endnote_order, vec![5]);
-    let en_xml = r#"<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote w:type="separator" w:id="0"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="480" w:lineRule="exact"/></w:pPr><w:r><w:separator/></w:r></w:p></w:endnote><w:endnote w:id="5"><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:endnoteRef/></w:r><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve"> FlowEndNote</w:t></w:r></w:p></w:endnote></w:endnotes>"#;
-    attach_endnotes(&mut doc, en_xml, &styles, "lowerRoman", 1);
+    let en_xml = en_wrap(&format!(
+        r#"<w:endnote w:type="separator" w:id="0"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="480" w:lineRule="exact"/></w:pPr><w:r><w:separator/></w:r></w:p></w:endnote>{}"#,
+        note_xml(5, "FlowEndNote", EN_SPACING)
+    ));
+    attach_endnotes(&mut doc, &en_xml, &styles);
 
     let lay = run(&doc);
-    assert_eq!(lay.pages.len(), 2, "expected exactly two pages");
-    assert!(
-        !lay.pages[0]
-            .lines
-            .iter()
-            .any(|l| line_text(l).contains("FlowEndNote")),
-        "endnote must not be placed on the full first page"
-    );
-    let p1 = &lay.pages[1];
-    let b_end = p1
+    assert_eq!(lay.pages.len(), 2);
+    assert!(!lay.pages[0]
         .lines
         .iter()
-        .find(|l| line_text(l).contains("FlowEndNote"))
-        .map(|l| l.baseline)
-        .expect("endnote on page 2");
-    let top_y = p1.setup.height - p1.setup.margin_top;
+        .any(|l| line_text(l).contains("FlowEndNote")));
+    let b_end = find_line_baseline(&lay, 1, "FlowEndNote");
+    let top_y = lay.pages[1].setup.height - lay.pages[1].setup.margin_top;
     assert!(b_end < top_y);
-    let rule_on_p1 = p1
+    let rule_on_p1 = lay.pages[1]
         .rects
         .iter()
         .any(|r| (r.h - 0.72).abs() < 1e-3 && r.y > b_end && r.y + r.h < top_y);
+    assert!(rule_on_p1);
+}
+
+#[test]
+fn sect_end_places_section_notes_and_breaks_page_even_when_continuous() {
+    let styles = StyleTable::default();
+    let s1_sect = sect_xml("decimal", 1, r#"<w:numRestart w:val="eachSect"/>"#, "");
+    let s2_sect = sect_xml(
+        "decimal",
+        1,
+        r#"<w:numRestart w:val="eachSect"/>"#,
+        "continuous",
+    );
+    let inner = format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>S1BODY</w:t></w:r>{}</w:p><w:p><w:pPr><w:spacing w:before="0" w:after="0"/>{s1_sect}</w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>S1LAST</w:t></w:r>{}</w:p><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>S2BODY</w:t></w:r>{}</w:p>"#,
+        ref_run(10),
+        ref_run(20),
+        ref_run(30)
+    );
+    let mut doc = full_doc(&inner, &s2_sect, &styles);
+    doc.endnote_pos_sect = true;
+    assert_eq!(doc.endnote_sec_ids, vec![vec![10, 20], vec![30]]);
+
+    let en_xml = en_wrap(&format!(
+        "<w:endnote w:type=\"separator\" w:id=\"-1\"><w:p><w:pPr>{EN_SPACING}</w:pPr><w:r><w:separator/></w:r></w:p></w:endnote><w:endnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr>{EN_SPACING}</w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>{}{}{}",
+        note_xml(10, "ONEALPHA", EN_SPACING),
+        note_xml(20, "ONEBETA", EN_SPACING),
+        note_xml(30, "TWOGAMMA", EN_SPACING)
+    ));
+    attach_endnotes(&mut doc, &en_xml, &styles);
+
+    let lay = run(&doc);
+    assert_eq!(lay.pages.len(), 2);
+    let p0 = page_text(&lay.pages[0]);
+    let p1 = page_text(&lay.pages[1]);
+    assert!(p0.contains("S1BODY") && p0.contains("S1LAST"));
+    assert!(p0.contains("ONEALPHA") && p0.contains("ONEBETA"));
+    assert!(!p0.contains("S2BODY") && !p0.contains("TWOGAMMA"));
+    assert!(p1.contains("S2BODY") && p1.contains("TWOGAMMA"));
+    assert!(!p1.contains("ONEALPHA"));
+
     assert!(
-        rule_on_p1,
-        "separator rule must sit on page 2 above endnote text"
+        find_line_baseline(&lay, 0, "S1LAST") > find_line_baseline(&lay, 0, "ONEALPHA")
+            && find_line_baseline(&lay, 0, "ONEALPHA") > find_line_baseline(&lay, 0, "ONEBETA")
+    );
+    let l_two = lay.pages[1]
+        .lines
+        .iter()
+        .find(|l| line_text(l).contains("TWOGAMMA"))
+        .expect("sec 2 note");
+    assert_eq!(line_text(l_two).chars().next(), Some('1'));
+    assert!(l_two.glyphs.iter().any(|g| g.ch == '1' && g.rise > 0.5));
+}
+
+#[test]
+fn sect_end_continuous_break_without_notes_keeps_flow_on_same_page() {
+    let styles = StyleTable::default();
+    let s1_sect = sect_xml("lowerRoman", 1, "", "");
+    let s2_sect = sect_xml("lowerRoman", 1, "", "continuous");
+    let inner = format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>S1PLAIN</w:t></w:r></w:p><w:p><w:pPr><w:spacing w:before="0" w:after="0"/>{s1_sect}</w:pPr></w:p><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>S2BODY</w:t></w:r>{}</w:p>"#,
+        ref_run(5)
+    );
+    let mut doc = full_doc(&inner, &s2_sect, &styles);
+    doc.endnote_pos_sect = true;
+    assert!(doc.endnote_sec_ids[0].is_empty() && doc.endnote_sec_ids[1] == vec![5]);
+
+    let en_xml = en_wrap(&note_xml(5, "NOTE5", EN_SPACING));
+    attach_endnotes(&mut doc, &en_xml, &styles);
+    let lay = run(&doc);
+    assert_eq!(lay.pages.len(), 1);
+    let txt = page_text(&lay.pages[0]);
+    assert!(txt.contains("S1PLAIN") && txt.contains("S2BODY") && txt.contains("NOTE5"));
+}
+
+#[test]
+fn section_numbering_uses_sect_pr_format_start_and_restart_only() {
+    // Mirrors Word probe D3: `settings.xml` numbering is ignored; section counter continues unless
+    // `numRestart=eachSect` resets it, and omitted `numStart` defaults to 1.
+    let s1 = sect_xml("decimal", 10, r#"<w:numRestart w:val="eachSect"/>"#, "");
+    let s2 = sect_xml("upperRoman", 1, "", "").replace(r#"<w:numStart w:val="1"/>"#, "");
+    // Ids 11 and 12 both sit before the paragraph `sectPr` closes section 1; id 13 is in section 2.
+    let body = format!(
+        "<w:p>{}{}</w:p><w:p><w:pPr>{s1}</w:pPr><w:r><w:t>x</w:t></w:r></w:p><w:p>{}</w:p>",
+        ref_run(11),
+        ref_run(12),
+        ref_run(13)
+    );
+    let doc = full_doc(&body, &s2, &StyleTable::default());
+    assert_eq!(doc.endnote_order, vec![11, 12, 13]);
+    assert_eq!(doc.endnote_marks.get(&11).map(String::as_str), Some("10"));
+    assert_eq!(doc.endnote_marks.get(&12).map(String::as_str), Some("11"));
+    assert_eq!(doc.endnote_marks.get(&13).map(String::as_str), Some("III"));
+
+    // Mirrors Word probe E2: continuous section with `numStart=5` after two notes displays `3 - 1 + 5 = 7`.
+    let s1b = sect_xml("lowerRoman", 1, "", "");
+    let s2b = sect_xml("decimal", 5, "", "");
+    let body2 = format!(
+        "<w:p>{}{}</w:p><w:p><w:pPr>{s1b}</w:pPr><w:r><w:t>x</w:t></w:r></w:p><w:p>{}</w:p>",
+        ref_run(21),
+        ref_run(22),
+        ref_run(23)
+    );
+    let doc2 = full_doc(&body2, &s2b, &StyleTable::default());
+    assert_eq!(doc2.endnote_marks.get(&21).map(String::as_str), Some("i"));
+    assert_eq!(doc2.endnote_marks.get(&22).map(String::as_str), Some("ii"));
+    assert_eq!(doc2.endnote_marks.get(&23).map(String::as_str), Some("7"));
+}
+
+#[test]
+fn continuation_pages_draw_continuation_rule_above_notes() {
+    let styles = StyleTable::default();
+    let mut body = String::new();
+    let mut body_refs = String::new();
+    let mut notes_xml = String::from(
+        r#"<w:endnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:endnote>"#,
+    );
+    for i in 1..=60u32 {
+        body_refs.push_str(&ref_run(i));
+        if i % 5 == 0 {
+            body.push_str(&format!(
+                r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>{body_refs}</w:p>"#
+            ));
+            body_refs.clear();
+        }
+        notes_xml.push_str(&note_xml(
+            i,
+            &format!(
+                "Note{i} continuation rule check sentence with enough words to wrap across several lines. Note{i} continuation rule check sentence repeats here for width. Note{i} final wrap segment."
+            ),
+            EN_SPACING,
+        ));
+    }
+    let en_std = en_wrap(&format!(
+        "{notes_xml}<w:endnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr>{EN_SPACING}</w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>"
+    ));
+    let mut doc = endnote_doc(&body, "decimal", 1, &styles);
+    attach_endnotes(&mut doc, &en_std, &styles);
+    let lay = run(&doc);
+    assert!(lay.pages.len() >= 3, "notes must span multiple pages");
+    assert!(
+        page_text(&lay.pages[0]).contains("Note1"),
+        "notes start on page 1"
+    );
+    for p in lay.pages.iter().skip(1).filter(|p| !p.lines.is_empty()) {
+        let pw = p.setup.body_width();
+        let top_y = p.setup.height - p.setup.margin_top;
+        let bar = p
+            .rects
+            .iter()
+            .find(|r| (r.h - 0.72).abs() < 1e-3 && r.w > pw - 1.0 && r.x.abs() < 1.0)
+            .expect("full-width continuation rule on continuation page");
+        let depth = top_y - (bar.y + bar.h);
+        assert!(
+            (5.0..15.0).contains(&depth),
+            "continuation bar depth {depth}"
+        );
+        assert!(
+            p.lines.iter().all(|l| l.baseline < bar.y),
+            "continuation rule must sit above every note line on its page"
+        );
+    }
+
+    let en_custom = en_wrap(&format!(
+        "{notes_xml}<w:endnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"120\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:rPr><w:sz w:val=\"20\"/></w:rPr><w:t xml:space=\"preserve\">CONT-MARK </w:t></w:r><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>"
+    ));
+    attach_endnotes(&mut doc, &en_custom, &styles);
+    let lay2 = run(&doc);
+    let p2 = &lay2.pages[1];
+    let pw = p2.setup.body_width();
+    let bar = p2
+        .rects
+        .iter()
+        .find(|r| (r.h - 0.72).abs() < 1e-3 && r.x > 20.0)
+        .expect("custom continuation rule offset by CONT-MARK text");
+    assert!(
+        ((bar.x + bar.w) - pw).abs() < 1.0,
+        "bar right edge {} + width {} must reach margin {}",
+        bar.x,
+        bar.w,
+        pw
+    );
+    assert!(page_text(p2).contains("CONT-MARK"));
+}
+
+#[test]
+fn sect_end_section_break_keeps_body_space_after_before_separator() {
+    let styles = StyleTable::default();
+    let s1 = sect_xml("lowerRoman", 1, r#"<w:pos w:val="sectEnd"/>"#, "");
+    let body = format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="120" w:line="240" w:lineRule="auto"/>{s1}</w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>S1BODY</w:t></w:r>{}</w:p><w:p><w:pPr><w:spacing w:before="0" w:after="120" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>S2BODY</w:t></w:r>{}</w:p>"#,
+        ref_run(1),
+        ref_run(2)
+    );
+    let end_s = sect_xml("lowerRoman", 1, r#"<w:pos w:val="sectEnd"/>"#, "");
+    let mut doc = full_doc(&body, &end_s, &styles);
+    doc.endnote_pos_sect = true;
+    let en = en_wrap(&format!(
+        "{}{}",
+        note_xml(1, "FIRSTNOTE", EN_SPACING),
+        note_xml(2, "SECONDN", EN_SPACING)
+    ));
+    attach_endnotes(&mut doc, &en, &styles);
+    let lay = run(&doc);
+    assert_eq!(lay.pages.len(), 2);
+    let rule_y = |pi: usize| -> f32 {
+        lay.pages[pi]
+            .rects
+            .iter()
+            .find(|r| (r.h - 0.72).abs() < 1e-3 && r.w > 100.0)
+            .map(|r| r.y)
+            .unwrap_or_else(|| panic!("separator rule missing on page {pi}"))
+    };
+    assert!((rule_y(0) - rule_y(1)).abs() < 0.05);
+}
+
+#[test]
+fn endnote_widow_uses_style_chain_default_unless_explicitly_disabled() {
+    let styles = parse_styles(
+        r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="N" w:default="1"><w:pPr><w:widowControl w:val="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="ET"><w:pPr><w:spacing w:before="0" w:after="0" w:line="260" w:lineRule="exact"/></w:pPr></w:style></w:styles>"#,
+        &Theme::default(),
+    );
+    // 300 pt page with 36 pt top/bottom margins gives 228 pt of body height. A 196 pt exact body
+    // line plus a 13 pt exact separator leaves 19 pt: enough for one 13 pt note line, not two.
+    let small_sect = r#"<w:sectPr><w:pgSz w:w="11906" w:h="6000"/><w:pgMar w:top="720" w:right="1440" w:bottom="720" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>"#;
+    let body = format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="3920" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>BODY</w:t></w:r>{}</w:p>"#,
+        ref_run(4)
+    );
+    let sep = r#"<w:endnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="260" w:lineRule="exact"/></w:pPr><w:r><w:separator/></w:r></w:p></w:endnote>"#;
+    let filler =
+        "widow control probe sentence repeated to span several lines across the note column. ";
+    let build_note = |extra_ppr: &str| -> String {
+        format!(
+            r#"<w:endnote w:id="4"><w:p><w:pPr><w:pStyle w:val="ET"/>{extra_ppr}</w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:endnoteRef/></w:r><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve"> FIRSTTOK {filler}{filler}</w:t></w:r></w:p></w:endnote>"#
+        )
+    };
+
+    let mut doc = full_doc(&body, small_sect, &styles);
+    attach_endnotes(
+        &mut doc,
+        &en_wrap(&(sep.to_string() + &build_note(""))),
+        &styles,
+    );
+    let lay = run(&doc);
+    assert!(page_text(&lay.pages[0]).contains("BODY"));
+    assert!(
+        !page_text(&lay.pages[0]).contains("FIRSTTOK"),
+        "unbased endnote style defaults to widow control and moves lone line to next page"
+    );
+    assert!(page_text(&lay.pages[1]).contains("FIRSTTOK"));
+
+    attach_endnotes(
+        &mut doc,
+        &en_wrap(&(sep.to_string() + &build_note(r#"<w:widowControl w:val="0"/>"#))),
+        &styles,
+    );
+    let lay2 = run(&doc);
+    assert!(
+        page_text(&lay2.pages[0]).contains("FIRSTTOK"),
+        "explicit widowControl=0 on note paragraph allows one line at page bottom"
     );
 }

@@ -126,6 +126,8 @@ pub struct ParaFormat {
     pub keep_next: Option<bool>,
     /// `w:keepLines`; keeps every line of the paragraph on one page.
     pub keep_lines: Option<bool>,
+    /// `w:snapToGrid`; false disables `docGrid` rounding for this paragraph.
+    pub snap_to_grid: Option<bool>,
 }
 
 impl ParaFormat {
@@ -150,6 +152,7 @@ impl ParaFormat {
         ov!(widow);
         ov!(keep_next);
         ov!(keep_lines);
+        ov!(snap_to_grid);
     }
 }
 
@@ -204,6 +207,8 @@ pub struct Paragraph {
     pub keep_next: bool,
     /// `w:keepLines`: keep all lines of this paragraph on one page.
     pub keep_lines: bool,
+    /// `w:snapToGrid`, on by default: round auto line heights to `docGrid` linePitch.
+    pub snap_to_grid: bool,
     /// Paragraph-mark `w:rPr` (`w:pPr/w:rPr` over the style defaults); sizes blank paragraphs.
     pub mark: Format,
     /// Character properties declared by `pStyle`'s `basedOn` chain and `w:pPr/w:rPr`, excluding `docDefaults`.
@@ -361,6 +366,25 @@ impl PageSetup {
     }
 }
 
+/// Endnote numbering settings of one `sectPr/w:endnotePr`. Word reads numbering per section
+/// from `sectPr` (`settings.xml` supplies only the placement `pos` and separator references).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EndnoteSecPr {
+    pub fmt: String,
+    pub start: u32,
+    pub each_sect: bool,
+}
+
+impl Default for EndnoteSecPr {
+    fn default() -> Self {
+        Self {
+            fmt: "lowerRoman".to_string(),
+            start: 1,
+            each_sect: false,
+        }
+    }
+}
+
 /// One layout section: page geometry and header/footer references from a single `sectPr`.
 #[derive(Debug, Clone, Default)]
 pub struct Section {
@@ -374,6 +398,8 @@ pub struct Section {
     pub title_pg: bool,
     /// `w:type[@w:val="continuous"]`: continue on the current page.
     pub continuous: bool,
+    /// `sectPr/w:endnotePr` numbering properties of this section.
+    pub endnote_pr: EndnoteSecPr,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -401,10 +427,18 @@ pub struct Doc {
     pub note_sep_size: f32,
     /// Endnote ids in order of first reference in the body.
     pub endnote_order: Vec<u32>,
-    /// Endnote text blocks in first-reference order, placed at the end of the document flow.
-    pub endnotes: Vec<Block>,
-    /// Separator paragraphs preceding `endnotes` when non-empty.
+    /// Printed mark of each referenced endnote id, formatted per its section's numbering.
+    pub endnote_marks: HashMap<u32, String>,
+    /// Referenced endnote ids per section, in order of first reference within that section.
+    pub endnote_sec_ids: Vec<Vec<u32>>,
+    /// True when `settings.xml` `w:endnotePr/w:pos` is `sectEnd` (place notes at each section end).
+    pub endnote_pos_sect: bool,
+    /// Endnote text blocks keyed by `w:id` from `word/endnotes.xml` (referenced ids only).
+    pub endnotes: HashMap<u32, Vec<Block>>,
+    /// Separator paragraphs preceding an endnote run when non-empty.
     pub endnote_sep: Vec<Block>,
+    /// Continuation separator paragraphs placed at the top of continuation pages.
+    pub endnote_cont_sep: Vec<Block>,
 }
 
 impl Doc {

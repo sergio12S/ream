@@ -34,8 +34,8 @@ Ream 以 **877,056 B（856.5 KiB）** 的單一精簡二進位檔將 `.docx` 轉
 | 文字排印與文字系統 | 按字元分槽選擇中西文字型、`rFonts` 與 `theme1.xml` `fontScheme`（含 `themeFontLang` 腳本字型）、東亞避頭點禁則、`autoSpaceDE`/`autoSpaceDN` 的 1/4 em 中西文間距。 |
 | 表格 | 表格樣式 `pPr` 間距級聯、依 `tblLook` 選取的 `tblStylePr` 條件字元格式與儲存格底紋（`wholeTable`、列/欄條帶、首尾列與首尾欄、四角儲存格），以及 `gridSpan`、`vMerge`、含 `nil` 的逐邊 `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit` 與 `tblHeader` 跨頁重複標題列。表格 `tblInd` 定位依 `settings.xml` 的 `compatibilityMode` 區分基準（15 及以後相對外框，14 及更早相對首格文字），並支援 `w:tblPr/w:jc` 水平對齊（`left`、`center`、`right`）。 |
 | 清單與編號 | `word/numbering.xml` 的 `abstractNum`/`num` 層級、`lvlOverride` 合併、`w:numPr` 標籤範本、縮排與 `suff` 分隔符；支援 `decimal`、`decimalZero`、大小寫 `Letter`、大小寫 `Roman` 與 `ordinal` 格式。 |
-| 間距與分頁 | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）格線對齊、寡行控制、`w:keepNext` 與 `w:keepLines` 分頁、同頁相鄰段落 `max(after, before)`、左/中/右/左右對齊、定位點與導前字元。 |
-| 頁首頁尾與欄位 | 預設、首頁、奇偶頁頁首頁尾（`titlePg`、`evenAndOddHeaders`），正文或表格儲存格內引用的註腳排在參照頁底部，文件末尾的尾註區（`endnotes.xml`，支援 `endnotePr` 編號格式與起始值），以及 `PAGE`、`NUMPAGES`、`PAGEREF` 欄位。 |
+| 間距與分頁 | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）格線對齊與段落級 `w:snapToGrid` 開關、寡行控制、`w:keepNext` 與 `w:keepLines` 分頁、同頁相鄰段落 `max(after, before)`、左/中/右/左右對齊、定位點與導前字元。 |
+| 頁首頁尾與欄位 | 預設、首頁、奇偶頁頁首頁尾（`titlePg`、`evenAndOddHeaders`），正文或表格儲存格內引用的註腳排在參照頁底部，尾註區（`endnotes.xml`）支援文件末或節末位置（`docEnd`/`sectEnd`）、節級 `endnotePr` 的 `numFmt`/`numStart`/`numRestart` 以及跨頁續排分隔段，以及 `PAGE`、`NUMPAGES`、`PAGEREF` 欄位。 |
 | 影像 | JPEG 不經解碼直接以 DCTDecode 嵌入；8 位元非交錯 PNG（RGB/RGBA）解碼後嵌入。 |
 | PDF 輸出 | PDF 1.7，FlateDecode 壓縮內容流，每個實際繪製的字型面產生獨立 Type0 CID 子集（`glyf` 輪廓，CFF 轉 TrueType 二次曲線），寫入 PostScript `BaseFont` 名稱與 6 字母子集前綴，附 URI 與錨點連結註釋。 |
 
@@ -285,7 +285,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 範圍 | 現狀 |
 |---|---|
 | `bug65649` 分頁相位 | 全部 6 個分節標題均落在 Word 的對應頁（22、35、53、70、78、88），177 頁中有 99 頁與 Word 的逐頁文字重合率達 100%。在 6 頁設備規格表（第 148、155、156、170–172 頁）上，窄說明欄的單詞折行位置與 Word 不同，使部分列相對 Word 偏移一行。 |
-| 尾註 | 文件末尾尾註（`docEnd`）在正文流末尾按正文首次引用順序排版，採用 `endnotePr` 編號格式（預設 `lowerRoman`）與起始值（預設 `1`），前置分隔段落與寬 144 pt、厚 0.72 pt 的分隔線，尾註段落按普通正文流排布。`endnotes.docx` 實測 Word 與 Ream 均輸出 1 頁且詞級 Dice 為 100%；尾註首行相對最後正文行基線的偏移與 Word 相差 0.07 pt，分隔線位置相差 0.00 pt。暫未區分建模節末位置（`sectEnd`）以及跨頁續排頁上的續排分隔線。 |
+| 尾註 | 已建模文件末（`docEnd`）與節末（`sectEnd`）兩種位置（位置取自 `settings.xml` 的 `endnotePr/pos`；`sectEnd` 時編號 `numFmt`/`numStart`/`numRestart` 取各節 `sectPr/endnotePr`），支援分隔段、跨頁溢位頁的 `continuationSeparator` 續排分隔段，尾註孤行控制取尾註段落自身樣式鏈而非無關的預設段落樣式。`endnotes.docx` 實測 Word 與 Ream 均輸出 1 頁且詞級 Dice 為 100%；相對最後正文行基線的尾註首行偏移差 0.09 pt，分隔線位置差 0.00 pt。21 組針對性位置、編號與溢位探針的頁數 21/21 與 Word 一致，共 58 頁的逐頁字元多重集 Dice 全部為 100.00%。剩餘差距均為位置類殘差：上標標號統一按 65% 字號縮放（探針中 Word 的尾註上標約 50–63% 且橫向位置略有偏移）；自訂 `continuationSeparator` 中緊跟 `<w:continuationSeparator/>` 前的尾隨空格使橫線起點與 Word 最多相差 2.25 pt（等線字型空格步進特例）；緊鄰吸格線分隔段的第一個 `w:snapToGrid="0"` 尾註因半行距耦合與 Word 基線相差約 1.1 pt（相鄰尾註之間的行距差僅 0.01 pt）。 |
 | 佔位內容控制項（`w:sdt`） | 帶 `w:showingPlcHdr` 的控制項依儲存的 `sdtContent` run 呈現。在 `55966` 上，Word GUI 匯出 PDF 時會在第二個控制項（含 `<w:br/>` 且無 `PlaceholderText` 字元樣式）內重複前一個控制項的文字並略去換行，而不繪製儲存的第二行文字（1/1 頁數一致，字元重合率 90.98%）。 |
 | 表格欄寬 | 固定欄寬手寫表（`zh-table`、`zh-table2`）直向邊框與 Word 偏差不超過 0.15 pt；依相容模式處理的 `tblInd` 與 `w:jc` 對齊使 `bug65649` 第 100 頁邊框偏差為 0.18–0.33 pt、置中表外框偏差不超過 0.12 pt。尚未實作依內容自動調整欄寬（`tblLayout="auto"`）：欄寬取自 `tblGrid` 與 `tcW`，缺少 `tblGrid` 時在 `tblW`（或版心寬度）內等分。 |
 | 頁尾基線 | 頁尾末行線框底對齊 `pgMar.footer`；與 Word 的頁尾基線差（頁頂向下 y 差，Ream 減 Word）為：`zh-header` 與 `zh-header-logo` −0.19 pt，`zh-sections` −0.13 至 −0.15 pt，`zh-first-even` −0.09 pt。 |

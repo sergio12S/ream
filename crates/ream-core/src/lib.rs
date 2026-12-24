@@ -237,7 +237,7 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
     };
     // Default tab interval: take `defaultTabStop` from `settings.xml`, else 720 twips.
     // `evenAndOddHeaders` lives in the same file, so this pass reads both.
-    let (default_tab, even_odd, compat_mode, end_num) = match &settings_xml {
+    let (default_tab, even_odd, compat_mode, end_pos_sect) = match &settings_xml {
         Some(x) => {
             let mut r = xml::reader(x);
             let mut v = 36.0f32;
@@ -245,9 +245,7 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
             let mut even = false;
             let mut compat = 14u32;
             let mut in_end_pr = false;
-            let mut fmt_done = false;
-            let mut start_done = false;
-            let mut end_num = doc::EndnoteNum::default();
+            let mut end_pos_sect = false;
             while let Ok(ev) = r.read_event() {
                 let is_start = matches!(ev, Event::Start(_));
                 let e = match ev {
@@ -266,17 +264,10 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
                             in_end_pr = true;
                         }
                     }
-                    b"numFmt" if in_end_pr && !fmt_done => {
-                        if let Some(f) = xml::attr(&e, b"val") {
-                            end_num.fmt = f;
+                    b"pos" if in_end_pr => {
+                        if xml::attr(&e, b"val").as_deref() == Some("sectEnd") {
+                            end_pos_sect = true;
                         }
-                        fmt_done = true;
-                    }
-                    b"numStart" if in_end_pr && !start_done => {
-                        if let Some(n) = xml::attr(&e, b"val").and_then(|s| s.parse::<u32>().ok()) {
-                            end_num.start = n;
-                        }
-                        start_done = true;
                     }
                     b"defaultTabStop" if !tab_done => {
                         if let Some(p) = xml::attr(&e, b"val").and_then(|s| s.parse::<f32>().ok()) {
@@ -294,9 +285,9 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
                     _ => {}
                 }
             }
-            (v, even, compat, end_num)
+            (v, even, compat, end_pos_sect)
         }
-        None => (36.0, false, 14, doc::EndnoteNum::default()),
+        None => (36.0, false, 14, false),
     };
 
     let Rels {
@@ -309,9 +300,8 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
         Some(Ok(s)) => Some(numbering::parse_numbering(&s, &theme)),
         _ => None,
     };
-    let mut doc = doc::parse_document_with_endnotes(
-        &dxml, &styles, &theme, &media_map, &links, numbering, &end_num,
-    );
+    let mut doc = doc::parse_document_full(&dxml, &styles, &theme, &media_map, &links, numbering);
+    doc.endnote_pos_sect = end_pos_sect;
     doc.default_tab = default_tab;
     doc.note_sep_size = styles
         .base_format()
@@ -331,19 +321,13 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
                 doc::parse_footnotes(&fx, &styles, &theme, &media_map, &links, &numbers);
         }
     }
-    // Document-end endnotes flow after the body with their own numbering sequence.
+    // Endnotes flow after each section or at document end per `settings.xml` `endnotePr/pos`.
     if !doc.endnote_order.is_empty() {
         if let Some(Ok(ex)) = c.read("word/endnotes.xml") {
-            let (sep, notes) = doc::parse_endnotes(
-                &ex,
-                &styles,
-                &theme,
-                &media_map,
-                &links,
-                &doc.endnote_order,
-                &end_num,
-            );
+            let (sep, cont, notes) =
+                doc::parse_endnotes(&ex, &styles, &theme, &media_map, &links, &doc.endnote_marks);
             doc.endnote_sep = sep;
+            doc.endnote_cont_sep = cont;
             doc.endnotes = notes;
         }
     }

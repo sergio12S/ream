@@ -283,3 +283,43 @@ fn non_grid_multiple_spacing_hangs_extra_leading_below_baseline() {
         "line pitch must still scale with multiple spacing: {pitch_single} vs {pitch_double}"
     );
 }
+
+#[test]
+fn snap_to_grid_off_uses_natural_line_height_on_grid_page() {
+    let dir = std::env::temp_dir().join("ream-snap-to-grid-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let document = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Gridded text line alpha beta gamma delta</w:t></w:r></w:p>
+<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Gridded text line alpha beta gamma delta</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Free"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Ungridded text line alpha beta gamma delta</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Free"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Ungridded text line alpha beta gamma delta</w:t></w:r></w:p>
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/><w:docGrid w:type="lines" w:linePitch="312"/></w:sectPr>
+</w:body></w:document>"#;
+    let styles = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:style w:type="paragraph" w:styleId="Free"><w:pPr><w:snapToGrid w:val="0"/></w:pPr></w:style>
+</w:styles>"#;
+    let docx = dir.join("snap.docx");
+    write_docx_with_styles(&docx, document, styles).expect("fixture");
+    let parsed = ream_core::parse_file(&docx).expect("parse");
+    let _ = std::fs::remove_file(&docx);
+    let font = common::font_path().expect("system font");
+    let set = ream_core::font::FontSet::new(&font).expect("font");
+    let (lay, _) =
+        ream_core::layout::layout(&parsed.doc, &set, &HashMap::new(), 10.5, &HashMap::new());
+    assert_eq!(lay.pages.len(), 1);
+    let b: Vec<f32> = lay.pages[0].lines.iter().map(|l| l.baseline).collect();
+    assert_eq!(b.len(), 4);
+    let pitch_snap = b[0] - b[1];
+    let pitch_free = b[2] - b[3];
+    let grid_units = pitch_snap / 15.6;
+    assert!(
+        (grid_units - grid_units.round()).abs() < 1e-3,
+        "snapped pitch {pitch_snap} must be a whole number of 15.6 pt grid pitches"
+    );
+    assert!(
+        pitch_snap > pitch_free + 1.0,
+        "ungridded pitch {pitch_free} must stay below grid pitch {pitch_snap}"
+    );
+}

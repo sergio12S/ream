@@ -1,10 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use quick_xml::events::{BytesStart, Event};
 
 use crate::model::{
-    Align, Block, Border, Cell, Doc, Format, Image, Leader, LineRule, PageSetup, Paragraph, Row,
-    Run, Section, TabAlign, TabStop, Table, VAlign, Vert,
+    Align, Block, Border, Cell, Doc, EndnoteSecPr, Format, Image, Leader, LineRule, PageSetup,
+    Paragraph, Row, Run, Section, TabAlign, TabStop, Table, VAlign, Vert,
 };
 use crate::numbering::{format_num, NumState, Numbering};
 use crate::styles::{apply_rpr, StyleTable};
@@ -18,6 +18,7 @@ struct ParaBuild {
     after: f32,
     line_rule: LineRule,
     line_explicit: bool,
+    snap_to_grid: bool,
     before_explicit: bool,
     after_explicit: bool,
     first_indent: f32,
@@ -304,14 +305,14 @@ struct State {
     note_map: HashMap<u32, u32>,
     /// Footnote ids in order of first reference.
     note_order: Vec<u32>,
-    /// Endnote id to index in `endnote_order`, assigned in order of first reference.
-    endnote_map: HashMap<u32, u32>,
-    /// Endnote ids in order of first reference.
-    endnote_order: Vec<u32>,
-    /// `w:numFmt` and `w:numStart` from document `w:endnotePr`.
-    end_num: EndnoteNum,
+    /// Printed mark per referenced endnote id, precomputed from each section's `w:endnotePr`.
+    endnote_marks: HashMap<u32, String>,
     /// Formatted mark for `w:endnoteRef`, set while reading one `w:endnote` body.
     cur_endnote_mark: Option<String>,
+    /// Inside `sectPr/w:endnotePr`.
+    in_sect_end_pr: bool,
+    /// Numbering properties of the current `sectPr/w:endnotePr`.
+    sec_end_pr: EndnoteSecPr,
 }
 
 impl State {
@@ -353,10 +354,10 @@ impl State {
             cur_note: None,
             note_map: HashMap::new(),
             note_order: Vec::new(),
-            endnote_map: HashMap::new(),
-            endnote_order: Vec::new(),
-            end_num: EndnoteNum::default(),
+            endnote_marks: HashMap::new(),
             cur_endnote_mark: None,
+            in_sect_end_pr: false,
+            sec_end_pr: EndnoteSecPr::default(),
         }
     }
 
@@ -368,17 +369,6 @@ impl State {
         let n = self.note_order.len() as u32 + 1;
         self.note_map.insert(id, n);
         self.note_order.push(id);
-        n
-    }
-
-    /// Index (1-based) of an endnote id in first-reference order.
-    fn endnote_number(&mut self, id: u32) -> u32 {
-        if let Some(n) = self.endnote_map.get(&id) {
-            return *n;
-        }
-        let n = self.endnote_order.len() as u32 + 1;
-        self.endnote_map.insert(id, n);
-        self.endnote_order.push(id);
         n
     }
 
@@ -394,6 +384,7 @@ impl State {
                     after: pd.after.unwrap_or(0.0),
                     line_rule: pd.line_rule.unwrap_or(LineRule::Auto),
                     line_explicit: false,
+                    snap_to_grid: pd.snap_to_grid.unwrap_or(true),
                     before_explicit: false,
                     after_explicit: false,
                     first_indent: pd.first_indent.unwrap_or(0.0),
@@ -440,6 +431,9 @@ impl State {
                             pb.line_rule = x;
                             pb.line_explicit = true;
                         }
+                        if let Some(x) = pf.snap_to_grid {
+                            pb.snap_to_grid = x;
+                        }
                         if let Some(x) = pf.first_indent {
                             pb.first_indent = x;
                             pb.first_set = true;
@@ -463,9 +457,9 @@ impl State {
                         if let Some(x) = pf.contextual {
                             pb.contextual = x;
                         }
-                        if let Some(x) = pf.widow {
-                            pb.widow = x;
-                        }
+                        // `resolve_para` already folds docDefaults and the basedOn chain; a style not
+                        // based on the default paragraph style must not inherit its widowControl.
+                        pb.widow = pf.widow.unwrap_or(true);
                         if let Some(x) = pf.keep_next {
                             pb.keep_next = x;
                         }
@@ -554,6 +548,12 @@ impl State {
             b"autoSpaceDE" | b"autoSpaceDN" if self.in_ppr => {
                 if let Some(pb) = self.para.as_mut() {
                     pb.auto_space =
+                        !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"));
+                }
+            }
+            b"snapToGrid" if self.in_ppr => {
+                if let Some(pb) = self.para.as_mut() {
+                    pb.snap_to_grid =
                         !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"));
                 }
             }
@@ -673,14 +673,9 @@ impl State {
             b"endnoteReference" => {
                 // Endnote marks are superscript text at document end, never page-bottom notes.
                 if let Some(id) = attr(e, b"id").and_then(|v| v.parse::<u32>().ok()) {
-                    if id > 0 {
-                        let idx = self.endnote_number(id);
-                        let mark = format_num(
-                            (self.end_num.start + idx.saturating_sub(1)).max(1) as i32,
-                            &self.end_num.fmt,
-                        );
+                    if let Some(mark) = self.endnote_marks.get(&id) {
                         if let Some(rb) = self.run.as_mut() {
-                            rb.text.push_str(&mark);
+                            rb.text.push_str(mark);
                             rb.fmt.vert.get_or_insert(Vert::Superscript);
                             rb.run_rpr.vert.get_or_insert(Vert::Superscript);
                         }
@@ -932,6 +927,24 @@ impl State {
             b"sectPr" => {
                 self.in_sect = true;
                 self.sec_type.clear();
+                self.in_sect_end_pr = false;
+                self.sec_end_pr = EndnoteSecPr::default();
+            }
+            b"endnotePr" if self.in_sect => {
+                self.in_sect_end_pr = true;
+            }
+            b"numFmt" if self.in_sect_end_pr => {
+                if let Some(v) = attr(e, b"val") {
+                    self.sec_end_pr.fmt = v;
+                }
+            }
+            b"numStart" if self.in_sect_end_pr => {
+                if let Some(v) = attr(e, b"val").and_then(|v| v.parse::<u32>().ok()) {
+                    self.sec_end_pr.start = v;
+                }
+            }
+            b"numRestart" if self.in_sect_end_pr => {
+                self.sec_end_pr.each_sect = attr(e, b"val").as_deref() == Some("eachSect");
             }
             b"type" if self.in_sect => {
                 if let Some(v) = attr(e, b"val") {
@@ -1185,6 +1198,7 @@ impl State {
                     footer_slot: [None; 3],
                     title_pg: std::mem::take(&mut self.title_pg),
                     continuous: std::mem::take(&mut self.sec_type) == "continuous",
+                    endnote_pr: std::mem::take(&mut self.sec_end_pr),
                 };
                 self.sec_list.push(sec);
                 // A `sectPr` inside a paragraph ends the section and later content belongs to the next; the `body`-level one does not break the page.
@@ -1194,7 +1208,9 @@ impl State {
                     None
                 };
                 self.in_sect = false;
+                self.in_sect_end_pr = false;
             }
+            b"endnotePr" => self.in_sect_end_pr = false,
             b"p" => {
                 if let Some(pb) = self.para.take() {
                     // An empty paragraph carrying only a section break takes no line; Word leaves no height either.
@@ -1251,6 +1267,7 @@ impl State {
                         widow: pb.widow,
                         keep_next: pb.keep_next,
                         keep_lines: pb.keep_lines,
+                        snap_to_grid: pb.snap_to_grid,
                         auto_space: pb.auto_space,
                         tabs: {
                             let mut t = pb.tabs;
@@ -1348,28 +1365,6 @@ impl State {
     }
 }
 
-/// Endnote numbering format (`w:numFmt`, default `lowerRoman`) and start (`w:numStart`, default 1).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EndnoteNum {
-    pub fmt: String,
-    pub start: u32,
-}
-
-impl EndnoteNum {
-    pub fn new(fmt: &str, start: u32) -> Self {
-        Self {
-            fmt: fmt.to_string(),
-            start,
-        }
-    }
-}
-
-impl Default for EndnoteNum {
-    fn default() -> Self {
-        Self::new("lowerRoman", 1)
-    }
-}
-
 pub fn parse_document(
     xml: &str,
     styles: &StyleTable,
@@ -1390,6 +1385,181 @@ pub fn parse_document_with_links(
     parse_document_full(xml, styles, theme, media, links, None)
 }
 
+/// Read each section's `w:endnotePr` numbering properties and the endnote ids referenced in it,
+/// in `sectPr` order. A paragraph `sectPr` closes its section at the paragraph mark (`</w:p>`),
+/// matching `Block::SectionBreak` emission, so runs after `</w:pPr>` still belong to that section.
+fn scan_endnote_sections(xml: &str) -> (Vec<EndnoteSecPr>, Vec<Vec<u32>>) {
+    struct Scan {
+        prs: Vec<EndnoteSecPr>,
+        ids: Vec<Vec<u32>>,
+        cur_pr: EndnoteSecPr,
+        cur_ids: Vec<u32>,
+        ppr_depth: Option<usize>,
+        p_depth: Option<usize>,
+        sect_depth: Option<usize>,
+        sect_in_ppr: bool,
+        break_in_p: bool,
+        in_ep: bool,
+    }
+    impl Scan {
+        fn push_ref(&mut self, e: &BytesStart<'_>) {
+            if let Some(id) = attr(e, b"id").and_then(|v| v.parse::<u32>().ok()) {
+                if id > 0 && !self.cur_ids.contains(&id) {
+                    self.cur_ids.push(id);
+                }
+            }
+        }
+        fn read_pr(&mut self, local: &[u8], e: &BytesStart<'_>) {
+            match local {
+                b"numFmt" => {
+                    if let Some(v) = attr(e, b"val") {
+                        self.cur_pr.fmt = v;
+                    }
+                }
+                b"numStart" => {
+                    if let Some(v) = attr(e, b"val").and_then(|v| v.parse::<u32>().ok()) {
+                        self.cur_pr.start = v;
+                    }
+                }
+                b"numRestart" => {
+                    self.cur_pr.each_sect = attr(e, b"val").as_deref() == Some("eachSect");
+                }
+                _ => {}
+            }
+        }
+        fn start_sect(&mut self) {
+            self.cur_pr = EndnoteSecPr::default();
+            self.in_ep = false;
+            self.sect_in_ppr = self.ppr_depth.is_some();
+        }
+        fn end_sect(&mut self) {
+            self.sect_depth = None;
+            self.in_ep = false;
+            self.prs.push(std::mem::take(&mut self.cur_pr));
+            if self.sect_in_ppr {
+                self.break_in_p = true;
+            } else {
+                self.ids.push(std::mem::take(&mut self.cur_ids));
+            }
+            self.sect_in_ppr = false;
+        }
+    }
+
+    let mut s = Scan {
+        prs: Vec::new(),
+        ids: Vec::new(),
+        cur_pr: EndnoteSecPr::default(),
+        cur_ids: Vec::new(),
+        ppr_depth: None,
+        p_depth: None,
+        sect_depth: None,
+        sect_in_ppr: false,
+        break_in_p: false,
+        in_ep: false,
+    };
+    let mut depth = 0usize;
+    let mut r = reader(xml);
+    while let Ok(ev) = r.read_event() {
+        match ev {
+            Event::Start(e) => {
+                let local = e.local_name();
+                let name = local.as_ref();
+                match name {
+                    b"p" => {
+                        if s.p_depth.is_none() {
+                            s.p_depth = Some(depth);
+                        }
+                    }
+                    b"pPr" => {
+                        if s.ppr_depth.is_none() {
+                            s.ppr_depth = Some(depth);
+                        }
+                    }
+                    b"sectPr" => {
+                        s.sect_depth = Some(depth);
+                        s.start_sect();
+                    }
+                    b"endnotePr" if s.sect_depth.is_some() => s.in_ep = true,
+                    b"endnoteReference" => s.push_ref(&e),
+                    _ if s.in_ep => s.read_pr(name, &e),
+                    _ => {}
+                }
+                depth += 1;
+            }
+            Event::Empty(e) => {
+                let local = e.local_name();
+                let name = local.as_ref();
+                match name {
+                    b"sectPr" => {
+                        s.start_sect();
+                        s.end_sect();
+                    }
+                    b"endnoteReference" => s.push_ref(&e),
+                    _ if s.in_ep => s.read_pr(name, &e),
+                    _ => {}
+                }
+            }
+            Event::End(e) => {
+                depth = depth.saturating_sub(1);
+                let ln = local_end(e.name().as_ref());
+                match ln.as_slice() {
+                    b"sectPr" if s.sect_depth == Some(depth) => s.end_sect(),
+                    b"endnotePr" => s.in_ep = false,
+                    b"pPr" if s.ppr_depth == Some(depth) => s.ppr_depth = None,
+                    b"p" if s.p_depth == Some(depth) => {
+                        s.p_depth = None;
+                        if s.break_in_p {
+                            s.ids.push(std::mem::take(&mut s.cur_ids));
+                            s.break_in_p = false;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    if s.break_in_p || !s.cur_ids.is_empty() {
+        s.ids.push(s.cur_ids);
+    }
+    (s.prs, s.ids)
+}
+
+/// Endnote marks come from each section's `sectPr/w:endnotePr` (`numFmt`, `numStart`, `numRestart`),
+/// not `settings.xml`. A running counter resets to 0 at an `eachSect` section and otherwise continues;
+/// each new note adds 1 to that counter and displays `(counter - 1) + numStart` in the section's format.
+fn endnote_plan(xml: &str) -> (Vec<u32>, HashMap<u32, String>, Vec<Vec<u32>>) {
+    let (prs, raw_ids) = scan_endnote_sections(xml);
+    let mut seen = HashSet::new();
+    let mut order = Vec::new();
+    let mut sec_ids: Vec<Vec<u32>> = Vec::with_capacity(raw_ids.len());
+    for ids in &raw_ids {
+        let mut row = Vec::new();
+        for &id in ids {
+            if seen.insert(id) {
+                row.push(id);
+                order.push(id);
+            }
+        }
+        sec_ids.push(row);
+    }
+    let mut marks = HashMap::new();
+    let mut c: u32 = 0;
+    for (i, ids) in sec_ids.iter().enumerate() {
+        let pr = prs.get(i).cloned().unwrap_or_default();
+        if pr.each_sect {
+            c = 0;
+        }
+        for &id in ids {
+            c = c.saturating_add(1);
+            let val = c.saturating_sub(1).saturating_add(pr.start).max(1);
+            marks.insert(id, format_num(val as i32, &pr.fmt));
+        }
+    }
+    (order, marks, sec_ids)
+}
+
 /// Parse with optional list numbering applied once as runs and indents.
 pub fn parse_document_full(
     xml: &str,
@@ -1399,30 +1569,10 @@ pub fn parse_document_full(
     links: &HashMap<String, String>,
     numbering: Option<Numbering>,
 ) -> Doc {
-    parse_document_with_endnotes(
-        xml,
-        styles,
-        theme,
-        media,
-        links,
-        numbering,
-        &EndnoteNum::default(),
-    )
-}
-
-/// Same parse with `w:endnotePr` numbering format and start value applied to endnote marks.
-pub fn parse_document_with_endnotes(
-    xml: &str,
-    styles: &StyleTable,
-    theme: &Theme,
-    media: &HashMap<String, usize>,
-    links: &HashMap<String, String>,
-    numbering: Option<Numbering>,
-    end_num: &EndnoteNum,
-) -> Doc {
+    let (endnote_order, endnote_marks, endnote_sec_ids) = endnote_plan(xml);
     let mut st = State::new(theme, media, links);
     st.num_state = numbering.map(NumState::new);
-    st.end_num = end_num.clone();
+    st.endnote_marks = endnote_marks.clone();
     let mut body_open = false;
     let mut r = reader(xml);
     while let Ok(ev) = r.read_event() {
@@ -1479,10 +1629,14 @@ pub fn parse_document_with_endnotes(
             footer_slot: [None; 3],
             title_pg: st.title_pg,
             continuous: false,
+            endnote_pr: EndnoteSecPr::default(),
         }]
     } else {
         st.sec_list
     };
+    let mut sec_ids = endnote_sec_ids;
+    sec_ids.resize_with(secs.len(), Vec::new);
+    sec_ids.truncate(secs.len());
     let page = secs[0].page;
     Doc {
         blocks: st.blocks,
@@ -1497,9 +1651,13 @@ pub fn parse_document_with_endnotes(
         footnotes: HashMap::new(),
         note_order: st.note_order,
         note_sep_size: 0.0,
-        endnote_order: st.endnote_order,
-        endnotes: Vec::new(),
+        endnote_order,
+        endnote_marks,
+        endnote_sec_ids: sec_ids,
+        endnote_pos_sect: false,
+        endnotes: HashMap::new(),
         endnote_sep: Vec::new(),
+        endnote_cont_sep: Vec::new(),
     }
 }
 
@@ -1568,34 +1726,24 @@ pub fn parse_footnotes(
     out
 }
 
-/// Separator paragraphs and endnote text blocks of `word/endnotes.xml`, placed in order of body
-/// reference (`ids`) after the document body. Separator notes supply the leading rule paragraph;
-/// endnotes not referenced in the body are omitted, as in footnotes. Returns `(endnote_sep, endnotes)`.
+/// Endnote text blocks of `word/endnotes.xml` keyed by `w:id` (only ids in `marks`, so unreferenced
+/// endnotes are omitted), plus separator and continuation-separator paragraph blocks.
+/// Returns `(endnote_sep, endnote_cont_sep, notes_by_id)`.
 pub fn parse_endnotes(
     xml: &str,
     styles: &StyleTable,
     theme: &Theme,
     media: &HashMap<String, usize>,
     links: &HashMap<String, String>,
-    ids: &[u32],
-    end_num: &EndnoteNum,
-) -> (Vec<Block>, Vec<Block>) {
-    let num_for_id: HashMap<u32, String> = ids
-        .iter()
-        .enumerate()
-        .map(|(i, &id)| {
-            (
-                id,
-                format_num((end_num.start + i as u32).max(1) as i32, &end_num.fmt),
-            )
-        })
-        .collect();
+    marks: &HashMap<u32, String>,
+) -> (Vec<Block>, Vec<Block>, HashMap<u32, Vec<Block>>) {
     let mut st = State::new(theme, media, links);
-    st.end_num = end_num.clone();
     let mut by_id: HashMap<u32, Vec<Block>> = HashMap::new();
     let mut sep_blocks: Vec<Block> = Vec::new();
+    let mut cont_blocks: Vec<Block> = Vec::new();
     let mut cur: Option<u32> = None;
     let mut is_sep = false;
+    let mut is_cont = false;
     let mut r = reader(xml);
     while let Ok(ev) = r.read_event() {
         match ev {
@@ -1605,14 +1753,15 @@ pub fn parse_endnotes(
                     let id = attr(&e, b"id").and_then(|v| v.parse::<u32>().ok());
                     let type_name = attr(&e, b"type");
                     is_sep = type_name.as_deref() == Some("separator");
+                    is_cont = type_name.as_deref() == Some("continuationSeparator");
                     let skip = type_name.is_some_and(|v| !v.is_empty() && v != "normal");
-                    cur = if is_sep || skip {
+                    cur = if is_sep || is_cont || skip {
                         None
                     } else {
-                        id.filter(|id| num_for_id.contains_key(id))
+                        id.filter(|id| marks.contains_key(id))
                     };
                     st.blocks.clear();
-                    st.cur_endnote_mark = id.and_then(|id| num_for_id.get(&id).cloned());
+                    st.cur_endnote_mark = id.and_then(|id| marks.get(&id)).cloned();
                 }
                 st.open(&name, &e, styles);
             }
@@ -1638,12 +1787,16 @@ pub fn parse_endnotes(
                 if name == b"endnote" {
                     if is_sep {
                         sep_blocks = std::mem::take(&mut st.blocks);
+                    } else if is_cont {
+                        cont_blocks = std::mem::take(&mut st.blocks);
                     } else if let Some(id) = cur.take() {
                         by_id.insert(id, std::mem::take(&mut st.blocks));
                     } else {
                         st.blocks.clear();
                     }
                     st.cur_endnote_mark = None;
+                    is_sep = false;
+                    is_cont = false;
                     continue;
                 }
                 st.close(&name, styles);
@@ -1652,19 +1805,30 @@ pub fn parse_endnotes(
             _ => {}
         }
     }
-    let mut notes = Vec::new();
-    for id in ids {
-        if let Some(bs) = by_id.remove(id) {
-            notes.extend(bs);
-        }
+    if by_id.is_empty() {
+        return (Vec::new(), Vec::new(), HashMap::new());
     }
-    if notes.is_empty() {
-        return (Vec::new(), Vec::new());
-    }
-    if !sep_blocks.is_empty() {
-        return (sep_blocks, notes);
-    }
-    let default_sep = r#"<w:body xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:p></w:body>"#;
-    let sep = parse_document(default_sep, styles, theme, media).blocks;
-    (sep, notes)
+    let sep = if sep_blocks.is_empty() {
+        parse_document(
+            r#"<w:body xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:p></w:body>"#,
+            styles,
+            theme,
+            media,
+        )
+        .blocks
+    } else {
+        sep_blocks
+    };
+    let cont = if cont_blocks.is_empty() {
+        parse_document(
+            r#"<w:body xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:p></w:body>"#,
+            styles,
+            theme,
+            media,
+        )
+        .blocks
+    } else {
+        cont_blocks
+    };
+    (sep, cont, by_id)
 }
