@@ -8,7 +8,7 @@
 
 純 Rust のレイアウトエンジン、TrueType/CFF サブセット化、PDF 1.7 ライター。Office、LibreOffice、ブラウザ実行環境は不要。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-827.5%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-828.5%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream は **847,360 B（827.5 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
+Ream は **848,384 B（828.5 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -32,7 +32,7 @@ Ream は **847,360 B（827.5 KiB）** の単一ストリップ済みバイナリ
 | 文書構造 | `sectPr` によるセクションごとの用紙サイズ・余白・向きの変更、`docDefaults` および `basedOn` に沿った段落・文字・表スタイルの継承。 |
 | 文字スタイル | 欧文・和文・多文字種 run のフォントサイズ、`w:color`（`auto` によるスタイル色継承の解除）、太字、斜体、`w:caps`、下線、取り消し線。色は字形の塗りつぶし、合成太字の描線、装飾線に出力されます。実際の太字・斜体フォントを優先し、無い場合は PDF の描画線とシアーで補完します。 |
 | 組版と文字体系 | 文字ごとの CJK/ラテンスロット選択、`rFonts` と `theme1.xml` `fontScheme`（`themeFontLang` のスクリプトフォントを含む）、約物禁則、`autoSpaceDE`/`autoSpaceDN` の 1/4 em 自動字間調整。 |
-| 表 | 表スタイル `pPr` の間隔カスケード、`tblLook` に基づく `tblStylePr` の条件付き文字書式とセル塗りつぶし（`wholeTable`、行・列バンド、先頭・末尾の行と列、四隅セル）、および `gridSpan`、`vMerge`、`nil` を含む辺ごとの `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit`、`tblHeader` による見出し行の繰り返し。 |
+| 表 | 表スタイル `pPr` の間隔カスケード、`tblLook` に基づく `tblStylePr` の条件付き文字書式とセル塗りつぶし（`wholeTable`、行・列バンド、先頭・末尾の行と列、四隅セル）、および `gridSpan`、`vMerge`、`nil` を含む辺ごとの `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit`、`tblHeader` による見出し行の繰り返し。表の `tblInd` 位置は `settings.xml` の `compatibilityMode` に従い（15 以降は外枠基準、14 以前は先頭セル文字基準）、`w:tblPr/w:jc` による水平配置（`left`、`center`、`right`）に対応しています。 |
 | リストと番号付け | `word/numbering.xml` の `abstractNum`/`num` レベル、`lvlOverride` のマージ、`w:numPr` のラベルテンプレート、インデント、`suff` 区切り。`decimal`、`decimalZero`、大小文字 `Letter`、大小文字 `Roman`、`ordinal` 書式に対応。 |
 | 間隔と改ページ | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）のピッチ吸着、禁則・ウィドウオーファン制御、`w:keepNext` と `w:keepLines` のページ制御、同ページ隣接段落の `max(after, before)`、左・中央・右・両端揃え、タブとドットリーダー。 |
 | ヘッダー・フッターとフィールド | 既定・最初のページ・偶数/奇数ページのヘッダーとフッター（`titlePg`、`evenAndOddHeaders`）、参照ページ下部への脚注配置、`PAGE`・`NUMPAGES`・`PAGEREF` フィールド。 |
@@ -102,8 +102,8 @@ ream --version
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=155.9ms(scan=6.0,read=97.5) parse=8.5ms layout=9.3ms
-  subset=2.8ms write=21.5ms total=204.3ms
+  font=91444 bytes pdf=92223 bytes  load=181.2ms(scan=6.3,read=117.1) parse=9.9ms layout=41.7ms
+  subset=4.2ms write=22.6ms total=265.5ms
 ```
 
 ### ライブラリとして使う
@@ -137,30 +137,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | 項目 | 実測値 | 測定条件 |
 |---|---|---|
-| ストリップ済みリリースバイナリ | 847,360 B (827.5 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| ストリップ済みリリースバイナリ | 848,384 B (828.5 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接依存 / 外部クレート数（通常依存） | 4 / 16 | `cargo tree -p ream-core --edges normal`（`ream-core` 自身を除く） |
 | ピーク常駐メモリ（`zh-10p`） | 145.9 MB | `zh-10p` で 4 回のウォームアップと 10 回の測定における最大 `PeakWorkingSetSize`（既定フォント、事前読込した太字・斜体バリアント含む） |
-| プロセスの壁時計時間（手作り 18 サンプル） | 175.4–230.5 ms | 各サンプルについて 4 回のウォームアップ後 10 回実行したプロセスの実時間中央値（起動と終了を含む） |
+| プロセスの壁時計時間（手作り 18 サンプル） | 195.3–264.5 ms | 各サンプルについて 4 回のウォームアップ後 10 回実行したプロセスの実時間中央値（起動と終了を含む） |
 | 出力 `pdf` / 入力 `docx` のバイト比（中央値 / 合計） | 0.47 / 0.63 | 有効な 115 件のコーパスにおける `pdf/docx` バイト比（中央値と合計比）。ファイルごとの最大比は 4.80 |
 
 ### 段階別の所要時間
 
 | サンプル | ページ / グリフ | 読込(ファイルI/O) ms | 解析 ms | レイアウト ms | サブセット ms | 書出 ms | 合計 ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 155.1 (98.3) | 9.1 | 9.45 | 2.75 | 21.7 | **203.8** |
-| `zh-toc` | 7 / 5,600 | 150.4 (16.4) | 3.1 | 3.3 | 0.7 | 5.0 | **167.6** |
-| `zh-sections` | 5 / 2,349 | 158.9 (102.0) | 9.0 | 0.9 | 0.5 | 2.8 | **178.2** |
-| `zh-table` | 2 / 1,067 | 154.7 (97.7) | 8.9 | 1.1 | 0.8 | 3.4 | **174.8** |
-| `zh-sample` | 1 / 898 | 141.0 (10.2) | 0.6 | 0.4 | 2.9 | 9.7 | **159.3** |
+| `zh-10p` | 14 / 12,572 | 173.8 (112.8) | 9.4 | 10.7 | 3 | 23.1 | **232.4** |
+| `zh-toc` | 7 / 5,600 | 165.1 (17.2) | 3.2 | 3.3 | 0.7 | 5.3 | **184.3** |
+| `zh-sections` | 5 / 2,349 | 175.5 (116.2) | 9.2 | 0.95 | 0.5 | 2.6 | **195.9** |
+| `zh-table` | 2 / 1,067 | 170.8 (112.1) | 9.2 | 1 | 0.85 | 3.5 | **192.2** |
+| `zh-sample` | 1 / 898 | 156.4 (10.0) | 0.6 | 0.45 | 2.95 | 9.8 | **174.9** |
 
-Windows の既定フォント解決（`--font` なし）で、4 回のウォームアップ後の 10 回の中央値です。処理時間はフォント読み込みが支配し、`load` にはフォント索引と書体ファイルの読み込みが含まれます（括弧内は純粋なディスク読み込み時間）。14 ページの `zh-10p` におけるレイアウト単体の時間は 9.45 ms です。`total` はエンジン全体の時間で、個別列に示していないフォント収録判定や文字スロット解決も含みます。
+Windows の既定フォント解決（`--font` なし）で、4 回のウォームアップ後の 10 回の中央値です。処理時間はフォント読み込みが支配し、`load` にはフォント索引と書体ファイルの読み込みが含まれます（括弧内は純粋なディスク読み込み時間）。14 ページの `zh-10p` におけるレイアウト単体の時間は 10.7 ms です。`total` はエンジン全体の時間で、個別列に示していないフォント収録判定や文字スロット解決も含みます。
 
 ### Word との一致度とコーパス
 
 | 対象セット | 結果 |
 |---|---|
 | 手作り回帰スイート（Word 参照 PDF 付き 18 件） | ページ数が Word と一致: 18/18。ページごとの非空白文字重複率の平均 **100.00%**（18/18 文書が全ページで 100.00%） |
-| 公開コーパス（Apache POI / ClusterFuzz 計 128 件） | 有効な PDF への変換成功 **115** 件（`pdf-fail=0`、パニック 0 件）、ClusterFuzz 由来の不正アーカイブ **13** 件を ZIP EOCD/CDFH 解析で拒否、変換 1 件あたりの平均エンジン時間 **144.7 ms** |
+| 公開コーパス（Apache POI / ClusterFuzz 計 128 件） | 有効な PDF への変換成功 **115** 件（`pdf-fail=0`、パニック 0 件）、ClusterFuzz 由来の不正アーカイブ **13** 件を ZIP EOCD/CDFH 解析で拒否、変換 1 件あたりの平均エンジン時間 **162.1 ms** |
 | Word 参照 PDF 付きのコーパス部分集合（15 件） | ページ数一致 **15/15**、文書ごとの文字重複率の平均 **99.08%**（`55966` は Word GUI が 2 つ目の `w:showingPlcHdr` コントロールを描画する際の挙動により 90.98%。Known gaps 参照） |
 | `bug65649` (15 `sectPr`、表 21 個) | **177/177** ページ。`ЛОКАЛЬНАЯ СМЕТА № 1–5` の開始ページは Word と一致（22、35、53、70、78 ページ）、第 6 番は 87 ページ（Word は 88 ページ）。1 ページあたりの平均文字一致度 **95.28%** |
 | 出力の再現性（PDF の SHA-256） | 既定フォントでの連続 2 回の実行で SHA-256 がバイト単位で一致 **18/18** |
@@ -218,7 +218,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | `bug65649` の見出し位置 | 総ページ数は Word と一致（177 ページ）し、第 1〜5 節の開始ページも Word と同じ（22、35、53、70、78 ページ）ですが、第 6 節（`ЛОКАЛЬНАЯ СМЕТА № 6`）が Word の 88 ページではなく 87 ページに入ります（ページごとの平均文字一致度 95.28%）。 |
 | 表のセル内の脚注 | 表のセル内の脚注参照はページ下部の脚注領域に配置されません。 |
 | プレースホルダーコンテンツコントロール（`w:sdt`） | `w:showingPlcHdr` が付いたコントロールは保存された `sdtContent` の run を描画します。`55966` では、Word の GUI からの PDF エクスポート時に、`<w:br/>` を含み `PlaceholderText` スタイルを持たない 2 つ目のコントロール内で直前のコントロールの文字列が繰り返され、改行が省略されます（1/1 ページ一致、文字重複率 90.98%）。 |
-| 表の列幅 | 固定列幅の手作り表（`zh-table`、`zh-table2`）の列罫線位置は Word と 0.11 pt 以内です。内容に応じた自動列幅調整は未実装で、自動幅の表は `tblGrid` と `tcW` から解決します（`bug65649` 100 ページ目では列罫線のずれが最大 5.7 pt）。 |
+| 表の列幅 | 固定列幅の手作り表（`zh-table`、`zh-table2`）では縦罫線位置が Word と 0.15 pt 以内です。互換モードに応じた `tblInd` と `w:jc` 配置により、`bug65649` 100 ページ目の罫線差は 0.18–0.33 pt、中央揃え表の外枠差は 0.12 pt 以内です。内容に応じた自動列幅調整（`tblLayout="auto"`）は未モデル化で、列幅は `tblGrid` と `tcW` から決まり、`tblGrid` がない場合は `tblW`（または本文幅）を均等分割します。 |
 | フッターのベースライン | ヘッダー／フッターの参照サンプルでは、フッターのベースラインは Word との差が 0.64～0.83 pt あります（ページ上端からの y 差、Ream マイナス Word: `zh-header` +0.64 pt、`zh-sections` +0.81 pt、`zh-first-even` −0.78 pt）。`zh-toc` では 0.08～0.16 pt です。 |
 | 透かしとヘッダー内の図形 | 描画せずスキップする。 |
 | 双方向テキストと複雑なシェーピング | 文字は文書内の順序のまま保たれる。アラビア文字やインド系文字の連結・並べ替えは行わない。 |

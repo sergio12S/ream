@@ -555,6 +555,8 @@ impl State {
                             pb.align = v;
                         }
                     }
+                } else if let Some(t) = self.tbls.last_mut() {
+                    t.table.jc = attr(e, b"val");
                 }
             }
             b"r" => {
@@ -1392,6 +1394,7 @@ pub fn parse_document_full(
         even_odd: false,
         dropped_images: st.dropped,
         default_tab: 36.0,
+        compat_mode: 14,
         footnotes: HashMap::new(),
         note_order: st.note_order,
         note_sep_size: 0.0,

@@ -8,7 +8,7 @@
 
 Motor de composición en Rust puro, subconjuntador TrueType/CFF y generador PDF 1.7: sin Office, LibreOffice ni navegador.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-827.5%20KiB-blue)](#mediciones) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-828.5%20KiB-blue)](#mediciones) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 **Español** | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@ Motor de composición en Rust puro, subconjuntador TrueType/CFF y generador PDF 
 
 ---
 
-Ream convierte `.docx` a PDF 1.7 desde un único binario reducido de **847,360 B (827.5 KiB)**. La lectura del contenedor, la cascada de estilos, la resolución de fuentes, la maquetación, la generación de subconjuntos y la escritura PDF residen en `ream-core`, que enlaza **4 crates directos** (`zip` solo con `deflate`, `quick-xml`, `ttf-parser` y `miniz_oxide`; 16 crates externos en el árbol de dependencias normales). Con `unsafe_code = "forbid"` en todo el workspace y recorridos ordenados (`BTreeSet`/`BTreeMap`), conversiones repetidas de la misma entrada con las mismas fuentes producen PDF idénticos byte a byte.
+Ream convierte `.docx` a PDF 1.7 desde un único binario reducido de **848,384 B (828.5 KiB)**. La lectura del contenedor, la cascada de estilos, la resolución de fuentes, la maquetación, la generación de subconjuntos y la escritura PDF residen en `ream-core`, que enlaza **4 crates directos** (`zip` solo con `deflate`, `quick-xml`, `ttf-parser` y `miniz_oxide`; 16 crates externos en el árbol de dependencias normales). Con `unsafe_code = "forbid"` en todo el workspace y recorridos ordenados (`BTreeSet`/`BTreeMap`), conversiones repetidas de la misma entrada con las mismas fuentes producen PDF idénticos byte a byte.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -32,7 +32,7 @@ Izquierda: PDF de referencia exportado por Word (`ExportAsFixedFormat`). Derecha
 | Estructura | Varias secciones con tamaño, márgenes y orientación de página propios (`sectPr`); `docDefaults` y herencia de estilos de párrafo, carácter y tabla a lo largo de `basedOn`. |
 | Estilo de caracteres | Tamaño, `w:color` (`auto` corta la herencia de color del estilo), negrita, cursiva, `w:caps`, subrayado y tachado en runs latinos, CJK y multiescritura. El color se emite en el relleno de glifos, los trazos sintéticos de negrita y los adornos; usa caras reales de negrita/cursiva si están disponibles y recurre al trazo y la inclinación PDF en caso contrario. |
 | Tipografía y escrituras | Selección por carácter de fuente CJK/latina, `rFonts` y `fontScheme` de `theme1.xml` con fuentes de script `themeFontLang`, reglas kinsoku de salto de línea y espaciado de 1/4 em `autoSpaceDE`/`autoSpaceDN`. |
-| Tablas | Cascada de espaciado `pPr` del estilo de tabla, formato de caracteres condicional y sombreado de celda de `tblStylePr` según `tblLook` (`wholeTable`, bandas de filas/columnas, primera/última fila y columna, celdas de esquina), `gridSpan`, `vMerge`, `tcBorders` por borde incluido `nil`, `tcMar`/`tblCellMar`, `trHeight` (`atLeast`/`exact`), `cantSplit` y repetición de encabezado `tblHeader`. |
+| Tablas | Cascada de espaciado `pPr` del estilo de tabla, formato de caracteres condicional y sombreado de celda de `tblStylePr` según `tblLook` (`wholeTable`, bandas de filas/columnas, primera/última fila y columna, celdas de esquina), `gridSpan`, `vMerge`, `tcBorders` por borde incluido `nil`, `tcMar`/`tblCellMar`, `trHeight` (`atLeast`/`exact`), `cantSplit` y repetición de encabezado `tblHeader`. La posición de `tblInd` en tablas sigue `compatibilityMode` de `settings.xml` (desplazamiento del borde en 15 o superior, del texto de la primera celda en 14 o anterior), con alineación horizontal `w:tblPr/w:jc` (`left`, `center`, `right`). |
 | Listas y numeración | Niveles `abstractNum`/`num` de `word/numbering.xml`, combinación `lvlOverride`, plantillas de etiqueta `w:numPr`, sangrías y sufijos `suff`; formatos `decimal`, `decimalZero`, `Letter` mayúscula/minúscula, `Roman` mayúscula/minúscula y `ordinal`. |
 | Espaciado y saltos | `w:spacing` `auto`/`atLeast`/`exact`, ajuste a `docGrid` (`type="lines"`), control de viudas y huérfanas, paginación `w:keepNext` y `w:keepLines`, `max(after, before)` entre párrafos contiguos, alineación izquierda/centrada/derecha/justificada, tabulaciones y líderes de puntos. |
 | Encabezados, pies y campos | Encabezados y pies predeterminados, de primera página y pares/impares (`titlePg`, `evenAndOddHeaders`), notas al pie al final de la página de referencia y campos `PAGE`, `NUMPAGES` y `PAGEREF`. |
@@ -102,8 +102,8 @@ Ejemplo de salida de una sola ejecución (cada comando imprime una línea con re
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=155.9ms(scan=6.0,read=97.5) parse=8.5ms layout=9.3ms
-  subset=2.8ms write=21.5ms total=204.3ms
+  font=91444 bytes pdf=92223 bytes  load=181.2ms(scan=6.3,read=117.1) parse=9.9ms layout=41.7ms
+  subset=4.2ms write=22.6ms total=265.5ms
 ```
 
 ### Uso como biblioteca
@@ -137,30 +137,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Métrica | Medido | Método |
 |---|---|---|
-| Binario de lanzamiento | 847,360 B (827.5 KiB) | `cargo build --release` en Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Binario de lanzamiento | 848,384 B (828.5 KiB) | `cargo build --release` en Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Crates normales directos / externos | 4 / 16 | `cargo tree -p ream-core --edges normal` (sin contar `ream-core`) |
 | Pico de memoria residente (`zh-10p`) | 145.9 MB | Máximo `PeakWorkingSetSize` durante 4 ejecuciones de calentamiento y 10 medidas en `zh-10p`, fuentes predeterminadas; incluye caras en negrita/cursiva precargadas |
-| Tiempo de reloj del proceso (18 muestras manuales) | 175.4–230.5 ms | Mediana del tiempo real de proceso por muestra en 10 ejecuciones tras 4 de calentamiento, incluidos creación y salida del proceso |
+| Tiempo de reloj del proceso (18 muestras manuales) | 195.3–264.5 ms | Mediana del tiempo real de proceso por muestra en 10 ejecuciones tras 4 de calentamiento, incluidos creación y salida del proceso |
 | Proporción de bytes `pdf` / `docx` (mediana / total) | 0.47 / 0.63 | Relación de bytes `pdf/docx` en los 115 archivos válidos del corpus (mediana y total); relación máxima por archivo 4.80 |
 
 ### Tiempos por etapa
 
 | Muestra | Páginas / glifos | Carga (lect.), ms | Parseo, ms | Composic., ms | Subconj., ms | Escrit., ms | Total, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 155.1 (98.3) | 9.1 | 9.45 | 2.75 | 21.7 | **203.8** |
-| `zh-toc` | 7 / 5,600 | 150.4 (16.4) | 3.1 | 3.3 | 0.7 | 5.0 | **167.6** |
-| `zh-sections` | 5 / 2,349 | 158.9 (102.0) | 9.0 | 0.9 | 0.5 | 2.8 | **178.2** |
-| `zh-table` | 2 / 1,067 | 154.7 (97.7) | 8.9 | 1.1 | 0.8 | 3.4 | **174.8** |
-| `zh-sample` | 1 / 898 | 141.0 (10.2) | 0.6 | 0.4 | 2.9 | 9.7 | **159.3** |
+| `zh-10p` | 14 / 12,572 | 173.8 (112.8) | 9.4 | 10.7 | 3 | 23.1 | **232.4** |
+| `zh-toc` | 7 / 5,600 | 165.1 (17.2) | 3.2 | 3.3 | 0.7 | 5.3 | **184.3** |
+| `zh-sections` | 5 / 2,349 | 175.5 (116.2) | 9.2 | 0.95 | 0.5 | 2.6 | **195.9** |
+| `zh-table` | 2 / 1,067 | 170.8 (112.1) | 9.2 | 1 | 0.85 | 3.5 | **192.2** |
+| `zh-sample` | 1 / 898 | 156.4 (10.0) | 0.6 | 0.45 | 2.95 | 9.8 | **174.9** |
 
-Mediana de 10 ejecuciones medidas tras 4 de calentamiento en Windows con resolución predeterminada de fuentes (sin `--font`). La carga de fuentes domina el tiempo: `load` incluye la lectura del índice de fuentes y de los archivos de cara, y entre paréntesis figura solo la lectura de disco. La maquetación de `zh-10p` (14 páginas) toma 9.45 ms. `total` es el tiempo total del motor e incluye también la cobertura de fuentes y la asignación de ranuras de caracteres que no tienen columna propia.
+Mediana de 10 ejecuciones medidas tras 4 de calentamiento en Windows con resolución predeterminada de fuentes (sin `--font`). La carga de fuentes domina el tiempo: `load` incluye la lectura del índice de fuentes y de los archivos de cara, y entre paréntesis figura solo la lectura de disco. La maquetación de `zh-10p` (14 páginas) toma 10.7 ms. `total` es el tiempo total del motor e incluye también la cobertura de fuentes y la asignación de ranuras de caracteres que no tienen columna propia.
 
 ### Fidelidad respecto a Word y corpus
 
 | Conjunto | Resultado |
 |---|---|
 | Conjunto manual (18 muestras con PDF de referencia de Word) | 18/18 recuentos de páginas coinciden con Word; solapamiento medio por página de caracteres no blancos **100.00%** (18/18 documentos al 100.00% en todas las páginas) |
-| Corpus público (128 archivos de Apache POI / ClusterFuzz) | **115** convertidos a PDF válidos (`pdf-fail=0`, cero pánicos); **13** archivos ClusterFuzz malformados rechazados en el análisis EOCD/CDFH del ZIP; **144.7 ms** de tiempo medio de motor por archivo |
+| Corpus público (128 archivos de Apache POI / ClusterFuzz) | **115** convertidos a PDF válidos (`pdf-fail=0`, cero pánicos); **13** archivos ClusterFuzz malformados rechazados en el análisis EOCD/CDFH del ZIP; **162.1 ms** de tiempo medio de motor por archivo |
 | Subconjunto del corpus con PDF de Word (15 documentos) | **15/15** recuentos de páginas coinciden con Word; solapamiento medio de caracteres por documento **99.08%** (`55966` obtiene 90.98% por el modo en que la interfaz de Word dibuja el segundo control `w:showingPlcHdr`; véase Known gaps) |
 | `bug65649` (15 `sectPr`, 21 tablas) | **177/177** páginas; `ЛОКАЛЬНАЯ СМЕТА № 1–5` empiezan en las mismas páginas que Word (22, 35, 53, 70, 78) y la n.º 6 empieza en la página 87 (Word: 88); solapamiento medio por página **95.28 %** |
 | Determinismo de salida (SHA-256 del PDF) | **18/18** con el mismo SHA-256 en dos ejecuciones consecutivas con fuentes predeterminadas |
@@ -218,7 +218,7 @@ La altura de línea se calcula solo a partir de las métricas de la fuente y `w:
 | Ubicación de secciones en `bug65649` | El total de páginas coincide con Word (177 páginas) y las secciones 1–5 empiezan en las mismas páginas que Word (22, 35, 53, 70, 78), pero la sección 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) empieza en la página 87 en lugar de la 88 de Word (solapamiento medio por página 95.28 %). |
 | Notas al pie dentro de tablas | Las referencias de nota al pie dentro de celdas de tabla no se incorporan a la zona de notas al pie de la página. |
 | Controles de contenido con marcador de posición (`w:sdt`) | Los controles con `w:showingPlcHdr` dibujan sus runs `sdtContent` guardados. En `55966`, la exportación PDF de la interfaz de Word repite el texto del primer control dentro del segundo (que contiene `<w:br/>` y no tiene el estilo `PlaceholderText`) y omite el salto de línea en lugar de dibujar la segunda línea guardada (coincidencia de 1/1 página, solapamiento del 90.98%). |
-| Anchuras de columna | Las tablas manuales de ancho fijo (`zh-table`, `zh-table2`) sitúan los bordes de columna a menos de 0.11 pt de Word; el autoajuste de columnas al contenido no está implementado y las tablas de ancho automático se calculan con `tblGrid` y `tcW` (desviación de columna de hasta 5.7 pt en `bug65649`, página 100). |
+| Anchuras de columna | En tablas manuales de ancho fijo (`zh-table`, `zh-table2`) los bordes verticales se sitúan a menos de 0.15 pt de Word; el posicionamiento según `tblInd` compatible y `w:jc` deja los bordes de `bug65649` página 100 a 0.18–0.33 pt de Word y los bordes exteriores de tablas centradas a menos de 0.12 pt. El autoajuste al contenido (`tblLayout="auto"`) no está modelado: las columnas provienen de `tblGrid` y `tcW`, o de una división equitativa de `tblW` (o del ancho del cuerpo) si falta `tblGrid`. |
 | Línea base del pie | En las muestras de referencia con encabezado y pie, las líneas base del pie difieren de las de Word en 0.64–0.83 pt (diferencia de y desde el borde superior, Ream menos Word: `zh-header` +0.64 pt, `zh-sections` +0.81 pt, `zh-first-even` −0.78 pt); las de `zh-toc` difieren en 0.08–0.16 pt. |
 | Marcas de agua y formas en encabezados | Se omiten en lugar de dibujarse. |
 | Texto bidireccional y conformación compleja | Los caracteres conservan el orden del documento; el texto árabe e índico no se une ni se reordena. |

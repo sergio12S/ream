@@ -6,7 +6,7 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [Unreleased]
 
-The Windows x86_64 release binary is 847,360 B (827.5 KiB), below the 2 MB CI limit.
+The Windows x86_64 release binary is 848,384 B (828.5 KiB), below the 2 MB CI limit.
 
 ### Added
 
@@ -39,10 +39,11 @@ The Windows x86_64 release binary is 847,360 B (827.5 KiB), below the 2 MB CI li
 
 ### Fixed
 
-- Splittable table rows no longer slice a first line band at the bottom of a page when the remaining line budget fits zero lines of a cell that still has lines (`zh-table` row 24 no longer crosses into page 1). Such segments move whole to the next page, with a single retry and a guaranteed one-line-per-cell fallback when a line exceeds a full text area (`table_test.rs`, 15 tests).
+- Splittable table rows no longer slice a first line band at the bottom of a page when the remaining line budget fits zero lines of a cell that still has lines (`zh-table` row 24 no longer crosses into page 1). Such segments move whole to the next page, with a single retry and a guaranteed one-line-per-cell fallback when a line exceeds a full text area (`table_test.rs`, 18 tests).
 - Splitting a multi-line `atLeast` row across pages no longer sizes its final segment by text lines alone when an earlier slice already advanced `placed_h`; the last slice reserves the remaining `trHeight` minimum and bottom rule so pushed rows keep their intended height (`table_test.rs`).
 - Table cell content height now includes the trailing paragraph's `after` spacing, and table style `pPr` `before`/`after` values override `docDefaults` inside cells unless the paragraph or its `pStyle` declares them (`spacing.rs`, 4 tests). On `65099`, data-row pitch advances by 19.15 pt against Word's 19.2 pt with zero cumulative drift across bands.
 - Non-grid `auto` line spacing positions baselines at `ascent + (font_lh − ascent − descent) / 2` below the line-box top so extra multiple leading hangs below the baseline, while `docGrid` (`type="lines"`) lines center the em box in the snapped line height. Header baselines on reference fixtures now lie within 0.09 pt of Word's (`zh-sections` 49.17 vs 49.20 pt, `zh-header` 53.79 vs 53.88 pt, `zh-first-even` 45.08 vs 45.00 pt, `zh-header-logo` 56.50 vs 56.52 pt), down from 1.27–2.09 pt of deviation; mean absolute line baseline deviation on `line=240 auto` body text (`zh-grid-none`) drops from 1.77 pt to 0.05 pt.
+- Table horizontal placement honours `settings.xml` `compatibilityMode` for `w:tblInd` (border offset from the left text margin for `compatibilityMode >= 15`, first-cell text offset one left cell margin inward for `<= 14`) and supports `w:tblPr/w:jc` (`left`, `center`, `right`) against the body text width (`table_test.rs`, 18 tests including settings XML parsing). On `bug65649` page 100 vertical borders move from 5.6 pt off to 0.18–0.33 pt of Word; centered tables (`jc=center`) place outer borders within 0.12 pt of Word.
 - Narrow table columns now wrap Cyrillic words at the same character as Word once border widths are deducted from the wrap width.
 - Adjacent paragraphs on the same page separate by `max(after, before)` instead of summing both; deferred space after resets at page breaks.
 - Paragraphs inside table cells inherit line spacing and paragraph spacing (`before`/`after`) from the table style's `pPr` (`tblStyle` or default table style) over `docDefaults` unless the paragraph or its paragraph style sets the same property.
@@ -51,7 +52,7 @@ The Windows x86_64 release binary is 847,360 B (827.5 KiB), below the 2 MB CI li
 - Han glyphs missing from the chosen East Asian face fall back to Microsoft YaHei before SimSun (except under the JIS coverage model for `MS Mincho` described above).
 - Baselines inside table cells center the single-spaced font box vertically instead of using the first glyph's ascent, matching Word's mixed-font cell baselines.
 - Repository policy, sample index and pull-request templates now point only to tracked files and current sample counts.
-- Documentation and all ten README translations rebuilt from fresh release-binary measurements (847,360 B; 18/18 manual page parity with 100.00% mean per-page character overlap, 18/18 documents at 100.00% on every page; `bug65649` 177/177 pages with 95.28% mean per-page character overlap; 115 valid and 13 malformed corpus outcomes with zero invalid PDFs; 15/15 page parity on the 15 Word-referenced corpus files), with regenerated Word-versus-Ream full-page and detail-crop images.
+- Documentation and all ten README translations rebuilt from fresh release-binary measurements (848,384 B; 18/18 manual page parity with 100.00% mean per-page character overlap, 18/18 documents at 100.00% on every page; `bug65649` 177/177 pages with 95.28% mean per-page character overlap; 115 valid and 13 malformed corpus outcomes with zero invalid PDFs; 15/15 page parity on the 15 Word-referenced corpus files), with regenerated Word-versus-Ream full-page and detail-crop images.
 
 ## [0.1.0] - 2026-12-23
 

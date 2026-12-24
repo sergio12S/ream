@@ -614,3 +614,95 @@ fn split_at_least_row_final_slice_keeps_remaining_trheight() {
         "final slice must absorb the 2 pt trHeight increase: y660={y_a}, y700={y_b}"
     );
 }
+
+#[test]
+fn table_indent_compat15_places_border_at_indent() {
+    let xml = body(
+        r#"<w:tbl><w:tblPr><w:tblInd w:w="2000" w:type="dxa"/></w:tblPr>
+        <w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>
+        <w:tr><w:tc><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#,
+    );
+    let mut doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    doc.compat_mode = 15;
+    let Some((lo, _)) = lay(&doc) else {
+        return;
+    };
+    let page = &lo.pages[0];
+    let glyph = page.lines[0].glyphs.first().unwrap();
+    let frame = &page.rects[0];
+    // Border sits at tblInd; first-cell text starts one left cell margin further in.
+    assert!((frame.x - 100.0).abs() < 0.5, "frame {}", frame.x);
+    assert!((glyph.x - 105.4).abs() < 1.0, "glyph.x {}", glyph.x);
+}
+
+#[test]
+fn table_jc_center_and_right_align_in_body_width() {
+    for jc in ["center", "right"] {
+        let xml = body(&format!(
+            r#"<w:tbl><w:tblPr><w:jc w:val="{jc}"/></w:tblPr>
+            <w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>
+            <w:tr><w:tc><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
+        ));
+        let doc = parse_document(
+            &xml,
+            &StyleTable::default(),
+            &Theme::default(),
+            &std::collections::HashMap::<String, usize>::new(),
+        );
+        let body_w = doc.page.body_width();
+        let expected_dx = if jc == "center" {
+            (body_w - 200.0) * 0.5
+        } else {
+            body_w - 200.0
+        };
+        assert_eq!(doc.tables().next().unwrap().jc.as_deref(), Some(jc));
+        let Some((lo, _)) = lay(&doc) else {
+            continue;
+        };
+        let page = &lo.pages[0];
+        let frame = &page.rects[0];
+        let glyph = page.lines[0].glyphs.first().unwrap();
+        assert!(
+            (frame.x - expected_dx).abs() < 0.05,
+            "jc={jc}: frame.x {} expected {expected_dx} (body_w {body_w})",
+            frame.x
+        );
+        assert!(
+            (glyph.x - (expected_dx + 5.4)).abs() < 1.0,
+            "jc={jc}: glyph.x {}",
+            glyph.x
+        );
+    }
+}
+
+#[test]
+fn settings_compatibility_mode_parsed_from_settings_xml() {
+    use std::io::Write;
+    let dir = std::env::temp_dir().join("ream-compat-mode-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (mode, expected) in [(Some("15"), 15u32), (Some("14"), 14), (None, 14)] {
+        let tag = mode.unwrap_or("default");
+        let path = dir.join(format!("compat_{tag}.docx"));
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let opts = zip::write::SimpleFileOptions::default();
+        zip.start_file("[Content_Types].xml", opts).unwrap();
+        zip.write_all(br#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#).unwrap();
+        zip.start_file("_rels/.rels", opts).unwrap();
+        zip.write_all(br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#).unwrap();
+        zip.start_file("word/document.xml", opts).unwrap();
+        zip.write_all(&body("<w:p><w:r><w:t>x</w:t></w:r></w:p>").into_bytes())
+            .unwrap();
+        if let Some(m) = mode {
+            zip.start_file("word/settings.xml", opts).unwrap();
+            zip.write_all(format!(r#"<?xml version="1.0"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="{m}"/></w:compat></w:settings>"#).as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        let parsed = ream_core::parse_file(&path).unwrap();
+        assert_eq!(parsed.doc.compat_mode, expected, "mode {mode:?}");
+    }
+}

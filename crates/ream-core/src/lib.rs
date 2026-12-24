@@ -237,12 +237,13 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
     };
     // Default tab interval: take `defaultTabStop` from `settings.xml`, else 720 twips.
     // `evenAndOddHeaders` lives in the same file, so this pass reads both.
-    let (default_tab, even_odd) = match &settings_xml {
+    let (default_tab, even_odd, compat_mode) = match &settings_xml {
         Some(x) => {
             let mut r = xml::reader(x);
             let mut v = 36.0f32;
             let mut tab_done = false;
             let mut even = false;
+            let mut compat = 14u32;
             while let Ok(ev) = r.read_event() {
                 let e = match ev {
                     Event::Eof => break,
@@ -257,12 +258,19 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
                         }
                         tab_done = true;
                     }
+                    b"compatSetting"
+                        if xml::attr(&e, b"name").as_deref() == Some("compatibilityMode") =>
+                    {
+                        if let Some(m) = xml::attr(&e, b"val").and_then(|s| s.parse::<u32>().ok()) {
+                            compat = m;
+                        }
+                    }
                     _ => {}
                 }
             }
-            (v, even)
+            (v, even, compat)
         }
-        None => (36.0, false),
+        None => (36.0, false, 14),
     };
 
     let Rels {
@@ -364,6 +372,7 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
         }
     }
     doc.even_odd = even_odd;
+    doc.compat_mode = compat_mode;
 
     Ok(Parsed {
         doc,

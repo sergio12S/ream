@@ -1058,6 +1058,8 @@ struct Ctx {
     stats: Stats,
     /// Default tab interval from `settings.xml`.
     default_tab: f32,
+    /// Compatibility mode from `settings.xml`; 15+ switches `tblInd` to border-based placement.
+    compat_mode: u32,
     /// Page geometry of the current section.
     setup: PageSetup,
     /// Current section index.
@@ -2047,16 +2049,26 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
     }
 }
 
-/// Word puts the table border one left cell margin outside the indent, which makes the
-/// first cell's text start at the margin plus `tblInd`; without `tblInd` that is the bare margin.
-fn table_offset(tbl: &Table) -> f32 {
+/// Left border offset from the left text margin.
+/// `compatibilityMode >= 15` measures `tblInd` from the border; earlier modes measure it
+/// from first-cell text, placing the border one left cell margin further out.
+fn table_offset(tbl: &Table, body_w: f32, cols_total: f32, compat_mode: u32) -> f32 {
+    match tbl.jc.as_deref() {
+        Some("center") => return (body_w - cols_total) * 0.5,
+        Some("right" | "end") => return body_w - cols_total,
+        _ => {}
+    }
+    let ind = tbl.indent.unwrap_or(0.0);
+    if compat_mode >= 15 {
+        return ind;
+    }
     let pad = tbl
         .row_items
         .first()
         .and_then(|r| r.cells.first())
         .and_then(|c| c.pad_l)
         .unwrap_or(tbl.cell_pad_l);
-    tbl.indent.unwrap_or(0.0) - pad
+    ind - pad
 }
 
 /// Draws one row segment at the cursor, consuming the lines listed in `takes`.
@@ -2072,7 +2084,7 @@ fn place_segment(
     respect_valign: bool,
 ) {
     let top = ctx.y;
-    let dx = table_offset(tbl);
+    let dx = table_offset(tbl, ctx.body_w, cols_total, ctx.compat_mode);
     for (i, b) in boxes.iter().enumerate() {
         let take = takes[i];
         let taken_h: f32 = b.lines[cursors[i]..cursors[i] + take]
@@ -2892,6 +2904,7 @@ pub fn layout(
                     .sum::<usize>(),
         },
         default_tab: doc.default_tab,
+        compat_mode: doc.compat_mode,
         setup: first,
         sec: 0,
         prev_style: None,
@@ -2948,6 +2961,7 @@ pub fn layout(
             spacing: Spacing::Auto,
             stats: Stats::default(),
             default_tab: doc.default_tab,
+            compat_mode: doc.compat_mode,
             setup: *setup,
             sec: 0,
             prev_style: None,

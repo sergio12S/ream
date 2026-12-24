@@ -240,8 +240,10 @@ pub struct Table {
     pub cell_pad_l: f32,
     pub cell_pad_r: f32,
     pub cell_pad_tb: f32,
-    /// `tblInd`, in pt: how far the first cell's text sits right of the margin.
+    /// `tblInd` in pt: border offset under Word 2013+ compatibility, first-cell text offset otherwise.
     pub indent: Option<f32>,
+    /// Horizontal alignment from `w:tblPr/w:jc` (`left`, `center`, `right`); `None` is left.
+    pub jc: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -387,6 +389,8 @@ pub struct Doc {
     pub dropped_images: usize,
     /// `w:defaultTabStop` from `settings.xml`, in pt.
     pub default_tab: f32,
+    /// `w:compatSetting` `compatibilityMode` from `settings.xml`; defaults to 14 when absent.
+    pub compat_mode: u32,
     /// Footnote blocks by printed number, starting at 1; taken from `word/footnotes.xml`.
     pub footnotes: HashMap<u32, Vec<Block>>,
     /// Footnote ids in order of first reference; index plus one is the printed number.
