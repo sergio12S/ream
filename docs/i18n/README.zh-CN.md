@@ -288,7 +288,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 尾注 | 尾注引用（`w:endnoteReference`）与 `word/endnotes.xml` 暂不渲染为文档末尾的尾注区（`endnotes.docx` 中尾注标号与尾注正文被省略）。 |
 | 占位内容控件（`w:sdt`） | 带 `w:showingPlcHdr` 的控件按存储的 `sdtContent` run 渲染。在 `55966` 上，Word GUI 导出 PDF 时会在第二个控件（含 `<w:br/>` 且无 `PlaceholderText` 字符样式）内重复前一个控件的文本并丢掉换行，而不是绘制存储的第二行文本（1/1 页数一致，字符重合率 90.98%）。 |
 | 表格列宽 | 固定列宽手工表（`zh-table`、`zh-table2`）竖向边框与 Word 偏差在 0.15 pt 以内；按兼容模式处理的 `tblInd` 与 `w:jc` 对齐使 `bug65649` 第 100 页边框偏差为 0.18–0.33 pt、居中表外框偏差不超过 0.12 pt。尚未实现按内容自适应列宽（`tblLayout="auto"`）：列宽取自 `tblGrid` 与 `tcW`，缺少 `tblGrid` 时在 `tblW`（或版心宽度）内等分。 |
-| 页脚基线 | 页脚基线与 Word 的偏差在 0.83 pt 以内（页面顶部起算的 y 差值，Ream 减 Word：`zh-header` +0.64 pt、`zh-sections` +0.81–0.83 pt、`zh-first-even` −0.78 pt）。 |
+| 页脚基线 | 页脚末行线盒底对齐 `pgMar.footer`；与 Word 的页脚基线差（页顶向下 y 差，Ream 减 Word）为：`zh-header` 与 `zh-header-logo` −0.19 pt，`zh-sections` −0.13 至 −0.15 pt，`zh-first-even` −0.09 pt。 |
 | 水印与页眉形状 | 直接跳过，不绘制。 |
 | 双向文本与复杂整形 | 字符保持文档原顺序；阿拉伯文与印度文字母不做连写与重排。 |
 | 跨页纵向合并单元格 | 纵向合并单元格中超出页底的文本行在下一页首个续行中继续；跨页的垂直对齐与行带间距按各页行切片解析，而非按跨页整体合并框统一计算。 |

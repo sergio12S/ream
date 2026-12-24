@@ -3195,7 +3195,8 @@ pub fn layout(
             images: Vec::new(),
             y: y0,
             top: y0,
-            bottom: 0.0,
+            // Header and footer boxes flow without page breaks; the caller anchors the result.
+            bottom: f32::NEG_INFINITY,
             ascent: ascent.clone(),
             descent: descent.clone(),
             body_w: pw,
@@ -3328,9 +3329,8 @@ pub fn layout(
 
     // Lay out the header and footer once at the section body width, then copy to every page of the section.
     let total = pages.len();
-    // Header lines keep the spacing produced inside the header box; footer bottom sits at footer_dist.
-    let asc = ascent.first().copied().unwrap_or(0.75);
-    let gap = (base_lh.first().copied().unwrap_or(1.0) - 1.0) / 2.0;
+    // Header lines keep the spacing produced inside the header box; the last footer line box
+    // bottom sits at footer_dist above the page edge.
     // First uses first only with `titlePg`; even pages use even only with document-level `evenAndOddHeaders`.
     let pick = |slots: [Option<usize>; 3], title_pg: bool, i: usize| -> Option<usize> {
         slots[hf_slot(title_pg, doc.even_odd, i)]
@@ -3353,16 +3353,13 @@ pub fn layout(
             p.images.extend(im);
         }
         if let Some(k) = sec.and_then(|s| pick(s.footer_slot, s.title_pg, i)) {
-            let (mut ls, im, _) = region(doc.footers[k].blocks.as_slice(), 0.0, nums, pw, &setup);
-            let low = ls.iter().map(|l| l.baseline).fold(f32::MAX, f32::min);
-            if low != f32::MAX {
-                let size = ls
-                    .iter()
-                    .find(|l| l.baseline == low)
-                    .map(|l| l.size)
-                    .unwrap_or(default_pt);
+            let (mut ls, im, end_y) =
+                region(doc.footers[k].blocks.as_slice(), 0.0, nums, pw, &setup);
+            if !ls.is_empty() {
+                // Pending space-after stays out of end_y, so end_y is the last line-box bottom.
+                let shift = setup.footer_dist - end_y;
                 for l in ls.iter_mut() {
-                    l.baseline += setup.footer_dist + size * (1.0 - asc + gap) - low;
+                    l.baseline += shift;
                 }
             }
             stats.images += im.len();

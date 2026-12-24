@@ -288,7 +288,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 미주(Endnote) | 미주 참조(`w:endnoteReference`)와 `word/endnotes.xml`은 문서 끝의 미주 영역으로 렌더링되지 않습니다(`endnotes.docx`에서 미주 번호와 본문이 생략됨). |
 | 자리 표시자 콘텐츠 컨트롤(`w:sdt`) | `w:showingPlcHdr`가 지정된 컨트롤은 저장된 `sdtContent` run을 그대로 그립니다. `55966`에서 Word GUI로 PDF를 저장하면 `<w:br/>`를 포함하고 `PlaceholderText` 스타일이 없는 두 번째 컨트롤 안에 이전 컨트롤의 텍스트가 반복되고 줄 바꿈이 빠집니다(1/1쪽 일치, 문자 일치율 90.98%). |
 | 표 열 너비 | 고정 너비 수기 표(`zh-table`, `zh-table2`)의 세로 테두리는 Word와 0.15 pt 이내로 일치합니다. 호환 모드별 `tblInd`와 `w:jc` 배치로 `bug65649` 100쪽 테두리 편차는 0.18–0.33 pt, 중앙 정렬 표의 바깥 테두리 편차는 0.12 pt 이하입니다. 내용 기반 자동 열 너비(`tblLayout="auto"`)는 모델링되지 않아 열 너비는 `tblGrid`와 `tcW`에서 정해지며, `tblGrid`가 없으면 `tblW`(또는 본문 너비)를 균등 분할합니다. |
-| 바닥글 기준선 | 바닥글 베이스라인은 Word와의 차이가 0.83 pt 이내입니다(페이지 상단 기준 y 차이, Ream − Word: `zh-header` +0.64 pt, `zh-sections` +0.81–0.83 pt, `zh-first-even` −0.78 pt). |
+| 바닥글 기준선 | 바닥글의 마지막 줄 상자 바닥은 `pgMar.footer`에 정렬됩니다. Word와의 기준선 차이(페이지 상단에서 아래로 y 차이, Ream 빼기 Word)는 `zh-header`와 `zh-header-logo` −0.19 pt, `zh-sections` −0.13~−0.15 pt, `zh-first-even` −0.09 pt입니다. |
 | 워터마크와 머리글 도형 | 렌더링하지 않고 걸어넘는다. |
 | 양방향 텍스트와 복합 셰이핑 | 글자는 문서가 준 순서 그대로 유지된다. 아랍어와 인도 문자의 결합·재배열은 수행하지 않는다. |
 | 페이지를 가로지르는 세로 병합 셀 | 페이지 하단을 넘는 `vMerge` 셀의 줄은 다음 페이지의 첫 번째 연속 행에서 이어집니다. 페이지를 가로지르는 세로 정렬과 행 간격은 하나의 교차 페이지 병합 상자가 아닌 행 슬라이스별로 결정됩니다. |

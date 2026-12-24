@@ -288,7 +288,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 尾註 | 尾註引用（`w:endnoteReference`）與 `word/endnotes.xml` 暫不渲染為文件末尾的尾註區（`endnotes.docx` 中尾註標號與尾註內文被省略）。 |
 | 佔位內容控制項（`w:sdt`） | 帶 `w:showingPlcHdr` 的控制項依儲存的 `sdtContent` run 呈現。在 `55966` 上，Word GUI 匯出 PDF 時會在第二個控制項（含 `<w:br/>` 且無 `PlaceholderText` 字元樣式）內重複前一個控制項的文字並略去換行，而不繪製儲存的第二行文字（1/1 頁數一致，字元重合率 90.98%）。 |
 | 表格欄寬 | 固定欄寬手寫表（`zh-table`、`zh-table2`）直向邊框與 Word 偏差不超過 0.15 pt；依相容模式處理的 `tblInd` 與 `w:jc` 對齊使 `bug65649` 第 100 頁邊框偏差為 0.18–0.33 pt、置中表外框偏差不超過 0.12 pt。尚未實作依內容自動調整欄寬（`tblLayout="auto"`）：欄寬取自 `tblGrid` 與 `tcW`，缺少 `tblGrid` 時在 `tblW`（或版心寬度）內等分。 |
-| 頁尾基線 | 頁腳基線與 Word 的偏差在 0.83 pt 以內（頁面頂部起算的 y 差值，Ream 減 Word：`zh-header` +0.64 pt、`zh-sections` +0.81–0.83 pt、`zh-first-even` −0.78 pt）。 |
+| 頁尾基線 | 頁尾末行線框底對齊 `pgMar.footer`；與 Word 的頁尾基線差（頁頂向下 y 差，Ream 減 Word）為：`zh-header` 與 `zh-header-logo` −0.19 pt，`zh-sections` −0.13 至 −0.15 pt，`zh-first-even` −0.09 pt。 |
 | 浮水印與頁首圖案 | 直接略過，不繪製。 |
 | 雙向文字與複雜整形 | 字元保持文件原始順序；阿拉伯文與印度文字母不做連寫與重排。 |
 | 跨頁垂直合併儲存格 | 縱向合併儲存格中超出頁底的文字列在下一頁首個續列中繼續；跨頁的垂直對齊與列帶間距按各頁列切片解析，而非按跨頁整體合併框統一計算。 |
