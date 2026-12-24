@@ -43,6 +43,8 @@ pub struct StyleTable {
     pub default_table: Option<String>,
     /// Whether `docDefaults` declares a `pPrDefault` block.
     pub has_ppr_default: bool,
+    /// Whether `docDefaults` declares an `rPrDefault` block.
+    pub has_rpr_default: bool,
 }
 
 impl StyleTable {
@@ -97,7 +99,7 @@ impl StyleTable {
     }
 
     /// Fill spacing and font-size defaults that Word supplies when `docDefaults` omits them.
-    pub fn apply_word_builtin_defaults(&mut self) {
+    pub fn apply_word_builtin_defaults(&mut self, theme: &Theme) {
         if self.para_defaults.before.is_none() {
             self.para_defaults.before = Some(0.0);
         }
@@ -117,7 +119,24 @@ impl StyleTable {
             }
         }
         if self.defaults.size_hp.is_none() {
-            self.defaults.size_hp = Some(22);
+            self.defaults.size_hp = Some(if self.has_rpr_default { 20 } else { 22 });
+        }
+        if self.defaults.font_ascii.is_none() {
+            self.defaults.font_ascii = Some(if self.has_rpr_default {
+                "Times New Roman".to_string()
+            } else if !theme.minor.latin.is_empty() {
+                theme.minor.latin.clone()
+            } else {
+                "等线".to_string()
+            });
+        }
+        if self.defaults.font_ea.is_none() {
+            self.defaults.font_ea = theme
+                .east_asian_for("minorEastAsia")
+                .filter(|s| !s.is_empty())
+                .or_else(|| (!theme.minor.hans.is_empty()).then(|| theme.minor.hans.clone()))
+                .or_else(|| (!theme.minor.ea.is_empty()).then(|| theme.minor.ea.clone()))
+                .or_else(|| Some("等线".to_string()));
         }
     }
 
@@ -357,7 +376,10 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
         return;
     }
     match name {
-        b"rPrDefault" => ctx.in_defaults = true,
+        b"rPrDefault" => {
+            table.has_rpr_default = true;
+            ctx.in_defaults = true;
+        }
         b"pPrDefault" => {
             table.has_ppr_default = true;
             ctx.in_ppr = true;
@@ -520,7 +542,7 @@ pub fn parse_styles(xml: &str, theme: &Theme) -> StyleTable {
             _ => {}
         }
     }
-    table.apply_word_builtin_defaults();
+    table.apply_word_builtin_defaults(theme);
     table
 }
 

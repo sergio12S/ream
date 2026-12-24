@@ -235,7 +235,7 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
         }
         _ => {
             let mut s = styles::StyleTable::default();
-            s.apply_word_builtin_defaults();
+            s.apply_word_builtin_defaults(&theme);
             s
         }
     };

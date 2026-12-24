@@ -139,7 +139,70 @@ fn explicit_doc_defaults_values_override_builtin_seeds() {
 fn style_table_default_container_remains_unseeded() {
     let st = StyleTable::default();
     assert!(!st.has_ppr_default);
+    assert!(!st.has_rpr_default);
     assert_eq!(st.para_defaults.after, None);
     assert_eq!(st.para_defaults.line_rule, None);
     assert_eq!(st.defaults.size_hp, None);
+}
+
+#[test]
+fn empty_rpr_default_seeds_tnr_10pt_and_dengxian_ea() {
+    let sx = styles_xml(r#"<w:docDefaults><w:rPrDefault/></w:docDefaults>"#);
+    let styles = parse_styles(&sx, &Theme::default());
+    assert!(styles.has_rpr_default);
+    assert_eq!(styles.defaults.size_hp, Some(20));
+    assert_eq!(
+        styles.defaults.font_ascii.as_deref(),
+        Some("Times New Roman")
+    );
+    assert_eq!(styles.defaults.font_ea.as_deref(), Some("等线"));
+}
+
+#[test]
+fn missing_rpr_default_uses_11pt_theme_latin_or_dengxian() {
+    let sx = styles_xml(r#"<w:docDefaults><w:pPrDefault/></w:docDefaults>"#);
+    let plain = parse_styles(&sx, &Theme::default());
+    assert!(!plain.has_rpr_default);
+    assert_eq!(plain.defaults.size_hp, Some(22));
+    assert_eq!(plain.defaults.font_ascii.as_deref(), Some("等线"));
+    assert_eq!(plain.defaults.font_ea.as_deref(), Some("等线"));
+
+    let mut theme = Theme::default();
+    theme.minor.latin = "Calibri".into();
+    theme.minor.hans = "SimSun".into();
+    let themed = parse_styles(&sx, &theme);
+    assert_eq!(themed.defaults.font_ascii.as_deref(), Some("Calibri"));
+    assert_eq!(themed.defaults.font_ea.as_deref(), Some("SimSun"));
+}
+
+#[test]
+fn theme_still_overrides_when_rpr_default_is_present_without_fonts() {
+    let sx = styles_xml(
+        r#"<w:docDefaults><w:rPrDefault><w:rPr><w:lang w:val="en-US"/></w:rPr></w:rPrDefault></w:docDefaults>"#,
+    );
+    let mut theme = Theme::default();
+    theme.minor.latin = "Calibri".into();
+    theme.minor.hans = "SimSun".into();
+    let styles = parse_styles(&sx, &theme);
+    assert_eq!(styles.defaults.size_hp, Some(20));
+    assert_eq!(
+        styles.defaults.font_ascii.as_deref(),
+        Some("Times New Roman")
+    );
+    assert_eq!(styles.defaults.font_ea.as_deref(), Some("SimSun"));
+}
+
+#[test]
+fn partial_rpr_default_rfonts_and_style_values_keep_explicit_fields() {
+    let sx = styles_xml(
+        r#"<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="26"/></w:rPr></w:rPrDefault></w:docDefaults>
+           <w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:rPr><w:rFonts w:eastAsia="SimHei"/></w:rPr></w:style>"#,
+    );
+    let styles = parse_styles(&sx, &Theme::default());
+    assert_eq!(styles.defaults.size_hp, Some(26));
+    assert_eq!(styles.defaults.font_ascii.as_deref(), Some("Arial"));
+    assert_eq!(styles.defaults.font_ea.as_deref(), Some("等线"));
+    let resolved = styles.resolve("Normal");
+    assert_eq!(resolved.font_ascii.as_deref(), Some("Arial"));
+    assert_eq!(resolved.font_ea.as_deref(), Some("SimHei"));
 }
