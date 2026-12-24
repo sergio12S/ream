@@ -1001,6 +1001,17 @@ fn justify_line(line: &mut RawLine, avail: f32) {
     line.width = avail;
 }
 
+/// Header/footer slot index: 1 first page (`titlePg` and document page 0), 2 even pages, 0 default.
+fn hf_slot(title_pg: bool, even_odd: bool, page_idx: usize) -> usize {
+    if title_pg && page_idx == 0 {
+        1
+    } else if even_odd && (page_idx + 1).is_multiple_of(2) {
+        2
+    } else {
+        0
+    }
+}
+
 /// Line spacing of a paragraph, as declared by `w:spacing`.
 #[derive(Clone, Copy, PartialEq)]
 enum Spacing {
@@ -1060,6 +1071,12 @@ struct Ctx {
     default_tab: f32,
     /// Compatibility mode from `settings.xml`; 15+ switches `tblInd` to border-based placement.
     compat_mode: u32,
+    /// Header line-box bottom y (from page bottom) per section and slot (0 default, 1 first, 2 even); `INFINITY` when unset.
+    hdr_bottom: Vec<[f32; 3]>,
+    /// `w:titlePg` of the current section.
+    sec_title_pg: bool,
+    /// Document `w:evenAndOddHeaders` setting.
+    even_odd: bool,
     /// Page geometry of the current section.
     setup: PageSetup,
     /// Current section index.
@@ -1111,14 +1128,30 @@ impl Ctx {
         }
     }
 
+    /// Body starts at `pgMar.top` or below the active header's line-box bottom, whichever is lower on the page.
+    fn recalc_top(&mut self) {
+        if self.hdr_bottom.is_empty() {
+            return;
+        }
+        let base = self.setup.height - self.setup.margin_top;
+        let slots = self
+            .hdr_bottom
+            .get(self.sec)
+            .copied()
+            .unwrap_or([f32::INFINITY; 3]);
+        let slot = hf_slot(self.sec_title_pg, self.even_odd, self.pages.len());
+        self.top = base.min(slots[slot]);
+    }
+
     /// Switch section and replace page geometry. `fresh` starts a new page, so the cursor returns to the new text-area top.
     fn enter_section(&mut self, s: &Section, idx: usize, fresh: bool) {
         let page = &s.page;
         self.setup = *page;
         self.body_w = page.body_width();
-        self.top = page.height - page.margin_top;
         self.bottom = page.margin_bottom;
         self.sec = idx;
+        self.sec_title_pg = s.title_pg;
+        self.recalc_top();
         if fresh {
             self.y = self.top;
             self.pending_after = 0.0;
@@ -1135,6 +1168,7 @@ impl Ctx {
             sec: self.sec,
         });
         self.stats.pages += 1;
+        self.recalc_top();
         self.y = self.top;
         self.pending_after = 0.0;
     }
@@ -2874,6 +2908,82 @@ pub fn layout(
     let descent: Vec<f32> = fonts.metrics.iter().map(|m| -m.descender).collect();
     let base_lh = fonts.base_lh.clone();
 
+    // Lay out blocks at the given top cursor y; used for header/footer regions outside body margins.
+    let region = |blocks: &[Block],
+                  y0: f32,
+                  nums: (usize, usize),
+                  pw: f32,
+                  setup: &PageSetup|
+     -> (Vec<Line>, Vec<PlacedImage>, f32) {
+        let mut c = Ctx {
+            pages: Vec::new(),
+            lines: Vec::new(),
+            rects: Vec::new(),
+            images: Vec::new(),
+            y: y0,
+            top: y0,
+            bottom: 0.0,
+            ascent: ascent.clone(),
+            descent: descent.clone(),
+            body_w: pw,
+            base_lh: base_lh.clone(),
+            spacing: Spacing::Auto,
+            stats: Stats::default(),
+            default_tab: doc.default_tab,
+            compat_mode: doc.compat_mode,
+            hdr_bottom: Vec::new(),
+            sec_title_pg: false,
+            even_odd: false,
+            setup: *setup,
+            sec: 0,
+            prev_style: None,
+            pending_after: 0.0,
+            links: Links::default(),
+            anchors: Vec::new(),
+            page_refs: page_refs.clone(),
+            fn_cache: HashMap::new(),
+            fn_page: Vec::new(),
+            fn_carry: Vec::new(),
+            fn_size: 0.0,
+        };
+        layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[]);
+        let end_y = c.y;
+        let (p, _) = c.finish();
+        let mut lines = Vec::new();
+        let mut images = Vec::new();
+        for x in p {
+            lines.extend(x.lines);
+            images.extend(x.images);
+        }
+        // Header and footer links would index into the body table; drop them instead of mapping wrongly.
+        for l in &mut lines {
+            for g in &mut l.glyphs {
+                g.link = u16::MAX;
+            }
+        }
+        (lines, images, end_y)
+    };
+
+    // Header line-box bottoms from each page bottom, so low headers push body text below them.
+    let mut hdr_bottom = Vec::with_capacity(doc.sections.len());
+    for sec in &doc.sections {
+        let setup = sec.page;
+        let mut slots = [f32::INFINITY; 3];
+        for (slot_i, part) in sec.header_slot.iter().enumerate() {
+            if let Some(k) = part.and_then(|k| doc.headers.get(k)) {
+                let (_, _, end_y) = region(
+                    k.blocks.as_slice(),
+                    setup.height - setup.header_dist,
+                    (1, 1),
+                    setup.body_width(),
+                    &setup,
+                );
+                slots[slot_i] = end_y;
+            }
+        }
+        hdr_bottom.push(slots);
+    }
+
     let first = doc.sections.first().map(|s| s.page).unwrap_or_default();
     let mut ctx = Ctx {
         pages: Vec::new(),
@@ -2905,6 +3015,9 @@ pub fn layout(
         },
         default_tab: doc.default_tab,
         compat_mode: doc.compat_mode,
+        hdr_bottom,
+        sec_title_pg: doc.sections.first().map(|s| s.title_pg).unwrap_or(false),
+        even_odd: doc.even_odd,
         setup: first,
         sec: 0,
         prev_style: None,
@@ -2921,6 +3034,8 @@ pub fn layout(
             10.0
         },
     };
+    ctx.recalc_top();
+    ctx.y = ctx.top;
     if !doc.footnotes.is_empty() {
         wrap_footnotes(&mut ctx, &doc.footnotes, &fonts, default_pt);
     }
@@ -2940,69 +3055,12 @@ pub fn layout(
 
     // Lay out the header and footer once at the section body width, then copy to every page of the section.
     let total = pages.len();
-    let region = |blocks: &[Block],
-                  y0: f32,
-                  nums: (usize, usize),
-                  pw: f32,
-                  setup: &PageSetup|
-     -> (Vec<Line>, Vec<PlacedImage>) {
-        let mut c = Ctx {
-            pages: Vec::new(),
-            lines: Vec::new(),
-            rects: Vec::new(),
-            images: Vec::new(),
-            y: y0,
-            top: y0,
-            bottom: 0.0,
-            ascent: ascent.clone(),
-            descent: descent.clone(),
-            body_w: pw,
-            base_lh: base_lh.clone(),
-            spacing: Spacing::Auto,
-            stats: Stats::default(),
-            default_tab: doc.default_tab,
-            compat_mode: doc.compat_mode,
-            setup: *setup,
-            sec: 0,
-            prev_style: None,
-            pending_after: 0.0,
-            links: Links::default(),
-            anchors: Vec::new(),
-            page_refs: page_refs.clone(),
-            fn_cache: HashMap::new(),
-            fn_page: Vec::new(),
-            fn_carry: Vec::new(),
-            fn_size: 0.0,
-        };
-        layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[]);
-        let (p, _) = c.finish();
-        let mut lines = Vec::new();
-        let mut images = Vec::new();
-        for x in p {
-            lines.extend(x.lines);
-            images.extend(x.images);
-        }
-        // Header and footer links would index into the body table; drop them instead of mapping wrongly.
-        for l in &mut lines {
-            for g in &mut l.glyphs {
-                g.link = u16::MAX;
-            }
-        }
-        (lines, images)
-    };
-
     // Header lines keep the spacing produced inside the header box; footer bottom sits at footer_dist.
     let asc = ascent.first().copied().unwrap_or(0.75);
     let gap = (base_lh.first().copied().unwrap_or(1.0) - 1.0) / 2.0;
     // First uses first only with `titlePg`; even pages use even only with document-level `evenAndOddHeaders`.
     let pick = |slots: [Option<usize>; 3], title_pg: bool, i: usize| -> Option<usize> {
-        if title_pg && i == 0 {
-            return slots[1];
-        }
-        if doc.even_odd && (i + 1).is_multiple_of(2) {
-            return slots[2];
-        }
-        slots[0]
+        slots[hf_slot(title_pg, doc.even_odd, i)]
     };
     for (i, p) in pages.iter_mut().enumerate() {
         let nums = (i + 1, total);
@@ -3010,7 +3068,7 @@ pub fn layout(
         let pw = setup.body_width();
         let sec = doc.sections.get(p.sec);
         if let Some(k) = sec.and_then(|s| pick(s.header_slot, s.title_pg, i)) {
-            let (ls, im) = region(
+            let (ls, im, _) = region(
                 doc.headers[k].blocks.as_slice(),
                 setup.height - setup.header_dist,
                 nums,
@@ -3022,7 +3080,7 @@ pub fn layout(
             p.images.extend(im);
         }
         if let Some(k) = sec.and_then(|s| pick(s.footer_slot, s.title_pg, i)) {
-            let (mut ls, im) = region(doc.footers[k].blocks.as_slice(), 0.0, nums, pw, &setup);
+            let (mut ls, im, _) = region(doc.footers[k].blocks.as_slice(), 0.0, nums, pw, &setup);
             let low = ls.iter().map(|l| l.baseline).fold(f32::MAX, f32::min);
             if low != f32::MAX {
                 let size = ls

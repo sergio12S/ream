@@ -8,7 +8,7 @@
 
 Motor de diagramação em Rust puro, subconjuntador TrueType/CFF e gerador PDF 1.7 — sem Office, LibreOffice ou navegador.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-828.5%20KiB-blue)](#medições) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-829.5%20KiB-blue)](#medições) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | **Português (BR)**
@@ -19,7 +19,7 @@ Motor de diagramação em Rust puro, subconjuntador TrueType/CFF e gerador PDF 1
 
 ---
 
-O Ream converte `.docx` em PDF 1.7 a partir de um único binário reduzido de **848,384 B (828.5 KiB)**. Leitura do contêiner, cascata de estilos, resolução de fontes, layout, subsetting e gravação PDF ficam em `ream-core`, que usa **4 crates diretos** (`zip` apenas com `deflate`, `quick-xml`, `ttf-parser` e `miniz_oxide`; 16 crates externos na árvore normal de dependências). Com `unsafe_code = "forbid"` em todo o workspace e iteração ordenada (`BTreeSet`/`BTreeMap`), conversões repetidas da mesma entrada com as mesmas fontes geram PDFs byte a byte idênticos.
+O Ream converte `.docx` em PDF 1.7 a partir de um único binário reduzido de **849,408 B (829.5 KiB)**. Leitura do contêiner, cascata de estilos, resolução de fontes, layout, subsetting e gravação PDF ficam em `ream-core`, que usa **4 crates diretos** (`zip` apenas com `deflate`, `quick-xml`, `ttf-parser` e `miniz_oxide`; 16 crates externos na árvore normal de dependências). Com `unsafe_code = "forbid"` em todo o workspace e iteração ordenada (`BTreeSet`/`BTreeMap`), conversões repetidas da mesma entrada com as mesmas fontes geram PDFs byte a byte idênticos.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -102,8 +102,8 @@ Exemplo de saída de uma única execução (cada comando imprime uma linha com c
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=181.2ms(scan=6.3,read=117.1) parse=9.9ms layout=41.7ms
-  subset=4.2ms write=22.6ms total=265.5ms
+  font=91444 bytes pdf=92223 bytes  load=171.7ms(scan=6.0,read=113.7) parse=8.7ms layout=9.9ms
+  subset=2.7ms write=24.0ms total=224.3ms
 ```
 
 ### Uso como biblioteca
@@ -137,30 +137,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Métrica | Medido | Método |
 |---|---|---|
-| Binário de release reduzido | 848,384 B (828.5 KiB) | `cargo build --release` no Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Binário de release reduzido | 849,408 B (829.5 KiB) | `cargo build --release` no Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Crates normais diretos / externos | 4 / 16 | `cargo tree -p ream-core --edges normal` (excluindo o próprio `ream-core`) |
 | Pico de memória residente (`zh-10p`) | 145.9 MB | Máximo de `PeakWorkingSetSize` ao longo de 4 execuções de aquecimento e 10 medidas em `zh-10p`, fontes padrão; inclui faces bold/itálico pré-carregadas |
-| Tempo de relógio do processo (18 amostras manuais) | 195.3–264.5 ms | Mediana do tempo real de processo por amostra em 10 execuções após 4 de aquecimento, incluindo criação e saída do processo |
+| Tempo de relógio do processo (18 amostras manuais) | 195.4–253.4 ms | Mediana do tempo real de processo por amostra em 10 execuções após 4 de aquecimento, incluindo criação e saída do processo |
 | Razão de bytes `pdf` / `docx` (mediana / total) | 0.47 / 0.63 | Razão de bytes `pdf/docx` sobre os 115 arquivos válidos do corpus (mediana e total); razão máxima por arquivo 4.80 |
 
 ### Tempos por etapa
 
 | Amostra | Páginas / glifos | Carga (leit.), ms | Parse, ms | Diagram., ms | Subconj., ms | Escrita, ms | Total, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 173.8 (112.8) | 9.4 | 10.7 | 3 | 23.1 | **232.4** |
-| `zh-toc` | 7 / 5,600 | 165.1 (17.2) | 3.2 | 3.3 | 0.7 | 5.3 | **184.3** |
-| `zh-sections` | 5 / 2,349 | 175.5 (116.2) | 9.2 | 0.95 | 0.5 | 2.6 | **195.9** |
-| `zh-table` | 2 / 1,067 | 170.8 (112.1) | 9.2 | 1 | 0.85 | 3.5 | **192.2** |
-| `zh-sample` | 1 / 898 | 156.4 (10.0) | 0.6 | 0.45 | 2.95 | 9.8 | **174.9** |
+| `zh-10p` | 14 / 12,572 | 173.7 (114.4) | 8.9 | 9.85 | 2.9 | 22.4 | **225.2** |
+| `zh-toc` | 7 / 5,600 | 165.1 (17.4) | 3.6 | 3.45 | 0.7 | 5.0 | **183.9** |
+| `zh-sections` | 5 / 2,349 | 176.6 (116.5) | 9.3 | 1 | 0.4 | 4.4 | **197.9** |
+| `zh-table` | 2 / 1,067 | 171.2 (112.1) | 8.9 | 1.1 | 0.9 | 3.6 | **192.8** |
+| `zh-sample` | 1 / 898 | 158.8 (10.2) | 0.6 | 0.55 | 2.9 | 9.9 | **177.8** |
 
-Mediana de 10 execuções medidas após 4 de aquecimento no Windows com resolução padrão de fontes (sem `--font`). O carregamento das fontes domina o tempo: `load` inclui a leitura do índice de fontes e dos arquivos de face, e os parênteses mostram só a leitura de disco. O layout puro do `zh-10p` (14 páginas) leva 10.7 ms. `total` é o tempo total do motor e inclui também a cobertura de fontes e a resolução de slots de caracteres não listados em colunas próprias.
+Mediana de 10 execuções medidas após 4 de aquecimento no Windows com resolução padrão de fontes (sem `--font`). O carregamento das fontes domina o tempo: `load` inclui a leitura do índice de fontes e dos arquivos de face, e os parênteses mostram só a leitura de disco. O layout puro do `zh-10p` (14 páginas) leva 9.85 ms. `total` é o tempo total do motor e inclui também a cobertura de fontes e a resolução de slots de caracteres não listados em colunas próprias.
 
 ### Fidelidade ao Word e corpus
 
 | Conjunto | Resultado |
 |---|---|
 | Conjunto manual (18 amostras com PDF de referência do Word) | 18/18 contagens de páginas iguais às do Word; sobreposição média por página de caracteres não brancos **100.00%** (18/18 documentos com 100.00% em todas as páginas) |
-| Corpus público (128 arquivos Apache POI / ClusterFuzz) | **115** convertidos para PDFs válidos (`pdf-fail=0`, zero pânicos); **13** arquivos ClusterFuzz malformados rejeitados na análise de EOCD/CDFH do ZIP; **162.1 ms** de tempo médio de motor por arquivo |
+| Corpus público (128 arquivos Apache POI / ClusterFuzz) | **115** convertidos para PDFs válidos (`pdf-fail=0`, zero pânicos); **13** arquivos ClusterFuzz malformados rejeitados na análise de EOCD/CDFH do ZIP; **161.3 ms** de tempo médio de motor por arquivo |
 | Subconjunto do corpus com PDF do Word (15 documentos) | **15/15** contagens de páginas iguais às do Word; sobreposição média de caracteres por documento **99.08%** (`55966` fica em 90.98% devido à forma como a interface do Word desenha o segundo controle `w:showingPlcHdr`; ver Known gaps) |
 | `bug65649` (15 `sectPr`, 21 tabelas) | **177/177** páginas; `ЛОКАЛЬНАЯ СМЕТА № 1–5` começam nas páginas exatas do Word (22, 35, 53, 70, 78) e a n.º 6 começa na página 87 (Word: 88); sobreposição média por página **95.28%** |
 | Determinismo da saída (SHA-256 do PDF) | **18/18** com o mesmo SHA-256 em duas execuções consecutivas com fontes padrão |
@@ -219,11 +219,10 @@ A altura da linha depende apenas das métricas da fonte e de `w:spacing`, sem de
 | Notas de rodapé em tabelas | Referências de notas de rodapé dentro de células de tabela não entram na área de notas de rodapé da página. |
 | Controles de conteúdo com texto de espaço reservado (`w:sdt`) | Controles com `w:showingPlcHdr` desenham seus runs `sdtContent` armazenados. Em `55966`, a exportação PDF da interface do Word repete o texto do primeiro controle dentro do segundo (que contém `<w:br/>` e não tem o estilo `PlaceholderText`) e omite a quebra de linha em vez de desenhar a segunda linha armazenada (correspondência de 1/1 página, sobreposição de 90.98%). |
 | Larguras de coluna | Em tabelas manuais de largura fixa (`zh-table`, `zh-table2`), as bordas verticais ficam a menos de 0.15 pt do Word; o posicionamento de `tblInd` por modo de compatibilidade e `w:jc` deixa as bordas de `bug65649` página 100 a 0.18–0.33 pt do Word e as bordas externas de tabelas centralizadas a até 0.12 pt. O ajuste automático ao conteúdo (`tblLayout="auto"`) não é modelado: as colunas vêm de `tblGrid` e `tcW`, ou de uma divisão igual de `tblW` (ou da largura do corpo) sem `tblGrid`. |
-| Linha de base do rodapé | Nas amostras de referência com cabeçalho e rodapé, as linhas de base dos rodapés diferem do Word em 0.64–0.83 pt (diferença de y a partir do topo da página, Ream menos Word: `zh-header` +0.64 pt, `zh-sections` +0.81 pt, `zh-first-even` −0.78 pt); as de `zh-toc` diferem em 0.08–0.16 pt. |
+| Linha de base do rodapé | As linhas de base dos rodapés ficam a até 0.83 pt do Word (diferença de y a partir do topo da página, Ream menos Word: `zh-header` +0.64 pt, `zh-sections` +0.81–0.83 pt, `zh-first-even` −0.78 pt). |
 | Marcas d'água e formas em cabeçalhos | Ignorados em vez de desenhados. |
 | Texto bidirecional e conformação complexa | Os caracteres mantêm a ordem do documento; texto em árabe e escrita indiana não é unido nem reordenado. |
 | `vMerge` dividido entre páginas | Fatias de `vMerge` atravessando quebra são colocadas pelo espaço restante, sem layout específico de continuação. |
-| Início do corpo abaixo de cabeçalhos baixos | Quando `pgMar.top` de uma seção cai dentro da extensão vertical do cabeçalho, o Word empurra a primeira linha do corpo para baixo do cabeçalho, enquanto o Ream começa em `pgMar.top` (`zh-sections` página 3, `pgMar.top` 40 pt, linha de base do cabeçalho 49.20 pt: primeira linha de base do corpo no Word 67.22 pt, no Ream 53.18 pt). |
 
 ## Contribuir
 

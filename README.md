@@ -8,7 +8,7 @@
 
 Pure-Rust layout engine, TrueType/CFF subsetter and PDF 1.7 writer — no Office, LibreOffice or browser runtime.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-828.5%20KiB-blue)](#benchmarks) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-829.5%20KiB-blue)](#benchmarks) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](Cargo.toml)
 
 **English** | [简体中文](docs/i18n/README.zh-CN.md) | [繁體中文](docs/i18n/README.zh-TW.md) | [日本語](docs/i18n/README.ja.md) | [한국어](docs/i18n/README.ko.md)<br>
 [Español](docs/i18n/README.es.md) | [Français](docs/i18n/README.fr.md) | [Deutsch](docs/i18n/README.de.md) | [Русский](docs/i18n/README.ru.md) | [Português (BR)](docs/i18n/README.pt-BR.md)
@@ -19,7 +19,7 @@ Pure-Rust layout engine, TrueType/CFF subsetter and PDF 1.7 writer — no Office
 
 ---
 
-Ream converts `.docx` to PDF 1.7 from a single stripped binary of **848,384 B (828.5 KiB)**. Container parsing, style cascade, font resolution, layout, subsetting and PDF writing live in `ream-core`, which links **4 direct crates** (`zip` with only `deflate` enabled, `quick-xml`, `ttf-parser`, `miniz_oxide`; 16 external crates in the normal dependency tree). Workspace-wide `unsafe_code = "forbid"` and ordered (`BTreeSet`/`BTreeMap`) iteration make repeated conversions of the same input with the same fonts byte-identical.
+Ream converts `.docx` to PDF 1.7 from a single stripped binary of **849,408 B (829.5 KiB)**. Container parsing, style cascade, font resolution, layout, subsetting and PDF writing live in `ream-core`, which links **4 direct crates** (`zip` with only `deflate` enabled, `quick-xml`, `ttf-parser`, `miniz_oxide`; 16 external crates in the normal dependency tree). Workspace-wide `unsafe_code = "forbid"` and ordered (`BTreeSet`/`BTreeMap`) iteration make repeated conversions of the same input with the same fonts byte-identical.
 
 ![Word vs Ream on page 1 of zh-10p](docs/assets/preview-word-vs-ream.png)
 
@@ -102,8 +102,8 @@ Single-run example output (each command prints one statistics line with output c
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92223 bytes  load=181.2ms(scan=6.3,read=117.1) parse=9.9ms layout=41.7ms
-  subset=4.2ms write=22.6ms total=265.5ms
+  font=91444 bytes pdf=92223 bytes  load=171.7ms(scan=6.0,read=113.7) parse=8.7ms layout=9.9ms
+  subset=2.7ms write=24.0ms total=224.3ms
 ```
 
 ### Library
@@ -137,30 +137,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Metric | Measured | Basis |
 |---|---|---|
-| Stripped release binary | 848,384 B (828.5 KiB) | `cargo build --release` on Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Stripped release binary | 849,408 B (829.5 KiB) | `cargo build --release` on Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Direct / external normal crates | 4 / 16 | `cargo tree -p ream-core --edges normal` (excluding `ream-core` itself) |
 | Peak resident memory (`zh-10p`) | 145.9 MB | Max `PeakWorkingSetSize` over 4 warm-up and 10 measured runs on `zh-10p`, default fonts; includes preloaded bold/italic variant faces |
-| Process wall time (18 manual samples) | 195.3–264.5 ms | Median process wall time per sample over 10 runs after 4 warm-up runs, including process spawn and exit |
+| Process wall time (18 manual samples) | 195.4–253.4 ms | Median process wall time per sample over 10 runs after 4 warm-up runs, including process spawn and exit |
 | Output `pdf` / input `docx` byte ratio (median / total) | 0.47 / 0.63 | Byte ratio `pdf/docx` over the 115 valid converted corpus files (median and total); max per-file ratio 4.80 |
 
 ### Stage timings
 
 | Sample | Pages / glyphs | Load (read), ms | Parse, ms | Layout, ms | Subset, ms | Write, ms | Total, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 173.8 (112.8) | 9.4 | 10.7 | 3 | 23.1 | **232.4** |
-| `zh-toc` | 7 / 5,600 | 165.1 (17.2) | 3.2 | 3.3 | 0.7 | 5.3 | **184.3** |
-| `zh-sections` | 5 / 2,349 | 175.5 (116.2) | 9.2 | 0.95 | 0.5 | 2.6 | **195.9** |
-| `zh-table` | 2 / 1,067 | 170.8 (112.1) | 9.2 | 1 | 0.85 | 3.5 | **192.2** |
-| `zh-sample` | 1 / 898 | 156.4 (10.0) | 0.6 | 0.45 | 2.95 | 9.8 | **174.9** |
+| `zh-10p` | 14 / 12,572 | 173.7 (114.4) | 8.9 | 9.85 | 2.9 | 22.4 | **225.2** |
+| `zh-toc` | 7 / 5,600 | 165.1 (17.4) | 3.6 | 3.45 | 0.7 | 5.0 | **183.9** |
+| `zh-sections` | 5 / 2,349 | 176.6 (116.5) | 9.3 | 1 | 0.4 | 4.4 | **197.9** |
+| `zh-table` | 2 / 1,067 | 171.2 (112.1) | 8.9 | 1.1 | 0.9 | 3.6 | **192.8** |
+| `zh-sample` | 1 / 898 | 158.8 (10.2) | 0.6 | 0.55 | 2.9 | 9.9 | **177.8** |
 
-Median of 10 measured runs after 4 warm-up runs on Windows with default font resolution (no `--font`). Font loading dominates the pipeline: `load` includes font index and face reads, and disk-read time alone appears in parentheses. Layout itself takes 10.7 ms on the 14-page `zh-10p`. `total` is total engine time and also includes font coverage and character-slot resolution not shown in separate columns.
+Median of 10 measured runs after 4 warm-up runs on Windows with default font resolution (no `--font`). Font loading dominates the pipeline: `load` includes font index and face reads, and disk-read time alone appears in parentheses. Layout itself takes 9.85 ms on the 14-page `zh-10p`. `total` is total engine time and also includes font coverage and character-slot resolution not shown in separate columns.
 
 ### Word fidelity and corpus
 
 | Suite | Result |
 |---|---|
 | Manual suite (18 samples with Word reference PDFs) | 18/18 page counts match Word; mean per-page non-whitespace character overlap **100.00%** (18/18 documents at 100.00% on every page) |
-| Public corpus (128 Apache POI / ClusterFuzz files) | **115** converted to valid PDFs (`pdf-fail=0`, zero panics); **13** malformed ClusterFuzz archives rejected at ZIP EOCD/CDFH parsing; **162.1 ms** mean engine time per converted file |
+| Public corpus (128 Apache POI / ClusterFuzz files) | **115** converted to valid PDFs (`pdf-fail=0`, zero panics); **13** malformed ClusterFuzz archives rejected at ZIP EOCD/CDFH parsing; **161.3 ms** mean engine time per converted file |
 | Corpus subset with Word reference PDFs (15 documents) | **15/15** page counts match Word; mean per-document character overlap **99.08%** (`55966` scores 90.98% due to Word's GUI rendering of a second `w:showingPlcHdr` control; see Known gaps) |
 | `bug65649` (15 `sectPr`, 21 tables) | **177/177** pages; `ЛОКАЛЬНАЯ СМЕТА № 1–5` start on Word's exact pages (22, 35, 53, 70, 78) and № 6 starts on page 87 (Word: 88); mean per-page character overlap **95.28%** |
 | Deterministic output (`sha256` of generated PDFs) | **18/18** byte-identical SHA-256 across consecutive runs with default fonts |
@@ -219,11 +219,10 @@ Line height is computed from font metrics and `w:spacing`, independent of any re
 | Footnotes inside tables | Footnote references inside table cells are not attached to the page footnote area. |
 | Placeholder content controls (`w:sdt`) | Controls marked `w:showingPlcHdr` render their stored `sdtContent` runs. On `55966`, Word's GUI export repeats the preceding control's text inside the second control (which contains `<w:br/>` and lacks the `PlaceholderText` style) and drops the line break instead of drawing the stored second line (90.98% character overlap on a 1/1 page match). |
 | Table column widths | Manual fixed-width tables (`zh-table`, `zh-table2`) place vertical borders within 0.15 pt of Word; `tblInd` placement and `w:jc` alignment put `bug65649` page 100 borders at 0.18–0.33 pt from Word and centered-table outer borders within 0.12 pt. Content-based auto-fit (`tblLayout="auto"`) is not modelled: columns come from `tblGrid` and `tcW`, or an equal split of `tblW` (or body width) when `tblGrid` is absent. |
-| Footer baseline | Footer baselines sit 0.64–0.83 pt from Word's on header/footer reference fixtures (page-top y difference, Ream minus Word: `zh-header` +0.64 pt, `zh-sections` +0.81 pt, `zh-first-even` −0.78 pt); `zh-toc` footers differ by 0.08–0.16 pt. |
+| Footer baseline | Footer baselines sit within 0.83 pt of Word's (page-top y difference, Ream minus Word: `zh-header` +0.64 pt, `zh-sections` +0.81–0.83 pt, `zh-first-even` −0.78 pt). |
 | Watermarks and header shapes | Skipped rather than rendered. |
 | Bidirectional text and complex shaping | Characters keep document order; Arabic and Indic text is neither joined nor reordered. |
 | Oversized merged cells across pages | `vMerge` slices crossing a page break are placed per remaining space rather than using a dedicated continuation layout. |
-| Body start below low headers | When a section's `pgMar.top` lies inside the header's vertical extent, Word pushes the first body line below the header, whereas Ream starts at `pgMar.top` (`zh-sections` page 3, `pgMar.top` 40 pt, header baseline 49.20 pt: Word first body baseline 67.22 pt, Ream 53.18 pt). |
 
 ## Contributing
 
