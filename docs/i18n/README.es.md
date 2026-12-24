@@ -102,8 +102,8 @@ Ejemplo de salida de una sola ejecución (cada comando imprime una línea con re
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92285 bytes  load=176.7ms(scan=6.9,read=111.1) parse=11.9ms layout=13.0ms
-  subset=3.2ms write=50.9ms total=262.8ms
+  font=91444 bytes pdf=92223 bytes  load=155.9ms(scan=6.0,read=97.5) parse=8.5ms layout=9.3ms
+  subset=2.8ms write=21.5ms total=204.3ms
 ```
 
 ### Uso como biblioteca
@@ -140,28 +140,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | Binario de lanzamiento | 847,360 B (827.5 KiB) | `cargo build --release` en Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Crates normales directos / externos | 4 / 16 | `cargo tree -p ream-core --edges normal` (sin contar `ream-core`) |
 | Pico de memoria residente (`zh-10p`) | 145.9 MB | Máximo `PeakWorkingSetSize` durante 4 ejecuciones de calentamiento y 10 medidas en `zh-10p`, fuentes predeterminadas; incluye caras en negrita/cursiva precargadas |
-| Tiempo de reloj del proceso (18 muestras manuales) | 219.2–269.6 ms | Mediana del tiempo real de proceso por muestra en 10 ejecuciones tras 4 de calentamiento, incluidos creación y salida del proceso |
+| Tiempo de reloj del proceso (18 muestras manuales) | 175.4–230.5 ms | Mediana del tiempo real de proceso por muestra en 10 ejecuciones tras 4 de calentamiento, incluidos creación y salida del proceso |
 | Proporción de bytes `pdf` / `docx` (mediana / total) | 0.47 / 0.63 | Relación de bytes `pdf/docx` en los 115 archivos válidos del corpus (mediana y total); relación máxima por archivo 4.80 |
 
 ### Tiempos por etapa
 
 | Muestra | Páginas / glifos | Carga (lect.), ms | Parseo, ms | Composic., ms | Subconj., ms | Escrit., ms | Total, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 175.6 (112.1) | 9.8 | 10.85 | 3.15 | 23.4 | **235.7** |
-| `zh-toc` | 7 / 5,600 | 178.2 (18.4) | 3.5 | 3.4 | 0.7 | 5.3 | **196.9** |
-| `zh-sections` | 5 / 2,349 | 207.2 (136.7) | 10.3 | 1.05 | 0.5 | 5.1 | **231.9** |
-| `zh-table` | 2 / 1,067 | 180.4 (115.0) | 9.6 | 1.1 | 0.85 | 3.4 | **202.1** |
-| `zh-sample` | 1 / 898 | 170.5 (12.2) | 0.7 | 0.45 | 3.2 | 11.0 | **194.0** |
+| `zh-10p` | 14 / 12,572 | 155.1 (98.3) | 9.1 | 9.45 | 2.75 | 21.7 | **203.8** |
+| `zh-toc` | 7 / 5,600 | 150.4 (16.4) | 3.1 | 3.3 | 0.7 | 5.0 | **167.6** |
+| `zh-sections` | 5 / 2,349 | 158.9 (102.0) | 9.0 | 0.9 | 0.5 | 2.8 | **178.2** |
+| `zh-table` | 2 / 1,067 | 154.7 (97.7) | 8.9 | 1.1 | 0.8 | 3.4 | **174.8** |
+| `zh-sample` | 1 / 898 | 141.0 (10.2) | 0.6 | 0.4 | 2.9 | 9.7 | **159.3** |
 
-Mediana de 10 ejecuciones medidas tras 4 de calentamiento en Windows con resolución predeterminada de fuentes (sin `--font`). La carga de fuentes domina el tiempo: `load` incluye la lectura del índice de fuentes y de los archivos de cara, y entre paréntesis figura solo la lectura de disco. La maquetación de `zh-10p` (14 páginas) toma 10.85 ms. `total` es el tiempo total del motor e incluye también la cobertura de fuentes y la asignación de ranuras de caracteres que no tienen columna propia.
+Mediana de 10 ejecuciones medidas tras 4 de calentamiento en Windows con resolución predeterminada de fuentes (sin `--font`). La carga de fuentes domina el tiempo: `load` incluye la lectura del índice de fuentes y de los archivos de cara, y entre paréntesis figura solo la lectura de disco. La maquetación de `zh-10p` (14 páginas) toma 9.45 ms. `total` es el tiempo total del motor e incluye también la cobertura de fuentes y la asignación de ranuras de caracteres que no tienen columna propia.
 
 ### Fidelidad respecto a Word y corpus
 
 | Conjunto | Resultado |
 |---|---|
 | Conjunto manual (18 muestras con PDF de referencia de Word) | 18/18 recuentos de páginas coinciden con Word; solapamiento medio por página de caracteres no blancos **100.00%** (18/18 documentos al 100.00% en todas las páginas) |
-| Corpus público (128 archivos de Apache POI / ClusterFuzz) | **115** convertidos a PDF válidos (`pdf-fail=0`, cero pánicos); **13** archivos ClusterFuzz malformados rechazados en el análisis EOCD/CDFH del ZIP; **178.6 ms** de tiempo medio de motor por archivo |
-| Subconjunto del corpus con PDF de Word (15 documentos) | **15/15** recuentos de páginas coinciden con Word; solapamiento medio de caracteres por documento **99.08%** (`55966` obtiene 90.98% por la sustitución de texto provisional de `w:showingPlcHdr` en la exportación de Word; véase Known gaps) |
+| Corpus público (128 archivos de Apache POI / ClusterFuzz) | **115** convertidos a PDF válidos (`pdf-fail=0`, cero pánicos); **13** archivos ClusterFuzz malformados rechazados en el análisis EOCD/CDFH del ZIP; **144.7 ms** de tiempo medio de motor por archivo |
+| Subconjunto del corpus con PDF de Word (15 documentos) | **15/15** recuentos de páginas coinciden con Word; solapamiento medio de caracteres por documento **99.08%** (`55966` obtiene 90.98% por el modo en que la interfaz de Word dibuja el segundo control `w:showingPlcHdr`; véase Known gaps) |
 | `bug65649` (15 `sectPr`, 21 tablas) | **177/177** páginas; `ЛОКАЛЬНАЯ СМЕТА № 1–5` empiezan en las mismas páginas que Word (22, 35, 53, 70, 78) y la n.º 6 empieza en la página 87 (Word: 88); solapamiento medio por página **95.28 %** |
 | Determinismo de salida (SHA-256 del PDF) | **18/18** con el mismo SHA-256 en dos ejecuciones consecutivas con fuentes predeterminadas |
 
@@ -209,7 +209,7 @@ La altura de línea se calcula solo a partir de las métricas de la fuente y `w:
 - **`docGrid` (`type="lines"`)**: `snap` redondea al siguiente `linePitch` entero. Con retícula de 18 pt y SimSun de 11 pt, interlineado simple, 1.5 y doble avanzan 18, 27 y 36 pt; Microsoft YaHei de 10.5 pt en retícula de 15.55 pt ocupa dos pasos (31.1 pt) en los tres casos. Un `docGrid` con `linePitch` pero sin `w:type` no ajusta.
 - **Saltos de página**: el control de viudas y huérfanas conserva al menos dos líneas a ambos lados del salto. `w:keepLines` traslada el párrafo entero a la página siguiente si cabe en una sola página; `w:keepNext` une la última línea del párrafo con la primera del siguiente bloque, con predicción de cadena cuando el siguiente párrafo, por sus propias reglas `keepNext` o de viudas, no colocaría ninguna línea en la página actual (la comprobación par a par evita que documentos con `keepNext` en casi todos los párrafos se vacíen en cascada). En una misma página los párrafos contiguos se separan por `max(prev.after, next.before)`.
 - **Flujo de tablas**: sin `cantSplit` ni `trHeight` `exact`, las filas se dividen al final de la página en límites de línea completos dentro del espacio que queda tras el relleno vertical de celda (una fila entera pasa a la página siguiente salvo que supere una página). Si el primer tramo de una fila en la página no puede colocar al menos una línea en cada celda con líneas pendientes, el tramo entero pasa a la página siguiente en vez de cortar la primera banda de líneas; si una línea supera toda el área de texto se fuerza una línea por celda en cada pasada para que la composición siempre termine. Las filas `tblHeader` iniciales se repiten en cada página. El `before`/`after` y el interlineado de `pPr` del estilo de tabla sustituyen a `docDefaults` salvo que el párrafo o su `pStyle` declare esa propiedad, y el `after` del último párrafo de la celda suma a la altura de fila.
-- **Líderes y líneas base**: `w:leader="dot"` usa una retícula anclada en el origen de página `x=0` con paso `round(advance × 20) / 20` pt, situando cada punto de modo que termine antes del destino. En celdas de tabla, la línea base cae a `max((font_lh + ascent − descent) / 2, ascent)` bajo el borde superior de la caja de línea.
+- **Tabuladores y líneas base**: `w:leader="dot"` coloca puntos sobre una cuadrícula anclada al origen de página `x=0` con paso `round(advance × 20) / 20` pt, usando cada punto que termina antes del destino. Fuera de `docGrid`, el interlineado `auto` sitúa la línea base a `ascent + (font_lh − ascent − descent) / 2` bajo el borde superior del cuadro de línea, de modo que el interlineado múltiple adicional cuelga bajo la línea base; con `docGrid` (`type="lines"`) la caja em se centra en la altura de línea ajustada. Las líneas base de las celdas de tabla se sitúan a `max((font_lh + ascent − descent) / 2, ascent)` bajo el borde superior del cuadro de línea.
 
 ## Diferencias conocidas
 
@@ -217,12 +217,13 @@ La altura de línea se calcula solo a partir de las métricas de la fuente y `w:
 |---|---|
 | Ubicación de secciones en `bug65649` | El total de páginas coincide con Word (177 páginas) y las secciones 1–5 empiezan en las mismas páginas que Word (22, 35, 53, 70, 78), pero la sección 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) empieza en la página 87 en lugar de la 88 de Word (solapamiento medio por página 95.28 %). |
 | Notas al pie dentro de tablas | Las referencias de nota al pie dentro de celdas de tabla no se incorporan a la zona de notas al pie de la página. |
-| Controles de contenido con marcador de posición (`w:sdt`) | Los controles con `w:showingPlcHdr` dibujan sus runs `sdtContent` guardados en lugar de sustituirlos por el texto provisional del glosario; la exportación PDF desde la interfaz de Word sustituye el segundo control de `55966` por su cadena provisional (coincidencia de 1/1 página, solapamiento del 90.98%). |
+| Controles de contenido con marcador de posición (`w:sdt`) | Los controles con `w:showingPlcHdr` dibujan sus runs `sdtContent` guardados. En `55966`, la exportación PDF de la interfaz de Word repite el texto del primer control dentro del segundo (que contiene `<w:br/>` y no tiene el estilo `PlaceholderText`) y omite el salto de línea en lugar de dibujar la segunda línea guardada (coincidencia de 1/1 página, solapamiento del 90.98%). |
 | Anchuras de columna | Las tablas manuales de ancho fijo (`zh-table`, `zh-table2`) sitúan los bordes de columna a menos de 0.11 pt de Word; el autoajuste de columnas al contenido no está implementado y las tablas de ancho automático se calculan con `tblGrid` y `tcW` (desviación de columna de hasta 5.7 pt en `bug65649`, página 100). |
-| Línea base de encabezado | Las líneas base del encabezado quedan 0.02–2.09 pt por encima de las de Word en los ejemplares de referencia (coordenada y desde arriba en Ream frente a Word: `zh-sections` 47.11 frente a 49.20 pt, `zh-header` 52.02 frente a 53.88 pt, `zh-first-even` 43.73 frente a 45.00 pt, `zh-header-logo` 56.50 frente a 56.52 pt); las del pie difieren en 0.64–0.81 pt. |
+| Línea base del pie | En las muestras de referencia con encabezado y pie, las líneas base del pie difieren de las de Word en 0.64–0.83 pt (diferencia de y desde el borde superior, Ream menos Word: `zh-header` +0.64 pt, `zh-sections` +0.81 pt, `zh-first-even` −0.78 pt); las de `zh-toc` difieren en 0.08–0.16 pt. |
 | Marcas de agua y formas en encabezados | Se omiten en lugar de dibujarse. |
 | Texto bidireccional y conformación compleja | Los caracteres conservan el orden del documento; el texto árabe e índico no se une ni se reordena. |
 | `vMerge` dividido entre páginas | Las porciones de `vMerge` entre páginas se colocan según el espacio restante, sin un diseño específico de continuación. |
+| Inicio del cuerpo bajo encabezados bajos | Cuando `pgMar.top` de una sección cae dentro de la extensión vertical del encabezado, Word desplaza la primera línea del cuerpo por debajo del encabezado, mientras que Ream empieza en `pgMar.top` (`zh-sections` página 3, `pgMar.top` 40 pt, línea base del encabezado 49.20 pt: primera línea base del cuerpo en Word 67.22 pt, en Ream 53.18 pt). |
 
 ## Contribuir
 

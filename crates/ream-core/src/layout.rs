@@ -1336,16 +1336,14 @@ impl Ctx {
         } else {
             lh
         };
-        // Height beyond single spacing splits above and below the line box, moving the baseline down by half.
-        // Image lines align to the line box top and take no split gap.
-        // On a line grid Word centres the em box in the pitch, so the first baseline on a page
-        // sits deeper than a plain top margin would put it.
+        // Font half-leading centers the em box inside the natural line height; extra multiple spacing hangs below it.
+        // Image lines take no leading gap.
         let extra = if img_h > 0.0 {
             0.0
         } else if self.setup.grid.is_some() {
             (lh - ascent - descent).max(0.0) * 0.5
         } else {
-            (lh - font_lh).max(0.0) * 0.5
+            (font_lh - ascent - descent).max(0.0) * 0.5
         };
         // Word breaks a page on the text the line actually occupies, not on its spacing:
         // the leading added by multiple spacing hangs into the bottom margin.

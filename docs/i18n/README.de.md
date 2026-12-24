@@ -102,8 +102,8 @@ Beispielausgabe eines einzelnen Laufs (jeder Befehl gibt eine Zeile mit Zählern
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92285 bytes  load=176.7ms(scan=6.9,read=111.1) parse=11.9ms layout=13.0ms
-  subset=3.2ms write=50.9ms total=262.8ms
+  font=91444 bytes pdf=92223 bytes  load=155.9ms(scan=6.0,read=97.5) parse=8.5ms layout=9.3ms
+  subset=2.8ms write=21.5ms total=204.3ms
 ```
 
 ### Als Rust-Bibliothek
@@ -140,28 +140,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | Gestrippte Release-Binärdatei | 847,360 B (827.5 KiB) | `cargo build --release` unter Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Direkte / externe normale Crates | 4 / 16 | `cargo tree -p ream-core --edges normal` (ohne `ream-core` selbst) |
 | Maximaler physischer Speicher (`zh-10p`) | 145.9 MB | Maximaler `PeakWorkingSetSize` über 4 Aufwärm- und 10 Messläufe bei `zh-10p` mit Standardschriften; inklusive vorgeladener Fett/Kursiv-Schnitte |
-| Wanduhrzeit je Prozess (18 manuelle Beispiele) | 219.2–269.6 ms | Median der Prozess-Laufzeit je Beispiel über 10 Läufe nach 4 Aufwärmläufen, inklusive Prozessstart und -ende |
+| Wanduhrzeit je Prozess (18 manuelle Beispiele) | 175.4–230.5 ms | Median der Prozess-Laufzeit je Beispiel über 10 Läufe nach 4 Aufwärmläufen, inklusive Prozessstart und -ende |
 | Byte-Verhältnis `pdf` / `docx` (Median / gesamt) | 0.47 / 0.63 | Byteverhältnis `pdf/docx` über die 115 gültigen Konvertierungen (Median und Gesamtverhältnis); maximales Einzelverhältnis 4.80 |
 
 ### Zeiten nach Phase
 
 | Beispiel | Seiten / Glyphen | Laden (Lesen), ms | Parsen, ms | Layout, ms | Subset, ms | Schreib., ms | Gesamt, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 175.6 (112.1) | 9.8 | 10.85 | 3.15 | 23.4 | **235.7** |
-| `zh-toc` | 7 / 5,600 | 178.2 (18.4) | 3.5 | 3.4 | 0.7 | 5.3 | **196.9** |
-| `zh-sections` | 5 / 2,349 | 207.2 (136.7) | 10.3 | 1.05 | 0.5 | 5.1 | **231.9** |
-| `zh-table` | 2 / 1,067 | 180.4 (115.0) | 9.6 | 1.1 | 0.85 | 3.4 | **202.1** |
-| `zh-sample` | 1 / 898 | 170.5 (12.2) | 0.7 | 0.45 | 3.2 | 11.0 | **194.0** |
+| `zh-10p` | 14 / 12,572 | 155.1 (98.3) | 9.1 | 9.45 | 2.75 | 21.7 | **203.8** |
+| `zh-toc` | 7 / 5,600 | 150.4 (16.4) | 3.1 | 3.3 | 0.7 | 5.0 | **167.6** |
+| `zh-sections` | 5 / 2,349 | 158.9 (102.0) | 9.0 | 0.9 | 0.5 | 2.8 | **178.2** |
+| `zh-table` | 2 / 1,067 | 154.7 (97.7) | 8.9 | 1.1 | 0.8 | 3.4 | **174.8** |
+| `zh-sample` | 1 / 898 | 141.0 (10.2) | 0.6 | 0.4 | 2.9 | 9.7 | **159.3** |
 
-Median aus 10 Messläufen nach 4 Aufwärmläufen unter Windows mit Standardschriftauflösung (ohne `--font`). Das Laden der Schriften dominiert: `load` umfasst das Lesen des Schriftverzeichnisses und der Schnittdateien; in Klammern steht allein die reine Festplattenlesezeit. Das reine Layout der 14-seitigen `zh-10p` dauert 10.85 ms. `total` ist die Gesamtzeit der Engine und umfasst auch Schriftabdeckung und Zeichen-Slot-Auflösung ohne eigene Spalte.
+Median aus 10 Messläufen nach 4 Aufwärmläufen unter Windows mit Standardschriftauflösung (ohne `--font`). Das Laden der Schriften dominiert: `load` umfasst das Lesen des Schriftverzeichnisses und der Schnittdateien; in Klammern steht allein die reine Festplattenlesezeit. Das reine Layout der 14-seitigen `zh-10p` dauert 9.45 ms. `total` ist die Gesamtzeit der Engine und umfasst auch Schriftabdeckung und Zeichen-Slot-Auflösung ohne eigene Spalte.
 
 ### Word-Übereinstimmung und Korpus
 
 | Testsuite | Ergebnis |
 |---|---|
 | Manuelle Regressionssuite (18 Beispiele mit Word-Referenz-PDF) | 18/18 Seitenzahlen stimmen mit Word überein; mittlere zeilenweise Zeichenüberlappung ohne Leerraum **100.00%** (18/18 Dokumente auf jeder Seite bei 100.00 %) |
-| Öffentlicher Korpus (128 Dateien aus Apache POI / ClusterFuzz) | **115** zu gültigen PDFs konvertiert (`pdf-fail=0`, null Panics); **13** fehlerhafte ClusterFuzz-Archive beim ZIP-EOCD/CDFH-Lesen abgelehnt; **178.6 ms** mittlere Engine-Zeit je konvertierter Datei |
-| Korpus-Teilmenge mit Word-Referenz-PDFs (15 Dokumente) | **15/15** Seitenzahlen stimmen mit Word überein; mittlere Dokument-Zeichenüberlappung **99.08 %** (`55966` erreicht 90.98 %, da Word beim Export `w:showingPlcHdr` durch den Platzhaltertext ersetzt; siehe Known gaps) |
+| Öffentlicher Korpus (128 Dateien aus Apache POI / ClusterFuzz) | **115** zu gültigen PDFs konvertiert (`pdf-fail=0`, null Panics); **13** fehlerhafte ClusterFuzz-Archive beim ZIP-EOCD/CDFH-Lesen abgelehnt; **144.7 ms** mittlere Engine-Zeit je konvertierter Datei |
+| Korpus-Teilmenge mit Word-Referenz-PDFs (15 Dokumente) | **15/15** Seitenzahlen stimmen mit Word überein; mittlere Dokument-Zeichenüberlappung **99.08 %** (`55966` erreicht 90.98 % durch die Darstellung des zweiten `w:showingPlcHdr`-Steuerelements in der Word-Oberfläche; siehe Known gaps) |
 | `bug65649` (15 `sectPr`, 21 Tabellen) | **177/177** Seiten; `ЛОКАЛЬНАЯ СМЕТА № 1–5` beginnen auf denselben Seiten wie Word (22, 35, 53, 70, 78), Nr. 6 beginnt auf Seite 87 (Word: 88); mittlere Zeichenüberlappung je Seite **95.28 %** |
 | Deterministische Ausgabe (SHA-256 der PDF) | **18/18** mit identischem SHA-256 bei zwei aufeinanderfolgenden Läufen mit Standardschriften |
 
@@ -209,7 +209,7 @@ Die Zeilenhöhe hängt nur von Schriftmetriken und `w:spacing` ab, unabhängig v
 - **`docGrid` (`type="lines"`)**: `snap` rundet auf das nächste ganze Vielfache von `linePitch` auf. Bei 18-pt-Raster und 11-pt-SimSun rücken einfach, 1.5-fach und doppelt um 18, 27 bzw. 36 pt vor; 10.5-pt-Microsoft YaHei in einem 15.55-pt-Raster nimmt bei allen drei Faktoren zwei Raster (31.1 pt). Ein `docGrid` mit `linePitch`, aber ohne `w:type`, rastet nicht ein.
 - **Seitenumbrüche**: Die Schusterjungen-/Hurenkinderkontrolle hält mindestens zwei Zeilen auf beiden Seiten eines Umbruchs. `w:keepLines` verschiebt einen auf eine Seite passenden Absatz vollständig auf die nächste Seite; `w:keepNext` bindet die letzte Zeile an die erste Zeile des Folgeblocks, mit Kettenbruch-Vorhersage, wenn der Folgeabsatz durch eigene `keepNext`- oder Witwenregeln auf der aktuellen Seite keine Zeile platzieren würde (paarweise Prüfung verhindert, dass Dokumente mit fast durchgehendem `keepNext` sich kaskadenartig leerspielen). Auf derselben Seite trennt `max(prev.after, next.before)` benachbarte Absätze.
 - **Tabellenfluss**: Ohne `cantSplit` oder `exact` `trHeight` werden Zeilen am Seitenende entlang ganzer Zeilengrenzen innerhalb des Restraums nach Abzug des Zellinnenabstands oben/unten geteilt (die ganze Zeile wandert auf die nächste Seite, sofern sie nicht höher als eine Seite ist). Kann das erste Teilstück einer Zeile auf einer Seite nicht für jede Zelle mit verbleibenden Zeilen mindestens eine Zeile fassen, wandert das Teilstück vollständig auf die nächste Seite statt die erste Zeilenbandbreite zu schneiden; ist eine einzelne Zeile höher als die gesamte Textfläche, werden pro Durchlauf trotzdem eine Zeile je Zelle vorangetrieben, damit der Umbruch stets endet. Führende `tblHeader`-Zeilen wiederholen sich auf jeder Seite. `before`/`after` und Zeilenabstand aus `pPr` des Tabellenstils überschreiben `docDefaults`, sofern der Absatz oder sein `pStyle` dieselbe Eigenschaft nicht deklariert; das `after` des letzten Absatzes einer Zelle geht in die Zeilenhöhe ein.
-- **Leader und Baselines**: `w:leader="dot"` liegt auf einem am Seitenursprung `x=0` verankerten Raster mit Abstand `round(advance × 20) / 20` pt; jeder Punkt endet vor dem Zielpunkt. In Tabellenzellen liegt die Baseline jeder Zeile bei `max((font_lh + ascent − descent) / 2, ascent)` unter der Oberkante der Zeilenbox.
+- **Tabulatoren und Grundlinien**: `w:leader="dot"` setzt Punkte auf einem am Seitenursprung `x=0` verankerten Raster mit Schrittweite `round(advance × 20) / 20` pt und übernimmt jeden Punkt, der vor dem Ziel endet. Außerhalb von `docGrid` liegt die Grundlinie bei `auto`-Abstand `ascent + (font_lh − ascent − descent) / 2` unter der Oberkante des Zeilenkastens, sodass der zusätzliche Abstand bei Mehrfachzeilenabstand unter der Grundlinie hängt; unter `docGrid` (`type="lines"`) zentriert sich die EM-Box in der eingerasteten Zeilenhöhe. Tabellenzellen-Grundlinien liegen `max((font_lh + ascent − descent) / 2, ascent)` unter der Oberkante des Zeilenkastens.
 
 ## Bekannte Abweichungen
 
@@ -217,12 +217,13 @@ Die Zeilenhöhe hängt nur von Schriftmetriken und `w:spacing` ab, unabhängig v
 |---|---|
 | Abschnittsposition in `bug65649` | Die Gesamtseitenzahl stimmt mit Word überein (177 Seiten) und die Abschnitte 1–5 beginnen auf denselben Seiten wie Word (22, 35, 53, 70, 78), doch Abschnitt 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) beginnt auf Seite 87 statt Wort-Seite 88 (mittlere Überlappung je Seite 95.28 %). |
 | Fußnoten in Tabellenzellen | Fußnotenverweise in Tabellenzellen werden nicht dem Fußnotenbereich der Seite zugeordnet. |
-| Inhaltssteuerelemente mit Platzhalter (`w:sdt`) | Steuerelemente mit `w:showingPlcHdr` zeichnen ihre gespeicherten `sdtContent`-Runs statt den Platzhalter-Glossartext zu ersetzen; der PDF-Export über die Word-Oberfläche ersetzt das zweite Steuerelement in `55966` jedoch durch die Platzhalteranzeige (1/1 Seite gleich, Zeichenüberlappung 90.98 %). |
+| Inhaltssteuerelemente mit Platzhalter (`w:sdt`) | Steuerelemente mit `w:showingPlcHdr` zeichnen ihre gespeicherten `sdtContent`-Runs. Bei `55966` wiederholt der PDF-Export über die Word-Oberfläche den Text des ersten Steuerelements im zweiten (das `<w:br/>` enthält und keinen `PlaceholderText`-Stil besitzt) und lässt den Zeilenumbruch weg, statt die gespeicherte zweite Zeile zu zeichnen (1/1 Seite gleich, Zeichenüberlappung 90.98 %). |
 | Spaltenbreiten | Festbreitige Handtabellen (`zh-table`, `zh-table2`) setzen Spaltenränder auf höchstens 0.11 pt Abweichung zu Word; inhaltbasierte automatische Spaltenbreite ist nicht implementiert, automatisch breite Tabellen werden aus `tblGrid` und `tcW` aufgelöst (Spaltenversatz bis zu 5.7 pt auf `bug65649` Seite 100). |
-| Baseline der Kopfzeile | Kopfzeilengrundlinien liegen bei den Referenzdokumenten 0.02–2.09 pt über denen von Word (y-Abstand vom Seitenrand oben in Ream gegenüber Word: `zh-sections` 47.11 statt 49.20 pt, `zh-header` 52.02 statt 53.88 pt, `zh-first-even` 43.73 statt 45.00 pt, `zh-header-logo` 56.50 statt 56.52 pt); Fußzeilengrundlinien weichen um 0.64–0.81 pt ab. |
+| Fußzeilengrundlinie | Bei den Referenzvorlagen mit Kopf- und Fußzeile weichen Fußzeilengrundlinien um 0.64–0.83 pt von Word ab (y-Differenz vom oberen Seitenrand, Ream minus Word: `zh-header` +0.64 pt, `zh-sections` +0.81 pt, `zh-first-even` −0.78 pt); bei `zh-toc` beträgt die Differenz 0.08–0.16 pt. |
 | Wasserzeichen und Formen in Kopfzeilen | Werden übersprungen statt gezeichnet. |
 | Bidirektionaler Text und komplexes Shaping | Zeichen behalten die Dokumentreihenfolge; Arabisch und indische Schriften werden weder verbunden noch umsortiert. |
 | Über Seiten getrennte `vMerge`-Zellen | `vMerge`-Abschnitte über Seitengrenzen werden nach Restplatz platziert, ohne spezielles Folgeseitenlayout. |
+| Textbeginn unter tiefen Kopfzeilen | Liegt `pgMar.top` eines Abschnitts innerhalb der vertikalen Ausdehnung der Kopfzeile, schiebt Word die erste Textzeile unter die Kopfzeile, während Ream bei `pgMar.top` beginnt (`zh-sections` Seite 3, `pgMar.top` 40 pt, Kopfzeilengrundlinie 49.20 pt: erste Textgrundlinie Word 67.22 pt, Ream 53.18 pt). |
 
 ## Mitwirken
 

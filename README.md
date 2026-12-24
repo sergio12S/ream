@@ -102,8 +102,8 @@ Single-run example output (each command prints one statistics line with output c
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
 pages=14 lines=392 glyphs=12572 tables=0 skippedTables=0 images=0 skippedImages=0 fonts=10
-  font=91444 bytes pdf=92285 bytes  load=176.7ms(scan=6.9,read=111.1) parse=11.9ms layout=13.0ms
-  subset=3.2ms write=50.9ms total=262.8ms
+  font=91444 bytes pdf=92223 bytes  load=155.9ms(scan=6.0,read=97.5) parse=8.5ms layout=9.3ms
+  subset=2.8ms write=21.5ms total=204.3ms
 ```
 
 ### Library
@@ -140,28 +140,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | Stripped release binary | 847,360 B (827.5 KiB) | `cargo build --release` on Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Direct / external normal crates | 4 / 16 | `cargo tree -p ream-core --edges normal` (excluding `ream-core` itself) |
 | Peak resident memory (`zh-10p`) | 145.9 MB | Max `PeakWorkingSetSize` over 4 warm-up and 10 measured runs on `zh-10p`, default fonts; includes preloaded bold/italic variant faces |
-| Process wall time (18 manual samples) | 219.2–269.6 ms | Median process wall time per sample over 10 runs after 4 warm-up runs, including process spawn and exit |
+| Process wall time (18 manual samples) | 175.4–230.5 ms | Median process wall time per sample over 10 runs after 4 warm-up runs, including process spawn and exit |
 | Output `pdf` / input `docx` byte ratio (median / total) | 0.47 / 0.63 | Byte ratio `pdf/docx` over the 115 valid converted corpus files (median and total); max per-file ratio 4.80 |
 
 ### Stage timings
 
 | Sample | Pages / glyphs | Load (read), ms | Parse, ms | Layout, ms | Subset, ms | Write, ms | Total, ms |
 |---|---|---|---|---|---|---|---|
-| `zh-10p` | 14 / 12,572 | 175.6 (112.1) | 9.8 | 10.85 | 3.15 | 23.4 | **235.7** |
-| `zh-toc` | 7 / 5,600 | 178.2 (18.4) | 3.5 | 3.4 | 0.7 | 5.3 | **196.9** |
-| `zh-sections` | 5 / 2,349 | 207.2 (136.7) | 10.3 | 1.05 | 0.5 | 5.1 | **231.9** |
-| `zh-table` | 2 / 1,067 | 180.4 (115.0) | 9.6 | 1.1 | 0.85 | 3.4 | **202.1** |
-| `zh-sample` | 1 / 898 | 170.5 (12.2) | 0.7 | 0.45 | 3.2 | 11.0 | **194.0** |
+| `zh-10p` | 14 / 12,572 | 155.1 (98.3) | 9.1 | 9.45 | 2.75 | 21.7 | **203.8** |
+| `zh-toc` | 7 / 5,600 | 150.4 (16.4) | 3.1 | 3.3 | 0.7 | 5.0 | **167.6** |
+| `zh-sections` | 5 / 2,349 | 158.9 (102.0) | 9.0 | 0.9 | 0.5 | 2.8 | **178.2** |
+| `zh-table` | 2 / 1,067 | 154.7 (97.7) | 8.9 | 1.1 | 0.8 | 3.4 | **174.8** |
+| `zh-sample` | 1 / 898 | 141.0 (10.2) | 0.6 | 0.4 | 2.9 | 9.7 | **159.3** |
 
-Median of 10 measured runs after 4 warm-up runs on Windows with default font resolution (no `--font`). Font loading dominates the pipeline: `load` includes font index and face reads, and disk-read time alone appears in parentheses. Layout itself takes 10.85 ms on the 14-page `zh-10p`. `total` is total engine time and also includes font coverage and character-slot resolution not shown in separate columns.
+Median of 10 measured runs after 4 warm-up runs on Windows with default font resolution (no `--font`). Font loading dominates the pipeline: `load` includes font index and face reads, and disk-read time alone appears in parentheses. Layout itself takes 9.45 ms on the 14-page `zh-10p`. `total` is total engine time and also includes font coverage and character-slot resolution not shown in separate columns.
 
 ### Word fidelity and corpus
 
 | Suite | Result |
 |---|---|
 | Manual suite (18 samples with Word reference PDFs) | 18/18 page counts match Word; mean per-page non-whitespace character overlap **100.00%** (18/18 documents at 100.00% on every page) |
-| Public corpus (128 Apache POI / ClusterFuzz files) | **115** converted to valid PDFs (`pdf-fail=0`, zero panics); **13** malformed ClusterFuzz archives rejected at ZIP EOCD/CDFH parsing; **178.6 ms** mean engine time per converted file |
-| Corpus subset with Word reference PDFs (15 documents) | **15/15** page counts match Word; mean per-document character overlap **99.08%** (`55966` scores 90.98% from `w:showingPlcHdr` placeholder substitution in Word's export; see Known gaps) |
+| Public corpus (128 Apache POI / ClusterFuzz files) | **115** converted to valid PDFs (`pdf-fail=0`, zero panics); **13** malformed ClusterFuzz archives rejected at ZIP EOCD/CDFH parsing; **144.7 ms** mean engine time per converted file |
+| Corpus subset with Word reference PDFs (15 documents) | **15/15** page counts match Word; mean per-document character overlap **99.08%** (`55966` scores 90.98% due to Word's GUI rendering of a second `w:showingPlcHdr` control; see Known gaps) |
 | `bug65649` (15 `sectPr`, 21 tables) | **177/177** pages; `ЛОКАЛЬНАЯ СМЕТА № 1–5` start on Word's exact pages (22, 35, 53, 70, 78) and № 6 starts on page 87 (Word: 88); mean per-page character overlap **95.28%** |
 | Deterministic output (`sha256` of generated PDFs) | **18/18** byte-identical SHA-256 across consecutive runs with default fonts |
 
@@ -209,7 +209,7 @@ Line height is computed from font metrics and `w:spacing`, independent of any re
 - **`docGrid` (`type="lines"`)**: `snap` rounds up to the next whole `linePitch`. With a grid of 18 pt and 11 pt SimSun, single, 1.5× and double spacing advance 18, 27 and 36 pt; 10.5 pt Microsoft YaHei in a 15.55 pt grid advances two pitches (31.1 pt) at all three factors. A `docGrid` with `linePitch` but no `w:type` does not snap.
 - **Page breaks**: widow/orphan control keeps at least two lines on each side of a break. `w:keepLines` moves a paragraph that fits on one page in full to the next page; `w:keepNext` keeps a paragraph's last line with the next block's first line, with chain-break prediction that also moves a `keepNext` paragraph when the next paragraph's own keep rules would place no line on the current page (pairwise fitting avoids pushing whole chains across every page). Adjacent paragraphs on one page separate by `max(prev.after, next.before)`.
 - **Table flow**: rows split at the page bottom at whole line boundaries inside the space remaining after cell top/bottom padding, unless `cantSplit` or `exact` `trHeight` applies (whole rows move unless taller than a page). If the first segment of a row on a page cannot take at least one line from every cell that still has lines, the segment moves to the next page instead of cutting a line band; a line taller than the full text area still advances one line per cell per pass so layout always terminates. Leading `tblHeader` rows repeat on each page. Table style `pPr` `before`/`after` and line spacing override `docDefaults` unless the paragraph or its `pStyle` declares the same property, and a cell's trailing paragraph `after` adds to row height.
-- **Tabs and baselines**: `w:leader="dot"` steps on a grid anchored at page origin `x=0` with pitch `round(advance × 20) / 20` pt, placing every dot that ends before the target. In table cells each line's baseline sits at `max((font_lh + ascent − descent) / 2, ascent)` below the line-box top.
+- **Tabs and baselines**: `w:leader="dot"` steps on a grid anchored at page origin `x=0` with pitch `round(advance × 20) / 20` pt, placing every dot that ends before the target. Outside `docGrid`, `auto` spacing puts each baseline `ascent + (font_lh − ascent − descent) / 2` below the line-box top so extra multiple spacing hangs below the baseline; under `docGrid` (`type="lines"`) the em box centers in the snapped line height. Table cell baselines sit at `max((font_lh + ascent − descent) / 2, ascent)` below the line-box top.
 
 ## Known gaps
 
@@ -217,12 +217,13 @@ Line height is computed from font metrics and `w:spacing`, independent of any re
 |---|---|
 | `bug65649` section placement | Total page count matches Word (177 pages), sections 1–5 start on Word's pages (22, 35, 53, 70, 78), but section 6 (`ЛОКАЛЬНАЯ СМЕТА № 6`) starts on page 87 instead of Word's 88 (mean per-page character overlap 95.28%). |
 | Footnotes inside tables | Footnote references inside table cells are not attached to the page footnote area. |
-| Placeholder content controls (`w:sdt`) | Controls marked `w:showingPlcHdr` render their stored `sdtContent` runs rather than substituting placeholder glossary text, whereas Word's GUI export replaces the second control in `55966` with its placeholder display string (90.98% character overlap on a 1/1 page match). |
+| Placeholder content controls (`w:sdt`) | Controls marked `w:showingPlcHdr` render their stored `sdtContent` runs. On `55966`, Word's GUI export repeats the preceding control's text inside the second control (which contains `<w:br/>` and lacks the `PlaceholderText` style) and drops the line break instead of drawing the stored second line (90.98% character overlap on a 1/1 page match). |
 | Table column widths | Fixed-width manual tables (`zh-table`, `zh-table2`) place column borders within 0.11 pt of Word; auto-width tables are resolved from `tblGrid` and `tcW` without content-based auto-fit (column borders deviate by up to 5.7 pt on `bug65649` page 100). |
-| Header baseline | Header baselines sit 0.02–2.09 pt above Word's on the reference fixtures (page-top y in Ream vs Word: `zh-sections` 47.11 vs 49.20 pt, `zh-header` 52.02 vs 53.88 pt, `zh-first-even` 43.73 vs 45.00 pt, `zh-header-logo` 56.50 vs 56.52 pt); footer baselines differ by 0.64–0.81 pt. |
+| Footer baseline | Footer baselines sit 0.64–0.83 pt from Word's on header/footer reference fixtures (page-top y difference, Ream minus Word: `zh-header` +0.64 pt, `zh-sections` +0.81 pt, `zh-first-even` −0.78 pt); `zh-toc` footers differ by 0.08–0.16 pt. |
 | Watermarks and header shapes | Skipped rather than rendered. |
 | Bidirectional text and complex shaping | Characters keep document order; Arabic and Indic text is neither joined nor reordered. |
 | Oversized merged cells across pages | `vMerge` slices crossing a page break are placed per remaining space rather than using a dedicated continuation layout. |
+| Body start below low headers | When a section's `pgMar.top` lies inside the header's vertical extent, Word pushes the first body line below the header, whereas Ream starts at `pgMar.top` (`zh-sections` page 3, `pgMar.top` 40 pt, header baseline 49.20 pt: Word first body baseline 67.22 pt, Ream 53.18 pt). |
 
 ## Contributing
 
