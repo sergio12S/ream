@@ -1780,6 +1780,9 @@ impl Ctx {
 #[derive(Clone)]
 struct CellLine {
     raw: RawLine,
+    /// Space above this line box inside the cell flow (settled paragraph space-before on a
+    /// paragraph's first line, zero on wrapped lines).
+    gap_before: f32,
     /// Paragraph `w:lineRule` behind `raw.lh` and the baseline offset.
     rule: LineRule,
     /// Paragraph left indent inside the padded cell, in pt.
@@ -2444,7 +2447,23 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             // Cell widths span border centers; text wraps inside the half-border inner faces.
             let edge_inset = (edges[1] + edges[3]) * 0.5;
             let mut lines: Vec<CellLine> = Vec::new();
-            for p in &cell.paras {
+            for (pi, p) in cell.paras.iter().enumerate() {
+                // Inside a cell Word keeps paragraph space-before above the first line, and
+                // separates paragraphs by max(prev.after, cur.before) (zero for same-style
+                // contextualSpacing pairs). Unlike body text it is not suppressed at page top.
+                let gap0 = if pi == 0 {
+                    p.before.max(0.0)
+                } else {
+                    let prev = &cell.paras[pi - 1];
+                    let same_style = p.contextual
+                        && p.style_id.as_deref().unwrap_or("")
+                            == prev.style_id.as_deref().unwrap_or("");
+                    if same_style {
+                        0.0
+                    } else {
+                        prev.after.max(0.0).max(p.before.max(0.0))
+                    }
+                };
                 let inset = if !tbl.fixed_layout && cell.width.is_none() && cell.width_pct.is_none()
                 {
                     0.0
@@ -2518,6 +2537,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     l.align = p.align;
                     lines.push(CellLine {
                         raw: l,
+                        gap_before: if li == 0 { gap0 } else { 0.0 },
                         rule: p.line_rule,
                         left: p.left_indent,
                         width: inner_w,
@@ -2538,6 +2558,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         align: Align::Left,
                         width: 0.0,
                     },
+                    gap_before: 0.0,
                     rule: LineRule::Auto,
                     left: 0.0,
                     width: (w - c_l - c_r - edge_inset).max(1.0),
@@ -2545,8 +2566,14 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     widow: false,
                 });
             }
-            let lines_h: f32 = lines.iter().map(|cl| cl.raw.lh).sum();
-            let trailing_after = cell.paras.last().map(|p| p.after.max(0.0)).unwrap_or(0.0);
+            let lines_h: f32 = lines.iter().map(|cl| cl.gap_before + cl.raw.lh).sum();
+            // With contextualSpacing the trailing space-after is suppressed at the cell end.
+            let trailing_after = cell
+                .paras
+                .last()
+                .filter(|p| !p.contextual)
+                .map(|p| p.after.max(0.0))
+                .unwrap_or(0.0);
             let content_h = lines_h + trailing_after;
 
             boxes.push(CellBox {
@@ -2694,7 +2721,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
         boxes
             .iter()
             .filter_map(|b| b.lines.first())
-            .map(|l| l.raw.lh)
+            .map(|l| l.gap_before + l.raw.lh)
             .fold(0.0f32, f32::max)
             + pad_tb * 2.0
     };
@@ -2769,7 +2796,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
             } else {
                 b.lines.append(&mut lines);
             }
-            b.height = b.lines.iter().map(|cl| cl.raw.lh).sum();
+            b.height = b.lines.iter().map(|cl| cl.gap_before + cl.raw.lh).sum();
             b.valign = VAlign::Top;
             b.vm_offset_y = 0.0;
             let need_h = b.height + b.pad_tb * 2.0 + 0.75;
@@ -2807,7 +2834,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 let mut acc = 0.0f32;
                 let mut n_fit = 0usize;
                 for cl in &all_boxes[ri][slot].lines {
-                    acc += cl.raw.lh;
+                    acc += cl.gap_before + cl.raw.lh;
                     if acc <= avail_y + 0.01 {
                         n_fit += 1;
                     } else {
@@ -2818,7 +2845,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                 if n_fit > 0 && n_fit < total {
                     let b = &mut all_boxes[ri][slot];
                     let rest = b.lines.split_off(n_fit);
-                    let rest_h: f32 = rest.iter().map(|cl| cl.raw.lh).sum();
+                    let rest_h: f32 = rest.iter().map(|cl| cl.gap_before + cl.raw.lh).sum();
                     b.height = (b.height - rest_h).max(0.0);
                     b.valign = VAlign::Top;
                     b.vm_offset_y += shift_y_orig;
@@ -2919,11 +2946,12 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         }
                         let mut h = 0.0f32;
                         while cursor + takes[i] < b.lines.len() {
-                            let lh = b.lines[cursor + takes[i]].raw.lh;
-                            if h + lh > budget + 0.01 {
+                            let cl = &b.lines[cursor + takes[i]];
+                            let step = cl.gap_before + cl.raw.lh;
+                            if h + step > budget + 0.01 {
                                 break;
                             }
-                            h += lh;
+                            h += step;
                             takes[i] += 1;
                         }
                         // Honor paragraph widow/orphan control when a row slice splits a paragraph.
@@ -2947,7 +2975,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                                     takes[i] = keep;
                                     h = b.lines[cursor..cursor + keep]
                                         .iter()
-                                        .map(|cl| cl.raw.lh)
+                                        .map(|cl| cl.gap_before + cl.raw.lh)
                                         .sum();
                                 }
                             }
@@ -3046,11 +3074,12 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     let mut vh = 0.0f32;
                     let mut keep = 0usize;
                     while cursors[i] + keep < b.lines.len() {
-                        let lh = b.lines[cursors[i] + keep].raw.lh;
-                        if vh + lh > vm_room + 0.01 {
+                        let cl = &b.lines[cursors[i] + keep];
+                        let step = cl.gap_before + cl.raw.lh;
+                        if vh + step > vm_room + 0.01 {
                             break;
                         }
-                        vh += lh;
+                        vh += step;
                         keep += 1;
                     }
                     if keep < b.lines.len() - cursors[i] {
@@ -3122,7 +3151,7 @@ fn place_segment(
         let take = takes[i];
         let taken_h: f32 = b.lines[cursors[i]..cursors[i] + take]
             .iter()
-            .map(|cl| cl.raw.lh)
+            .map(|cl| cl.gap_before + cl.raw.lh)
             .sum();
         let slack = (seg_h - b.pad_tb * 2.0 - taken_h).max(0.0);
         let shift_y = if respect_valign {
@@ -3136,6 +3165,7 @@ fn place_segment(
         };
         let mut y = top - b.pad_tb - shift_y - b.vm_offset_y;
         for cl in &b.lines[cursors[i]..cursors[i] + take] {
+            y -= cl.gap_before;
             let line = &cl.raw;
             let mut glyphs: Vec<Glyph> = Vec::new();
             if !line.glyphs.is_empty() {

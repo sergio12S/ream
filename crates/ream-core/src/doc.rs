@@ -1264,7 +1264,9 @@ impl State {
                         });
                     // A table style's `pPr` overrides `docDefaults` inside its cells unless the
                     // paragraph or its `pStyle` declares the same property.
-                    let mut before = if self.after_page_break {
+                    // Body space-before is suppressed after an explicit page break; table cell
+                    // paragraphs keep theirs at the top of a fresh page.
+                    let mut before = if self.after_page_break && !pb.in_table {
                         0.0
                     } else {
                         pb.before

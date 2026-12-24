@@ -1449,3 +1449,156 @@ fn atleast_trheight_row_splits_when_page_space_reaches_min_height() {
         "row moves whole to page 2 when avail < trHeight min: {whole_found:?}"
     );
 }
+
+fn cpara_sp(tag: &str, before_tw: u32, after_tw: u32, ctx: bool) -> String {
+    let cs = if ctx { "<w:contextualSpacing/>" } else { "" };
+    format!(
+        r#"<w:p><w:pPr><w:spacing w:before="{before_tw}" w:after="{after_tw}" w:line="260" w:lineRule="exact"/>{cs}<w:widowControl w:val="0"/></w:pPr><w:r><w:t>{tag}</w:t></w:r></w:p>"#
+    )
+}
+
+fn cbox_sp(inner: &str) -> String {
+    format!(
+        r#"<w:tc><w:tcPr><w:tcW w:w="8000" w:type="dxa"/><w:tcBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tcBorders></w:tcPr>{inner}</w:tc>"#
+    )
+}
+
+fn hborders_y(lo: &ream_core::layout::Layout, page: usize) -> Vec<f32> {
+    let mut ys: Vec<f32> = lo.pages[page]
+        .rects
+        .iter()
+        .filter(|r| r.w > 100.0 && r.h.abs() < 0.05)
+        .map(|r| r.y)
+        .collect();
+    ys.sort_by(|a, b| b.partial_cmp(a).unwrap());
+    let mut out: Vec<f32> = Vec::new();
+    for y in ys {
+        if out.last().is_none_or(|last| (last - y).abs() > 0.3) {
+            out.push(y);
+        }
+    }
+    out
+}
+
+fn border_above_and_below(lo: &ream_core::layout::Layout, page: usize, base: f32) -> (f32, f32) {
+    let ys = hborders_y(lo, page);
+    let top = *ys
+        .iter()
+        .filter(|&&y| y > base)
+        .min_by(|a, b| a.partial_cmp(b).unwrap())
+        .expect("top border above baseline");
+    let bot = *ys
+        .iter()
+        .filter(|&&y| y < base)
+        .max_by(|a, b| a.partial_cmp(b).unwrap())
+        .expect("bottom border below baseline");
+    (top, bot)
+}
+
+#[test]
+fn cell_paragraph_spacing_before_after_max_and_contextual() {
+    let tbl_xml = format!(
+        r#"<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:left w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="8000"/></w:tblGrid>
+        <w:tr>{r1}</w:tr><w:tr>{r2}</w:tr><w:tr>{r3}</w:tr></w:tbl>"#,
+        r1 = cbox_sp(&format!(
+            "{}{}{}",
+            cpara_sp("S1", 0, 400, false),
+            cpara_sp("S2", 600, 200, false),
+            cpara_sp("S3", 0, 0, false)
+        )),
+        r2 = cbox_sp(&format!(
+            "{}{}",
+            cpara_sp("S4", 300, 0, false),
+            cpara_sp("S5", 0, 0, false)
+        )),
+        r3 = cbox_sp(&format!(
+            "{}{}",
+            cpara_sp("C1", 0, 400, true),
+            cpara_sp("C2", 600, 300, true)
+        )),
+    );
+    let xml = body(&format!(
+        r#"{tbl_xml}<w:sectPr><w:pgSz w:w="10000" w:h="6000"/><w:pgMar w:top="400" w:right="400" w:bottom="400" w:left="400" w:header="200" w:footer="200"/></w:sectPr>"#
+    ));
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let Some((lo, _)) = lay(&doc) else { return };
+    let b = |tag: &str| find_baseline(&lo, tag).map(|(_, y)| y).unwrap();
+    let (b_s1, b_s2, b_s3, b_s4, b_s5, b_c1, b_c2) = (
+        b("S1"),
+        b("S2"),
+        b("S3"),
+        b("S4"),
+        b("S5"),
+        b("C1"),
+        b("C2"),
+    );
+
+    // S1 after=20pt vs S2 before=30pt -> max = 30pt; S2 after=10pt vs S3 before=0 -> 10pt.
+    assert!(
+        ((b_s1 - b_s2) - 43.0).abs() < 0.5,
+        "S1->S2 pitch: {}",
+        b_s1 - b_s2
+    );
+    assert!(
+        ((b_s2 - b_s3) - 23.0).abs() < 0.5,
+        "S2->S3 pitch: {}",
+        b_s2 - b_s3
+    );
+
+    // Row 1 outer height ~ 3*13 + 30 + 10 + 0.5 border = 79.5pt.
+    let (t1, bo1) = border_above_and_below(&lo, 0, b_s2);
+    assert!(((t1 - bo1) - 79.5).abs() < 1.2, "row1 height: {}", t1 - bo1);
+
+    // S4 before=15pt shifts first baseline down by 15pt vs S1 (before=0).
+    let (t2, bo2) = border_above_and_below(&lo, 0, b_s4);
+    assert!(
+        ((t2 - b_s4) - (t1 - b_s1) - 15.0).abs() < 0.8,
+        "S4 before offset delta: {}",
+        (t2 - b_s4) - (t1 - b_s1)
+    );
+    assert!(((b_s4 - b_s5) - 13.0).abs() < 0.5, "S4->S5 pitch");
+    assert!(((t2 - bo2) - 41.5).abs() < 1.2, "row2 height: {}", t2 - bo2);
+
+    // contextualSpacing on same-style paragraphs: gap = 0 and trailing after suppressed.
+    assert!(((b_c1 - b_c2) - 13.0).abs() < 0.5, "C1->C2 pitch");
+    let (t3, bo3) = border_above_and_below(&lo, 0, b_c1);
+    assert!(((t3 - bo3) - 26.5).abs() < 1.2, "row3 height: {}", t3 - bo3);
+}
+
+#[test]
+fn cell_first_paragraph_before_survives_explicit_page_break() {
+    let xml = body(&format!(
+        r#"<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="8000"/></w:tblGrid><w:tr>{}</w:tr></w:tbl>
+        <w:p><w:r><w:br w:type="page"/></w:r></w:p>
+        <w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="8000"/></w:tblGrid><w:tr>{}</w:tr></w:tbl>
+        <w:sectPr><w:pgSz w:w="10000" w:h="6000"/><w:pgMar w:top="400" w:right="400" w:bottom="400" w:left="400" w:header="200" w:footer="200"/></w:sectPr>"#,
+        cbox_sp(&cpara_sp("PG0", 0, 0, false)),
+        cbox_sp(&cpara_sp("PG1", 400, 0, false)),
+    ));
+    let doc = parse_document(
+        &xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &std::collections::HashMap::<String, usize>::new(),
+    );
+    let Some((lo, _)) = lay(&doc) else { return };
+    let (pi, b_pg1) = find_baseline(&lo, "PG1").expect("PG1 baseline");
+    assert_eq!(pi, 1, "second table lands on page 2");
+    let (top, bot) = border_above_and_below(&lo, pi, b_pg1);
+    // First line baseline sits before (20pt) + exact baseline offset (10.4pt) below row top border.
+    assert!(
+        ((top - b_pg1) - 30.4).abs() < 1.2,
+        "PG1 baseline depth from row top: {}",
+        top - b_pg1
+    );
+    assert!(
+        ((top - bot) - 33.5).abs() < 1.2,
+        "PG1 row height: {}",
+        top - bot
+    );
+}
