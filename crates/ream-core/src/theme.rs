@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use quick_xml::events::Event;
 
 use crate::xml::{attr, reader};
@@ -22,6 +24,8 @@ pub struct Theme {
     pub hans: bool,
     /// East Asian language tag (`w:themeFontLang` / `w:lang`), used to pick script theme fonts.
     pub lang_ea: Option<String>,
+    /// DrawingML colour scheme slots (`dk1`, `lt1`, `accent1`, ...) as `0xRRGGBB`.
+    pub clr_scheme: BTreeMap<String, u32>,
 }
 
 impl Theme {
@@ -68,6 +72,46 @@ impl Theme {
         let pick = if self.hans { &g.hans } else { &g.ea };
         (!pick.is_empty()).then(|| pick.clone())
     }
+
+    /// Resolve a DrawingML `schemeClr` name through the document theme. `tx1`/`bg1`/`tx2`/`bg2`
+    /// alias `dk1`/`lt1`/`dk2`/`lt2`. Themes without a colour scheme fall back to Office defaults.
+    pub fn scheme_color(&self, key: &str) -> Option<u32> {
+        let slot = match key {
+            "tx1" => "dk1",
+            "bg1" => "lt1",
+            "tx2" => "dk2",
+            "bg2" => "lt2",
+            other => other,
+        };
+        if let Some(c) = self.clr_scheme.get(slot) {
+            return Some(*c);
+        }
+        if !self.clr_scheme.is_empty() {
+            return None;
+        }
+        match slot {
+            "dk1" => Some(0x000000),
+            "lt1" => Some(0xFFFFFF),
+            "dk2" => Some(0x44546A),
+            "lt2" => Some(0xE7E6E6),
+            "accent1" => Some(0x4472C4),
+            "accent2" => Some(0xED7D31),
+            "accent3" => Some(0xA5A5A5),
+            "accent4" => Some(0xFFC000),
+            "accent5" => Some(0x5B9BD5),
+            "accent6" => Some(0x70AD47),
+            "hlink" => Some(0x0563C1),
+            "folHlink" => Some(0x954F72),
+            _ => None,
+        }
+    }
+}
+
+fn parse_hex_rgb(s: &str) -> Option<u32> {
+    let s = s.trim();
+    (s.len() == 6)
+        .then(|| u32::from_str_radix(s, 16).ok())
+        .flatten()
 }
 
 fn g_mut(t: &mut Theme, major: bool) -> &mut FontGroup {
@@ -82,12 +126,43 @@ pub fn parse_theme(xml: &str) -> Theme {
     let mut t = Theme::default();
     let mut major = false;
     let mut minor = false;
+    let mut in_clr_scheme = false;
+    let mut clr_slot: Option<String> = None;
 
     let mut r = reader(xml);
     while let Ok(ev) = r.read_event() {
         match ev {
             Event::Start(e) | Event::Empty(e) => {
                 let name = e.local_name().as_ref().to_vec();
+                if name == b"clrScheme" {
+                    in_clr_scheme = true;
+                    clr_slot = None;
+                } else if in_clr_scheme {
+                    match name.as_slice() {
+                        b"dk1" | b"lt1" | b"dk2" | b"lt2" | b"accent1" | b"accent2"
+                        | b"accent3" | b"accent4" | b"accent5" | b"accent6" | b"hlink"
+                        | b"folHlink" => {
+                            clr_slot = Some(String::from_utf8_lossy(&name).into_owned());
+                        }
+                        b"srgbClr" | b"sysClr" => {
+                            let val = if name == b"srgbClr" {
+                                attr(&e, b"val")
+                            } else {
+                                attr(&e, b"lastClr").or_else(|| match attr(&e, b"val").as_deref() {
+                                    Some("windowText") => Some("000000".to_string()),
+                                    Some("window") => Some("FFFFFF".to_string()),
+                                    _ => None,
+                                })
+                            };
+                            if let (Some(slot), Some(rgb)) =
+                                (clr_slot.as_deref(), val.as_deref().and_then(parse_hex_rgb))
+                            {
+                                t.clr_scheme.insert(slot.to_string(), rgb);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 match name.as_slice() {
                     b"majorFont" => {
                         major = true;
@@ -121,6 +196,10 @@ pub fn parse_theme(xml: &str) -> Theme {
             }
             Event::End(e) => {
                 let name = e.local_name().as_ref().to_vec();
+                if name == b"clrScheme" {
+                    in_clr_scheme = false;
+                    clr_slot = None;
+                }
                 match name.as_slice() {
                     b"majorFont" => major = false,
                     b"minorFont" => minor = false,
@@ -194,5 +273,27 @@ mod tests {
             t.east_asian_for("minorEastAsia").as_deref(),
             Some("DengXian")
         );
+    }
+
+    #[test]
+    fn parses_color_scheme_and_scheme_aliases() {
+        let xml = r#"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+            <a:themeElements><a:clrScheme name="Office">
+                <a:dk1><a:sysClr val="windowText" lastClr="102030"/></a:dk1>
+                <a:lt1><a:sysClr val="window" lastClr="FAFBFD"/></a:lt1>
+                <a:accent1><a:srgbClr val="4472C4"/></a:accent1>
+                <a:accent2><a:sysClr val="window"/></a:accent2>
+            </a:clrScheme></a:themeElements></a:theme>"#;
+        let t = parse_theme(xml);
+        assert_eq!(t.scheme_color("dk1"), Some(0x102030));
+        assert_eq!(t.scheme_color("tx1"), Some(0x102030));
+        assert_eq!(t.scheme_color("bg1"), Some(0xFAFBFD));
+        assert_eq!(t.scheme_color("accent1"), Some(0x4472C4));
+        assert_eq!(t.scheme_color("accent2"), Some(0xFFFFFF));
+        assert_eq!(t.scheme_color("accent6"), None);
+
+        // A theme without a colour scheme resolves through the Office default palette.
+        let fallback = Theme::default();
+        assert_eq!(fallback.scheme_color("accent1"), Some(0x4472C4));
     }
 }

@@ -1974,6 +1974,131 @@ pub fn parse_text_watermarks(xml: &str) -> Vec<TextWatermark> {
 /// Parse floating drawings (`wp:anchor`) from a header or footer part: pictures, rectangles,
 /// straight connectors, and text boxes. Their `mc:AlternateContent` VML fallbacks and
 /// `w:txbxContent` paragraphs are skipped by the regular part parser so text is not duplicated.
+fn srgb_to_linear(v: f32) -> f32 {
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(v: f32) -> f32 {
+    if v <= 0.0031308 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+fn rgb_channels(rgb: u32) -> [f32; 3] {
+    [
+        ((rgb >> 16) & 0xff) as f32 / 255.0,
+        ((rgb >> 8) & 0xff) as f32 / 255.0,
+        (rgb & 0xff) as f32 / 255.0,
+    ]
+}
+
+fn pack_rgb_channels(c: [f32; 3]) -> u32 {
+    let ch = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+    (ch(c[0]) << 16) | (ch(c[1]) << 8) | ch(c[2])
+}
+
+/// DrawingML colour transforms are evaluated in linear RGB for tint/shade.
+fn apply_tint(rgb: u32, val: f32) -> u32 {
+    let f = (val / 100000.0).clamp(0.0, 1.0);
+    let c = rgb_channels(rgb);
+    pack_rgb_channels([
+        linear_to_srgb(srgb_to_linear(c[0]) * f + (1.0 - f)),
+        linear_to_srgb(srgb_to_linear(c[1]) * f + (1.0 - f)),
+        linear_to_srgb(srgb_to_linear(c[2]) * f + (1.0 - f)),
+    ])
+}
+
+fn apply_shade(rgb: u32, val: f32) -> u32 {
+    let f = (val / 100000.0).clamp(0.0, 1.0);
+    let c = rgb_channels(rgb);
+    pack_rgb_channels([
+        linear_to_srgb(srgb_to_linear(c[0]) * f),
+        linear_to_srgb(srgb_to_linear(c[1]) * f),
+        linear_to_srgb(srgb_to_linear(c[2]) * f),
+    ])
+}
+
+fn rgb_to_hsl(rgb: u32) -> (f32, f32, f32) {
+    let [r, g, b] = rgb_channels(rgb);
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let l = (max + min) * 0.5;
+    if (max - min).abs() < 1e-6 {
+        return (0.0, 0.0, l);
+    }
+    let d = max - min;
+    let s = if l > 0.5 {
+        d / (2.0 - max - min)
+    } else {
+        d / (max + min)
+    };
+    let mut h = if max == r {
+        (g - b) / d + if g < b { 6.0 } else { 0.0 }
+    } else if max == g {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    h /= 6.0;
+    (h, s, l)
+}
+
+fn hue_to_rgb(p: f32, q: f32, mut t: f32) -> f32 {
+    if t < 0.0 {
+        t += 1.0;
+    }
+    if t > 1.0 {
+        t -= 1.0;
+    }
+    if t < 1.0 / 6.0 {
+        p + (q - p) * 6.0 * t
+    } else if t < 0.5 {
+        q
+    } else if t < 2.0 / 3.0 {
+        p + (q - p) * (2.0 / 3.0 - t) * 6.0
+    } else {
+        p
+    }
+}
+
+fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [f32; 3] {
+    if s <= 1e-6 {
+        return [l, l, l];
+    }
+    let q = if l < 0.5 {
+        l * (1.0 + s)
+    } else {
+        l + s - l * s
+    };
+    let p = 2.0 * l - q;
+    [
+        hue_to_rgb(p, q, h + 1.0 / 3.0),
+        hue_to_rgb(p, q, h),
+        hue_to_rgb(p, q, h - 1.0 / 3.0),
+    ]
+}
+
+fn apply_hsl_mod(rgb: u32, name: &[u8], val: f32) -> u32 {
+    let (mut h, mut s, mut l) = rgb_to_hsl(rgb);
+    match name {
+        b"lumMod" => l *= val / 100000.0,
+        b"lumOff" => l += val / 100000.0,
+        b"satMod" => s *= val / 100000.0,
+        b"satOff" => s += val / 100000.0,
+        _ => {}
+    }
+    s = s.clamp(0.0, 1.0);
+    l = l.clamp(0.0, 1.0);
+    h = h.rem_euclid(1.0);
+    pack_rgb_channels(hsl_to_rgb(h, s, l))
+}
+
 pub fn parse_header_shapes(
     xml: &str,
     styles: &StyleTable,
@@ -2030,6 +2155,65 @@ pub fn parse_header_shapes(
     fn truthy(v: Option<String>) -> bool {
         matches!(v.as_deref(), Some("1" | "true" | "on"))
     }
+    let apply_color = |b: &mut Build, name: &[u8], e: &BytesStart| match name {
+        b"srgbClr" => {
+            if b.color_slot != 0 {
+                b.color_rgb = attr(e, b"val").and_then(|v| parse_color(&v));
+                b.color_alpha = 1.0;
+            }
+        }
+        b"schemeClr" => {
+            if b.color_slot != 0 {
+                b.color_rgb = attr(e, b"val").and_then(|v| theme.scheme_color(&v));
+                b.color_alpha = 1.0;
+            }
+        }
+        b"sysClr" => {
+            if b.color_slot != 0 {
+                b.color_rgb = attr(e, b"lastClr").and_then(|v| parse_color(&v));
+                b.color_alpha = 1.0;
+            }
+        }
+        b"tint" if b.color_slot != 0 => {
+            if let (Some(rgb), Some(v)) = (
+                b.color_rgb,
+                attr(e, b"val").and_then(|s| s.parse::<f32>().ok()),
+            ) {
+                b.color_rgb = Some(apply_tint(rgb, v));
+            }
+        }
+        b"shade" if b.color_slot != 0 => {
+            if let (Some(rgb), Some(v)) = (
+                b.color_rgb,
+                attr(e, b"val").and_then(|s| s.parse::<f32>().ok()),
+            ) {
+                b.color_rgb = Some(apply_shade(rgb, v));
+            }
+        }
+        b"lumMod" | b"lumOff" | b"satMod" | b"satOff" if b.color_slot != 0 => {
+            if let (Some(rgb), Some(v)) = (
+                b.color_rgb,
+                attr(e, b"val").and_then(|s| s.parse::<f32>().ok()),
+            ) {
+                b.color_rgb = Some(apply_hsl_mod(rgb, name, v));
+            }
+        }
+        b"alpha" if b.color_slot != 0 => {
+            if let Some(a) = attr(e, b"val").and_then(|s| s.parse::<f32>().ok()) {
+                b.color_alpha = (a / 100000.0).clamp(0.0, 1.0);
+            }
+        }
+        _ => {}
+    };
+    let apply_src_rect = |b: &mut Build, e: &BytesStart| {
+        let frac = |k: &[u8]| {
+            attr(e, k)
+                .and_then(|v| v.trim().parse::<f32>().ok())
+                .map(|v| (v / 100000.0).max(0.0))
+                .unwrap_or(0.0)
+        };
+        b.shape.crop = [frac(b"l"), frac(b"t"), frac(b"r"), frac(b"b")];
+    };
     let mut out = Vec::new();
     let mut cur: Option<Build> = None;
     let mut path: Vec<Vec<u8>> = Vec::new();
@@ -2064,6 +2248,10 @@ pub fn parse_header_shapes(
                 }
                 let parent = path.last().map(Vec::as_slice).unwrap_or(b"");
                 let b = cur.as_mut().unwrap();
+                apply_color(b, &name, &e);
+                if name == b"srcRect" {
+                    apply_src_rect(b, &e);
+                }
                 match name.as_slice() {
                     b"positionH" => {
                         b.pos = 1;
@@ -2171,17 +2359,6 @@ pub fn parse_header_shapes(
                             b.shape.fill = None;
                         }
                     }
-                    b"srgbClr" => {
-                        if b.color_slot != 0 {
-                            b.color_rgb = attr(&e, b"val").and_then(|v| parse_color(&v));
-                            b.color_alpha = 1.0;
-                        }
-                    }
-                    b"alpha" if b.color_slot != 0 => {
-                        if let Some(a) = attr(&e, b"val").and_then(|v| v.parse::<f32>().ok()) {
-                            b.color_alpha = (a / 100000.0).clamp(0.0, 1.0);
-                        }
-                    }
                     _ => {}
                 }
                 path.push(name);
@@ -2190,6 +2367,10 @@ pub fn parse_header_shapes(
                 let name = e.local_name().as_ref().to_vec();
                 let Some(b) = cur.as_mut() else { continue };
                 let parent = path.last().map(Vec::as_slice).unwrap_or(b"");
+                apply_color(b, &name, &e);
+                if name == b"srcRect" {
+                    apply_src_rect(b, &e);
+                }
                 match name.as_slice() {
                     b"extent" => {
                         let cx = emu(attr(&e, b"cx"));
@@ -2251,17 +2432,6 @@ pub fn parse_header_shapes(
                             b.shape.stroke = None;
                         } else if parent == b"spPr" {
                             b.shape.fill = None;
-                        }
-                    }
-                    b"srgbClr" => {
-                        if b.color_slot != 0 {
-                            b.color_rgb = attr(&e, b"val").and_then(|v| parse_color(&v));
-                            b.color_alpha = 1.0;
-                        }
-                    }
-                    b"alpha" if b.color_slot != 0 => {
-                        if let Some(a) = attr(&e, b"val").and_then(|v| v.parse::<f32>().ok()) {
-                            b.color_alpha = (a / 100000.0).clamp(0.0, 1.0);
                         }
                     }
                     _ => {}

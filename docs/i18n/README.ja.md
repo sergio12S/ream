@@ -8,7 +8,7 @@
 
 純 Rust のレイアウトエンジン、TrueType/CFF サブセット化、PDF 1.7 ライター。Office、LibreOffice、ブラウザ実行環境は不要。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#クイックスタート) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-976.5%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#クイックスタート) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-992.0%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream は **999,936 B（976.5 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
+Ream は **1,015,808 B（992.0 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ fn main() {
 
 | 項目 | 実測値 | 測定条件 |
 |---|---|---|
-| ストリップ済みリリースバイナリ | 999,936 B (976.5 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| ストリップ済みリリースバイナリ | 1,015,808 B (992.0 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接依存 / 外部クレート数（通常依存） | 4 / 16 | `cargo tree -p ream-core --edges normal`（`ream-core` 自身を除く） |
 | ピーク常駐メモリ（`zh-10p`） | 143.5 MB | `zh-10p` で 4 回のウォームアップと 10 回の測定における最大 `PeakWorkingSetSize`（既定フォント、事前読込した太字・斜体バリアント含む） |
 | プロセスの壁時計時間（手作り 18 サンプル） | 180.8–285.8 ms | 各サンプルについて 4 回のウォームアップ後 10 回実行したプロセスの実時間中央値（起動と終了を含む） |
@@ -289,7 +289,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 表の列幅 | 固コンテンツベースの自動調整（`tblLayout="auto"`）は、セル内容の最小幅・推奨幅に加えて `tcW`（`dxa`/`pct`）、`tblW` と `tblGrid` の比率から列幅を求めます。セル余白が一致する条件では、73 組すべての自動レイアウトプローブで列罫線位置が Word と 1 pt 以内（最大 0.67 pt）、73 組すべてで 3 pt 以内に収まります。結合セル（`dxa` 結合は不足分だけ最後の列を押し上げ、自動結合は対象列を比例拡大）、パーセントと自動幅の混在列、全パーセントの自動表も同じモデルに従い、別途 39 組の結合セルプローブは Word が保存した `gridCol` 幅と 0.1 pt 以内、20 組の `tblInd` プローブは左罫線が Word と 0.3 pt 以内で一致します。 |
 | フッターのベースライン | フッターの最終行ボックス下端は `pgMar.footer` に配置されます。Word との基線差（ページ上端から下向きの y 差、Ream 引く Word）は、`zh-header` と `zh-header-logo` が −0.19 pt、`zh-sections` が −0.13～−0.15 pt、`zh-first-even` が −0.09 pt です。 |
 | テキスト透かし | VML テキスト透かし（`v:shape` 内の `v:textpath`）を塗りつぶし色と不透明度付きの回転テキストとして描画し、本文領域またはページ中央に配置して、クラシック形式（図形の高さと送り幅）または `fitpath`（字形インク枠）に合わせてサイズを調整します。 |
-| ヘッダー/フッター図形 | ヘッダー/フッター パーツ内のフローティング DrawingML 図形（`wp:anchor`）は、画像、矩形（純色塗りつぶし・輪郭線・回転を含む `rect`）、直線コネクタ（`line`）、テキスト ボックス（余白と垂直方向のアンカーを含む段落レイアウト）を描画し、アンカーはオフセットまたは配置（`wp:effectExtent` を含む）によってページ・余白・段・段落の基準ボックスに合わせて解決されます。その他のプリセット形状、テーマ/配色の色、画像の回転・トリミング、VML のみの図形は引き続きスキップされます。 |
+| ヘッダー/フッター図形 | ヘッダー/フッター パーツ内のフローティング DrawingML 図形（`wp:anchor`）は、画像（時計回りの回転と `a:srcRect` トリミング）、矩形（純色塗りつぶし・輪郭線・不透明度・回転を含む `rect`）、直線コネクタ（`line`）、テキスト ボックス（余白と垂直方向のアンカーを含む段落レイアウト）を描画し、アンカーはオフセットまたは配置（`wp:effectExtent` を含む）によってページ・余白・段・段落の基準ボックスに合わせて解決されます。塗りつぶしと輪郭線の色は `srgbClr`、テーマの `schemeClr`（`tx1`/`bg1`/`tx2`/`bg2` 別名を含む）、`sysClr` を解決し、`tint`、`shade`、`lumMod`/`lumOff`、`satMod`/`satOff`、`alpha` を適用します。その他のプリセット形状、画像の反転、回転したテキスト ボックス、VML のみの図形は引き続きスキップされます。 |
 | ページを跨ぐ縦結合セル | ページ下端を超える縦結合セルの行は次ページの最初の継続行に続きます。ページをまたぐ垂直配置とバンド間隔は、跨ページの単一結合枠ではなく行スライスごとに解決されます。 |
 
 数値番号のサンプル名（`bug65649`、`55966`）は外部コーパス一覧 [samples/corpus.txt](../../samples/corpus.txt) 内のファイル名（Apache POI `test-data/document`）を、`zh-*` の名前は [samples/README.md](../../samples/README.md) に一覧された手作りフィクスチャを指します。

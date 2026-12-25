@@ -9,7 +9,7 @@ use ream_core::font::FontSet;
 use ream_core::layout::{layout, Layout, PageGraphic};
 use ream_core::model::{AnchorAlign, AnchorFrom, Doc, HeaderShapeKind};
 use ream_core::styles::StyleTable;
-use ream_core::theme::Theme;
+use ream_core::theme::{parse_theme, Theme};
 
 const BODY: &str = r##"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="851" w:footer="992" w:gutter="0"/></w:sectPr></w:body></w:document>"##;
 
@@ -332,4 +332,86 @@ fn centers_using_effect_extent_and_anchors_footer_paragraph_at_footer_box() {
         (box_top - 10.01).abs() < 1.2,
         "footer textbox top {box_top}"
     );
+}
+
+#[test]
+fn parses_theme_colors_and_picture_crop_rotation() {
+    const THEME_XML: &str = r##"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme></a:themeElements></a:theme>"##;
+    // Word probe: accent1 tint 60000 fill (#B0BCDE) and accent2 shade 75000 1 pt outline
+    // (#D16D2A), plus a 15-degree picture at page (120, 10) with 1/6 crop on all sides.
+    const HDR: &str = r##"<?xml version="1.0"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:p><w:r><w:drawing><wp:anchor><wp:positionH relativeFrom="page"><wp:posOffset>254000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>1079500</wp:posOffset></wp:positionV><wp:extent cx="762000" cy="304800"/><a:graphic><a:graphicData><wps:wsp><wps:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="accent1"><a:tint val="60000"/></a:schemeClr></a:solidFill><a:ln w="12700"><a:solidFill><a:schemeClr val="accent2"><a:shade val="75000"/></a:schemeClr></a:solidFill></a:ln></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r><w:r><w:drawing><wp:anchor><wp:positionH relativeFrom="page"><wp:posOffset>1524000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>127000</wp:posOffset></wp:positionV><wp:extent cx="508000" cy="338667"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name=""/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:srcRect l="16667" t="16667" r="16667" b="16667"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm rot="900000"><a:off x="0" y="0"/><a:ext cx="508000" cy="338667"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p></w:hdr>"##;
+
+    let styles = StyleTable::default();
+    let theme = parse_theme(THEME_XML);
+    let mut media = HashMap::new();
+    media.insert("rId1".to_string(), 0usize);
+    let shapes = parse_header_shapes(HDR, &styles, &theme, &media, &HashMap::new());
+    assert_eq!(shapes.len(), 2);
+
+    let rect = shapes
+        .iter()
+        .find(|s| s.kind == HeaderShapeKind::Rect)
+        .unwrap();
+    let fill = rect.fill.unwrap();
+    assert_eq!(fill.rgb, 0xB0BCDE, "tint is evaluated in linear RGB");
+    assert_eq!(rect.stroke.unwrap().rgb, 0xD16D2A);
+    assert!((rect.stroke_w - 1.0).abs() < 0.01);
+
+    let pic = shapes
+        .iter()
+        .find(|s| s.kind == HeaderShapeKind::Picture)
+        .unwrap();
+    assert_eq!(pic.image, Some(0));
+    assert!((pic.rotation - 15.0).abs() < 0.01);
+    for edge in pic.crop {
+        assert!((edge - 1.0 / 6.0).abs() < 0.0001, "crop {edge}");
+    }
+
+    let Some(font) = common::font_path() else {
+        return;
+    };
+    let mut h = Box::new(parse_hf_part_with_links(
+        HDR,
+        &styles,
+        &theme,
+        &media,
+        &HashMap::new(),
+    ));
+    h.shapes = shapes;
+    let mut doc = parse_document_full(BODY, &styles, &theme, &media, &HashMap::new(), None);
+    doc.headers.push(h);
+    doc.sections[0].header_slot[0] = Some(0);
+    let set = FontSet::new(&font).expect("font set");
+    let lay = layout(&doc, &set, &HashMap::new(), 10.5, &HashMap::new()).0;
+    let p = &lay.pages[0];
+    let setup = p.setup;
+    let im = p.images.first().expect("picture placed");
+    assert!((setup.margin_left + im.x - 120.0).abs() < 0.05);
+    assert!((setup.height - im.y - im.h - 10.0).abs() < 0.05);
+    assert!((im.rotation - 15.0).abs() < 0.01);
+    for edge in im.crop {
+        assert!((edge - 1.0 / 6.0).abs() < 0.0001);
+    }
+    let mut saw_tint_rect = false;
+    for g in &p.graphics {
+        if let PageGraphic::Rect {
+            x,
+            y,
+            w,
+            h,
+            fill,
+            stroke,
+            ..
+        } = g
+        {
+            let top = setup.height - *y - *h;
+            if (*x - 20.0).abs() < 0.05 && (top - 85.0).abs() < 0.05 {
+                saw_tint_rect = true;
+                assert!((*w - 60.0).abs() < 0.01 && (*h - 24.0).abs() < 0.01);
+                assert_eq!(fill.unwrap().0, 0xB0BCDE);
+                assert_eq!(stroke.unwrap().0, 0xD16D2A);
+            }
+        }
+    }
+    assert!(saw_tint_rect, "theme-coloured rect placed");
 }

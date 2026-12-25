@@ -407,16 +407,53 @@ pub fn write_pdf(
         w.end();
         let mut cs = String::new();
         for im in &page.images {
-            if img_obj.contains_key(&im.id) {
+            if !img_obj.contains_key(&im.id) {
+                continue;
+            }
+            let px = page.setup.margin_left + im.x;
+            let py = im.y;
+            let (w, h) = (im.w, im.h);
+            let [cl, ct, cr, cb] = im.crop;
+            let cropped = cl > 1e-4 || ct > 1e-4 || cr > 1e-4 || cb > 1e-4;
+            let rotated = im.rotation.abs() > 1e-4;
+            if !cropped && !rotated {
                 cs.push_str(&format!(
                     "q {:.2} 0 0 {:.2} {:.2} {:.2} cm /Im{} Do Q\n",
-                    im.w,
-                    im.h,
-                    page.setup.margin_left + im.x,
-                    im.y,
-                    im.id
+                    w, h, px, py, im.id
+                ));
+                continue;
+            }
+            cs.push_str("q\n");
+            if rotated {
+                let (sr, cr) = im.rotation.to_radians().sin_cos();
+                let (a, b, c, d) = (cr, -sr, sr, cr);
+                let cx = px + w * 0.5;
+                let cy = py + h * 0.5;
+                let e = cx - a * cx - c * cy;
+                let f = cy - b * cx - d * cy;
+                cs.push_str(&format!(
+                    "{:.5} {:.5} {:.5} {:.5} {:.2} {:.2} cm\n",
+                    a, b, c, d, e, f
                 ));
             }
+            if cropped {
+                let sw = (1.0 - cl - cr).max(0.01);
+                let sh = (1.0 - ct - cb).max(0.01);
+                let iw = w / sw;
+                let ih = h / sh;
+                let ix = px - w * cl / sw;
+                let iy = py - h * cb / sh;
+                cs.push_str(&format!(
+                    "{:.2} {:.2} {:.2} {:.2} re W n\n{:.2} 0 0 {:.2} {:.2} {:.2} cm /Im{} Do\n",
+                    px, py, w, h, iw, ih, ix, iy, im.id
+                ));
+            } else {
+                cs.push_str(&format!(
+                    "{:.2} 0 0 {:.2} {:.2} {:.2} cm /Im{} Do\n",
+                    w, h, px, py, im.id
+                ));
+            }
+            cs.push_str("Q\n");
         }
         // Shading fills first and borders stroke after; both sit under the text.
         if page.rects.iter().any(|r| r.fill.is_some()) {

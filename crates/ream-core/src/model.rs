@@ -541,7 +541,7 @@ pub enum AnchorAlign {
     Outside,
 }
 
-/// Solid fill or stroke colour with opacity (`a:srgbClr` + `a:alpha`).
+/// Solid fill or stroke colour with opacity (`a:srgbClr` / theme `a:schemeClr` + `a:alpha`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ShapeColor {
     pub rgb: u32,
@@ -586,6 +586,8 @@ pub struct HeaderShape {
     pub stroke_w: f32,
     /// Resolved media index for `Picture` shapes.
     pub image: Option<usize>,
+    /// `a:srcRect` crop fractions l/t/r/b of the source image (0..1).
+    pub crop: [f32; 4],
     /// Text box paragraphs parsed from `w:txbxContent`.
     pub text: Vec<Block>,
     /// Text box insets l/t/r/b in pt.

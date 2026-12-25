@@ -162,6 +162,10 @@ pub struct PlacedImage {
     pub y: f32,
     pub w: f32,
     pub h: f32,
+    /// Clockwise rotation around the image box centre in degrees.
+    pub rotation: f32,
+    /// Source crop fractions l/t/r/b (`a:srcRect`, 0..1).
+    pub crop: [f32; 4],
 }
 
 /// Rotated text watermark, drawn behind the page text. `glyphs` sit on a baseline at the origin
@@ -2133,6 +2137,8 @@ impl Ctx {
                 y: baseline,
                 w,
                 h,
+                rotation: 0.0,
+                crop: [0.0; 4],
             });
             self.stats.images += 1;
         }
@@ -4409,6 +4415,8 @@ fn layout_blocks(
                         y: ctx.y - h,
                         w,
                         h,
+                        rotation: 0.0,
+                        crop: [0.0; 4],
                     });
                     ctx.stats.images += 1;
                     ctx.y -= h;
@@ -5019,6 +5027,8 @@ pub fn layout(
                             y: page_h - y_top - sh.h,
                             w: sh.w,
                             h: sh.h,
+                            rotation: sh.rotation,
+                            crop: sh.crop,
                         });
                     }
                 }

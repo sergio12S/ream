@@ -8,7 +8,7 @@
 
 纯 Rust 排版引擎、TrueType/CFF 子集化器与 PDF 1.7 写出器，不依赖 Office、LibreOffice 或浏览器运行时。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速开始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-976.5%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速开始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-992.0%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream 以 **999,936 B（976.5 KiB）** 的单个精简二进制将 `.docx` 转换为 PDF 1.7。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
+Ream 以 **1,015,808 B（992.0 KiB）** 的单个精简二进制将 `.docx` 转换为 PDF 1.7。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ fn main() {
 
 | 指标 | 实测值 | 测量口径 |
 |---|---|---|
-| 剥离后的发布二进制 | 999,936 B (976.5 KiB) | Windows x86_64 上 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| 剥离后的发布二进制 | 1,015,808 B (992.0 KiB) | Windows x86_64 上 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接 / 外部常规依赖 crate 数 | 4 / 16 | `cargo tree -p ream-core --edges normal`（不含 `ream-core` 自身） |
 | 峰值常驻内存（`zh-10p`） | 143.5 MB | `zh-10p` 经 4 次预热与 10 次实测的最大 `PeakWorkingSetSize`（默认字体，含预加载粗斜体变体字形面） |
 | 进程墙钟耗时（18 份手工样本） | 180.8–285.8 ms | 每个样本 4 次预热后 10 次运行的进程墙钟时间中位数（含进程创建与退出） |
@@ -289,7 +289,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 表格列宽 | 固基于内容的自动适应（`tblLayout="auto"`）综合单元格内容最小宽与首选宽、`tcW`（`dxa`/`pct`）、`tblW` 及 `tblGrid` 比例解析列宽；在单元格内边距一致的探针上，73 组自动布局探针的列边框位置全部与 Word 相差不超过 1 pt（最大 0.67 pt），73 组全部不超过 3 pt；跨列单元格（`dxa` 跨列按未满足的余量抬高末列，自动跨列按比例缩放各覆盖列）、百分比与自动混排列及全百分比自动表遵循同一模型，另有 39 组跨列探针与 Word 保存的 `gridCol` 宽度相差不超过 0.1 pt，20 组 `tblInd` 探针左边界与 Word 相差不超过 0.3 pt。 |
 | 页脚基线 | 页脚末行线盒底对齐 `pgMar.footer`；与 Word 的页脚基线差（页顶向下 y 差，Ream 减 Word）为：`zh-header` 与 `zh-header-logo` −0.19 pt，`zh-sections` −0.13 至 −0.15 pt，`zh-first-even` −0.09 pt。 |
 | 文字水印 | VML 文字水印（`v:shape` 内含 `v:textpath`）以填充色与透明度按旋转文本绘制，居中于版心或页面，并按经典模式（形状高度与字宽）或 `fitpath`（字形墨迹框）拟合尺寸。 |
-| 页眉页脚形状 | 页眉页脚部件中的浮动 DrawingML 形状（`wp:anchor`）可绘制图片、矩形（`rect`，含纯色填充、描边与旋转）、直线连接符（`line`）与文本框（含内边距、垂直锚定的段落排版），锚点按页面、页边距、栏或段落基准框以偏移或对齐（计入 `wp:effectExtent`）解析定位。其他预设几何形状、主题/配色方案颜色、图片旋转裁剪以及仅以 VML 保存的形状仍跳过不绘制。 |
+| 页眉页脚形状 | 页眉页脚部件中的浮动 DrawingML 形状（`wp:anchor`）可绘制图片（顺时针旋转与 `a:srcRect` 裁剪）、矩形（`rect`，含纯色填充、描边、透明度与旋转）、直线连接符（`line`）与文本框（含内边距、垂直锚定的段落排版），锚点按页面、页边距、栏或段落基准框以偏移或对齐（计入 `wp:effectExtent`）解析定位。填充与描边颜色可解析 `srgbClr`、主题 `schemeClr`（含 `tx1`/`bg1`/`tx2`/`bg2` 别名）与 `sysClr`，并应用 `tint`、`shade`、`lumMod`/`lumOff`、`satMod`/`satOff` 与 `alpha`。其他预设几何形状、图片翻转、旋转文本框以及仅以 VML 保存的形状仍跳过不绘制。 |
 | 跨页纵向合并单元格 | 纵向合并单元格中超出页底的文本行在下一页首个续行中继续；跨页的垂直对齐与行带间距按各页行切片解析，而非按跨页整体合并框统一计算。 |
 
 纯数字编号样本名（`bug65649`、`55966`）对应外部语料清单 [samples/corpus.txt](../../samples/corpus.txt) 中的文件名（来自 Apache POI `test-data/document`）；`zh-*` 样本名对应 [samples/README.md](../../samples/README.md) 中索引的手工构造样本。
