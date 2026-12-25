@@ -1,3 +1,4 @@
+#![cfg(target_os = "windows")]
 //! Word script fallback: symbol/dingbat code points use the symbol face and Thai uses
 //! Leelawadee UI even when another named CJK face covers the same character.
 
@@ -36,7 +37,6 @@ fn write_docx(path: &Path, body: &str) -> zip::result::ZipResult<()> {
     Ok(())
 }
 
-#[cfg(target_os = "windows")]
 #[test]
 fn symbol_glyph_uses_segoe_ui_symbol_when_a_named_cjk_face_also_covers_it() {
     if !Path::new(r"C:\Windows\Fonts\seguisym.ttf").is_file()
@@ -74,7 +74,6 @@ fn symbol_glyph_uses_segoe_ui_symbol_when_a_named_cjk_face_also_covers_it() {
     let _ = std::fs::remove_file(&pdf_path);
 }
 
-#[cfg(target_os = "windows")]
 #[test]
 fn thai_glyph_uses_leelawadee_ui_when_tahoma_also_covers_it() {
     if !Path::new(r"C:\Windows\Fonts\leelawui.ttf").is_file()
