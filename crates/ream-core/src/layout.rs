@@ -448,6 +448,9 @@ fn width_ahead(
             if ch == '\t' || ch == '\n' {
                 return w;
             }
+            if ch == '\u{ad}' {
+                continue;
+            }
             let slot = fonts.resolve_char(&run.format, ch, false).0;
             if let Some(gid) = fonts
                 .faces
@@ -484,6 +487,9 @@ fn decimal_ahead(
         for ch in field_text(run, refs).chars().skip(skip) {
             if ch == '\t' || ch == '\n' {
                 return w;
+            }
+            if ch == '\u{ad}' {
+                continue;
             }
             let slot = fonts.resolve_char(&run.format, ch, false).0;
             let adv = fonts
@@ -544,6 +550,7 @@ fn wrap_runs(
                  x: f32,
                  size: f32,
                  lh: f32| {
+        glyphs.retain(|g| g.ch != '\u{ad}');
         let base = glyphs
             .first()
             .map(|g| fonts.base_lh.get(g.slot as usize).copied().unwrap_or(1.0))
@@ -739,6 +746,39 @@ fn wrap_runs(
                 }
                 continue;
             }
+            if ch == '\u{ad}' {
+                // Soft hyphen occupies no advance; a break here swaps it for a drawn '-'.
+                let (hslot, hdec) = fonts.resolve_char(&run.format, '-', ea_space);
+                let (size, rise, pos_rise) = run_glyph_metrics(
+                    base,
+                    run.format.vert,
+                    run.format.position,
+                    fonts.cjk_face[hslot],
+                );
+                if let Some(hg) = fonts
+                    .faces
+                    .get(hslot)
+                    .and_then(|f| f.as_ref())
+                    .and_then(|f| f.glyph_index('-'))
+                {
+                    glyphs.push(Glyph {
+                        gid: hg.0,
+                        ch,
+                        slot: hslot as u8,
+                        x,
+                        adv: 0.0,
+                        size,
+                        dec: hdec,
+                        link,
+                        rise,
+                        pos_rise,
+                        note,
+                        color: run.format.color,
+                    });
+                    brk = Some((glyphs.len(), x));
+                }
+                continue;
+            }
             let (slot, ch_dec) = fonts.resolve_char(&run.format, ch, ea_space);
             let (size, rise, pos_rise) = run_glyph_metrics(
                 base,
@@ -880,12 +920,38 @@ fn wrap_runs(
                 // without one (long unbroken word, punctuation run) break per character.
                 if let Some((at, w)) = brk.filter(|&(at, _)| at > 0 && at <= glyphs.len()) {
                     let mut rest = glyphs.split_off(at);
+                    let mut left_w = w;
+                    if let Some(sh) = glyphs.pop_if(|g| g.ch == '\u{ad}') {
+                        let hadv = fonts.advance(sh.slot as usize, sh.gid, sh.size);
+                        let sh_lh = sh.size * fonts.base_lh[sh.slot as usize];
+                        if sh.size > size_max {
+                            size_max = sh.size;
+                        }
+                        if sh_lh > lh_max {
+                            lh_max = sh_lh;
+                        }
+                        left_w = sh.x + hadv;
+                        glyphs.push(Glyph {
+                            gid: sh.gid,
+                            ch: '-',
+                            slot: sh.slot,
+                            x: sh.x,
+                            adv: hadv,
+                            size: sh.size,
+                            dec: sh.dec,
+                            link: sh.link,
+                            rise: sh.rise,
+                            pos_rise: sh.pos_rise,
+                            note: sh.note,
+                            color: sh.color,
+                        });
+                    }
                     flush(
                         &mut glyphs,
                         &mut images,
                         &mut img_h,
                         &mut out,
-                        w,
+                        left_w,
                         size_max,
                         lh_max,
                     );
@@ -1930,18 +1996,22 @@ fn para_content_min_max(
                 fonts.cjk_face[slot],
             )
             .0;
-            let adv = fonts
-                .faces
-                .get(slot)
-                .and_then(|f| f.as_ref())
-                .and_then(|f| f.glyph_index(ch))
-                .map(|g| {
-                    if ea_space && ch == ' ' {
-                        size * 0.5
-                    } else {
-                        fonts.advance(slot, g.0, size)
-                    }
-                });
+            let adv = if ch == '\u{ad}' {
+                Some(0.0)
+            } else {
+                fonts
+                    .faces
+                    .get(slot)
+                    .and_then(|f| f.as_ref())
+                    .and_then(|f| f.glyph_index(ch))
+                    .map(|g| {
+                        if ea_space && ch == ' ' {
+                            size * 0.5
+                        } else {
+                            fonts.advance(slot, g.0, size)
+                        }
+                    })
+            };
             if let Some(a) = adv {
                 atoms.push((ch, a, size, false));
             }
@@ -2006,6 +2076,7 @@ fn para_content_min_max(
         let can_break = match atoms.get(i + 1).map(|a| a.0) {
             None => false,
             Some(' ' | '\t' | '\n') => true,
+            _ if ch == '\u{ad}' => true,
             Some(next) if NO_LINE_START.contains(&next) => false,
             _ if NO_LINE_END.contains(&ch) => false,
             _ if ch == '-' || ch == '/' || is_cjk(ch) => true,

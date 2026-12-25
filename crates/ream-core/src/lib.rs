@@ -519,7 +519,7 @@ fn collect_chars(doc: &Doc, out: &mut BTreeSet<char>) {
 /// Control and format characters take no glyph; asking a font for them only costs a lookup.
 fn is_layout_mark(c: char) -> bool {
     matches!(c,
-        '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
+        '\u{ad}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
         || c.is_control()
 }
 

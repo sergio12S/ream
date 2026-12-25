@@ -698,6 +698,12 @@ impl State {
                 }
             }
             b"t" => self.in_t = true,
+            b"softHyphen" => {
+                // Optional hyphen marker (U+00AD in run text): zero advance unless a wrap breaks there.
+                if let Some(rb) = self.run.as_mut() {
+                    rb.text.push('\u{ad}');
+                }
+            }
             b"tab" => {
                 // `w:tab` inside `pPr` defines a tab stop; inside a run it is the tab character.
                 if self.in_ppr {
