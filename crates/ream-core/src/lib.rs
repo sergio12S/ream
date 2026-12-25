@@ -377,6 +377,7 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
             ));
             d.watermarks = doc::parse_text_watermarks(&x);
             d.shapes = doc::parse_header_shapes(&x, &styles, &theme, &pmap, &links);
+            d.shapes.extend(doc::parse_vml_shapes(&x));
             let idx = if is_head {
                 doc.headers.len()
             } else {

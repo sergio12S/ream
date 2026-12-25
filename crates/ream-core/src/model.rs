@@ -552,6 +552,8 @@ pub struct ShapeColor {
 pub enum HeaderShapeKind {
     #[default]
     Rect,
+    Ellipse,
+    RoundRect,
     Line,
     Picture,
     TextBox,
@@ -588,6 +590,8 @@ pub struct HeaderShape {
     pub stroke_w: f32,
     /// Resolved media index for `Picture` shapes.
     pub image: Option<usize>,
+    /// Explicit rounded-corner radius in pt; zero selects the format default.
+    pub round_radius: f32,
     /// `a:srcRect` crop fractions l/t/r/b of the source image (0..1).
     pub crop: [f32; 4],
     /// Text box paragraphs parsed from `w:txbxContent`.

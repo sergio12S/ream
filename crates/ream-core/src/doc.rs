@@ -2491,6 +2491,12 @@ pub fn parse_header_shapes(
                         } else if b.prst.is_empty() || b.prst == "rect" {
                             sh.kind = HeaderShapeKind::Rect;
                             out.push(sh);
+                        } else if b.prst == "ellipse" {
+                            sh.kind = HeaderShapeKind::Ellipse;
+                            out.push(sh);
+                        } else if b.prst == "roundRect" {
+                            sh.kind = HeaderShapeKind::RoundRect;
+                            out.push(sh);
                         }
                     }
                     continue;
@@ -2527,6 +2533,337 @@ pub fn parse_header_shapes(
                 }
             }
             Event::Eof => break,
+            _ => {}
+        }
+    }
+    out
+}
+
+#[derive(Default)]
+struct VmlAlternate {
+    has_drawing: bool,
+    shapes: Vec<HeaderShape>,
+}
+
+fn vml_style<'a>(style: &'a str, key: &str) -> Option<&'a str> {
+    for part in style.split(';') {
+        if let Some((k, v)) = part.split_once(':') {
+            if k.trim().eq_ignore_ascii_case(key) {
+                return Some(v.trim());
+            }
+        }
+    }
+    None
+}
+
+fn vml_len(v: &str) -> Option<f32> {
+    let s = v.trim();
+    let lower = s.to_ascii_lowercase();
+    let (number, unit) = ["pt", "px", "in", "cm", "mm", "pc"]
+        .iter()
+        .find_map(|u| lower.strip_suffix(u).map(|n| (n, *u)))
+        .unwrap_or((lower.as_str(), "pt"));
+    let n = number.trim().parse::<f32>().ok()?;
+    Some(match unit {
+        "px" => n * 72.0 / 96.0,
+        "in" => n * 72.0,
+        "cm" => n * 72.0 / 2.54,
+        "mm" => n * 72.0 / 25.4,
+        "pc" => n * 12.0,
+        _ => n,
+    })
+}
+
+fn vml_color(v: &str) -> Option<u32> {
+    if let Some(rgb) = parse_color(v) {
+        return Some(rgb);
+    }
+    match v.trim().to_ascii_lowercase().as_str() {
+        "black" => Some(0x000000),
+        "white" => Some(0xffffff),
+        "red" => Some(0xff0000),
+        "green" => Some(0x008000),
+        "lime" => Some(0x00ff00),
+        "blue" => Some(0x0000ff),
+        "yellow" => Some(0xffff00),
+        "cyan" | "aqua" => Some(0x00ffff),
+        "magenta" | "fuchsia" => Some(0xff00ff),
+        "gray" | "grey" => Some(0x808080),
+        "silver" => Some(0xc0c0c0),
+        "maroon" => Some(0x800000),
+        "navy" => Some(0x000080),
+        "purple" => Some(0x800080),
+        "teal" => Some(0x008080),
+        "orange" => Some(0xffa500),
+        _ => None,
+    }
+}
+
+fn vml_alpha(v: Option<String>) -> f32 {
+    let Some(v) = v else { return 1.0 };
+    let s = v.trim();
+    let percent = s.ends_with('%');
+    let n = s.trim_end_matches('%').trim().parse::<f32>().ok();
+    n.map(|n| {
+        let n = if percent { n / 100.0 } else { n };
+        n.clamp(0.0, 1.0)
+    })
+    .unwrap_or(1.0)
+}
+
+fn vml_pair(v: Option<String>) -> Option<(f32, f32)> {
+    let v = v?;
+    let (x, y) = v.split_once(',')?;
+    Some((vml_len(x)?, vml_len(y)?))
+}
+
+fn vml_round_radius(e: &BytesStart<'_>, style: &str, w: f32, h: f32) -> f32 {
+    let short = w.min(h).max(0.0);
+    let raw = attr(e, b"arcsize").or_else(|| vml_style(style, "arcsize").map(str::to_owned));
+    let Some(raw) = raw else { return short * 0.2 };
+    let s = raw.trim();
+    let radius = if let Some(percent) = s.strip_suffix('%') {
+        percent
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .map(|n| short * n / 100.0)
+    } else if let Ok(n) = s.parse::<f32>() {
+        Some(if n <= 1.0 { short * n } else { n })
+    } else {
+        vml_len(s)
+    };
+    radius.unwrap_or(short * 0.2).clamp(0.0, short * 0.5)
+}
+
+fn vml_shape(e: &BytesStart<'_>, kind: HeaderShapeKind, anchor_para: usize) -> Option<HeaderShape> {
+    let style = attr(e, b"style").unwrap_or_default();
+    let mut x = vml_style(&style, "left")
+        .or_else(|| vml_style(&style, "margin-left"))
+        .and_then(vml_len)
+        .unwrap_or(0.0);
+    let mut y = vml_style(&style, "top")
+        .or_else(|| vml_style(&style, "margin-top"))
+        .and_then(vml_len)
+        .unwrap_or(0.0);
+    let mut w = vml_style(&style, "width").and_then(vml_len).unwrap_or(0.0);
+    let mut h = vml_style(&style, "height").and_then(vml_len).unwrap_or(0.0);
+    let mut flip_h = vml_style(&style, "flip").is_some_and(|v| v.contains('x'));
+    let mut flip_v = vml_style(&style, "flip").is_some_and(|v| v.contains('y'));
+    if kind == HeaderShapeKind::Line {
+        if let (Some((x1, y1)), Some((x2, y2))) =
+            (vml_pair(attr(e, b"from")), vml_pair(attr(e, b"to")))
+        {
+            x = x1.min(x2);
+            y = y1.min(y2);
+            w = (x2 - x1).abs();
+            h = (y2 - y1).abs();
+            flip_h = x2 < x1;
+            flip_v = y2 < y1;
+        }
+        if w <= 0.0 && h <= 0.0 {
+            return None;
+        }
+    } else if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let from_h = match vml_style(&style, "mso-position-horizontal-relative") {
+        Some("page") => AnchorFrom::Page,
+        Some("margin") => AnchorFrom::Margin,
+        Some("column") | Some("text") => AnchorFrom::Column,
+        Some("char") => AnchorFrom::Character,
+        _ => AnchorFrom::Page,
+    };
+    let from_v = match vml_style(&style, "mso-position-vertical-relative") {
+        Some("page") => AnchorFrom::Page,
+        Some("margin") => AnchorFrom::Margin,
+        Some("text") | Some("paragraph") => AnchorFrom::Paragraph,
+        Some("line") => AnchorFrom::Line,
+        _ => AnchorFrom::Page,
+    };
+    let filled = attr(e, b"filled")
+        .map(|v| {
+            !matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "f" | "false" | "0" | "off"
+            )
+        })
+        .unwrap_or(true)
+        && attr(e, b"fillcolor")
+            .as_deref()
+            .map(|v| !v.eq_ignore_ascii_case("none"))
+            .unwrap_or(true);
+    let stroked = attr(e, b"stroked")
+        .map(|v| {
+            !matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "f" | "false" | "0" | "off"
+            )
+        })
+        .unwrap_or(true);
+    let fill = if kind != HeaderShapeKind::Line && filled {
+        Some(ShapeColor {
+            rgb: attr(e, b"fillcolor")
+                .as_deref()
+                .and_then(vml_color)
+                .unwrap_or(0xffffff),
+            alpha: vml_alpha(attr(e, b"fillopacity")),
+        })
+    } else {
+        None
+    };
+    let stroke = if stroked {
+        Some(ShapeColor {
+            rgb: attr(e, b"strokecolor")
+                .as_deref()
+                .and_then(vml_color)
+                .unwrap_or(0x000000),
+            alpha: vml_alpha(attr(e, b"strokeopacity")),
+        })
+    } else {
+        None
+    };
+    let stroke_w = if stroke.is_some() {
+        attr(e, b"strokeweight")
+            .as_deref()
+            .and_then(vml_len)
+            .unwrap_or(0.75)
+    } else {
+        0.0
+    };
+    let round_radius = if kind == HeaderShapeKind::RoundRect {
+        vml_round_radius(e, &style, w, h)
+    } else {
+        0.0
+    };
+    Some(HeaderShape {
+        kind,
+        from_h,
+        from_v,
+        anchor_para,
+        off_h: x,
+        off_v: y,
+        align_h: match vml_style(&style, "mso-position-horizontal") {
+            Some("center") => Some(AnchorAlign::Center),
+            Some("right") => Some(AnchorAlign::Right),
+            Some("left") => Some(AnchorAlign::Left),
+            _ => None,
+        },
+        align_v: match vml_style(&style, "mso-position-vertical") {
+            Some("center") => Some(AnchorAlign::Center),
+            Some("bottom") => Some(AnchorAlign::Bottom),
+            Some("top") => Some(AnchorAlign::Top),
+            _ => None,
+        },
+        w,
+        h,
+        rotation: vml_style(&style, "rotation")
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .unwrap_or(0.0),
+        flip_h,
+        flip_v,
+        fill,
+        stroke,
+        stroke_w,
+        round_radius,
+        ..Default::default()
+    })
+}
+
+/// Parse legacy VML rectangles, ovals, rounded rectangles, and lines in a header/footer.
+/// DrawingML choices win over VML fallbacks in `mc:AlternateContent`.
+pub fn parse_vml_shapes(xml: &str) -> Vec<HeaderShape> {
+    let mut r = reader(xml);
+    let mut out = Vec::new();
+    let mut alts: Vec<VmlAlternate> = Vec::new();
+    let mut para_count = 0usize;
+    let mut current_para = 0usize;
+    let mut table_depth = 0u32;
+    let mut txbx_depth = 0u32;
+    loop {
+        match r.read_event() {
+            Ok(Event::Start(e)) => {
+                let name = local_end(e.name().as_ref());
+                match name.as_slice() {
+                    b"AlternateContent" => alts.push(VmlAlternate::default()),
+                    b"drawing" => {
+                        if let Some(a) = alts.last_mut() {
+                            a.has_drawing = true;
+                        }
+                    }
+                    b"tbl" => table_depth += 1,
+                    b"txbxContent" => txbx_depth += 1,
+                    b"p" if alts.is_empty() && table_depth == 0 && txbx_depth == 0 => {
+                        current_para = para_count;
+                        para_count += 1;
+                    }
+                    b"rect" | b"roundrect" | b"oval" | b"line" if txbx_depth == 0 => {
+                        let kind = match name.as_slice() {
+                            b"roundrect" => HeaderShapeKind::RoundRect,
+                            b"oval" => HeaderShapeKind::Ellipse,
+                            b"line" => HeaderShapeKind::Line,
+                            _ => HeaderShapeKind::Rect,
+                        };
+                        if let Some(sh) = vml_shape(&e, kind, current_para) {
+                            if let Some(a) = alts.last_mut() {
+                                a.shapes.push(sh);
+                            } else {
+                                out.push(sh);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(Event::Empty(e)) => {
+                let name = local_end(e.name().as_ref());
+                match name.as_slice() {
+                    b"drawing" => {
+                        if let Some(a) = alts.last_mut() {
+                            a.has_drawing = true;
+                        }
+                    }
+                    b"p" if alts.is_empty() && table_depth == 0 && txbx_depth == 0 => {
+                        current_para = para_count;
+                        para_count += 1;
+                    }
+                    b"rect" | b"roundrect" | b"oval" | b"line" if txbx_depth == 0 => {
+                        let kind = match name.as_slice() {
+                            b"roundrect" => HeaderShapeKind::RoundRect,
+                            b"oval" => HeaderShapeKind::Ellipse,
+                            b"line" => HeaderShapeKind::Line,
+                            _ => HeaderShapeKind::Rect,
+                        };
+                        if let Some(sh) = vml_shape(&e, kind, current_para) {
+                            if let Some(a) = alts.last_mut() {
+                                a.shapes.push(sh);
+                            } else {
+                                out.push(sh);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(Event::End(e)) => match local_end(e.name().as_ref()).as_slice() {
+                b"AlternateContent" => {
+                    if let Some(a) = alts.pop() {
+                        if !a.has_drawing {
+                            for sh in a.shapes {
+                                if let Some(parent) = alts.last_mut() {
+                                    parent.shapes.push(sh);
+                                } else {
+                                    out.push(sh);
+                                }
+                            }
+                        }
+                    }
+                }
+                b"tbl" => table_depth = table_depth.saturating_sub(1),
+                b"txbxContent" => txbx_depth = txbx_depth.saturating_sub(1),
+                _ => {}
+            },
+            Ok(Event::Eof) | Err(_) => break,
             _ => {}
         }
     }

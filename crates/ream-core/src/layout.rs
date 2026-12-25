@@ -184,6 +184,13 @@ pub struct PageMark {
     pub alpha: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShapeGeometry {
+    Rect,
+    Ellipse,
+    RoundRect,
+}
+
 /// Floating header/footer shape painted on the page in PDF page coordinates (origin bottom-left).
 #[derive(Clone)]
 pub enum PageGraphic {
@@ -192,7 +199,10 @@ pub enum PageGraphic {
         y: f32,
         w: f32,
         h: f32,
-        /// Clockwise rotation in degrees about the rectangle centre.
+        geometry: ShapeGeometry,
+        /// Explicit rounded-corner radius; zero selects the geometry default.
+        round_radius: f32,
+        /// Clockwise rotation in degrees about the shape centre.
         rotation: f32,
         fill: Option<(u32, f32)>,
         /// RGB, alpha, stroke width in pt.
@@ -5089,18 +5099,28 @@ pub fn layout(
                         }
                     }
                 }
-                HeaderShapeKind::Rect | HeaderShapeKind::TextBox => {
+                HeaderShapeKind::Rect
+                | HeaderShapeKind::Ellipse
+                | HeaderShapeKind::RoundRect
+                | HeaderShapeKind::TextBox => {
                     let stroke = sh
                         .stroke
                         .filter(|_| sh.stroke_w > 0.0)
                         .map(|c| (c.rgb, c.alpha, sh.stroke_w));
                     let fill = sh.fill.map(|c| (c.rgb, c.alpha));
                     if fill.is_some() || stroke.is_some() {
+                        let geometry = match sh.kind {
+                            HeaderShapeKind::Ellipse => ShapeGeometry::Ellipse,
+                            HeaderShapeKind::RoundRect => ShapeGeometry::RoundRect,
+                            _ => ShapeGeometry::Rect,
+                        };
                         graphics.push(PageGraphic::Rect {
                             x,
                             y: page_h - y_top - sh.h,
                             w: sh.w,
                             h: sh.h,
+                            geometry,
+                            round_radius: sh.round_radius,
                             rotation: sh.rotation,
                             fill,
                             stroke,

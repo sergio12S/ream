@@ -4,10 +4,12 @@ mod common;
 
 use std::collections::HashMap;
 
-use ream_core::doc::{parse_document_full, parse_header_shapes, parse_hf_part_with_links};
+use ream_core::doc::{
+    parse_document_full, parse_header_shapes, parse_hf_part_with_links, parse_vml_shapes,
+};
 use ream_core::font::FontSet;
-use ream_core::layout::{layout, Layout, PageGraphic};
-use ream_core::model::{AnchorAlign, AnchorFrom, Doc, HeaderShapeKind};
+use ream_core::layout::{layout, Layout, PageGraphic, ShapeGeometry};
+use ream_core::model::{AnchorAlign, AnchorFrom, Doc, HeaderShape, HeaderShapeKind, ShapeColor};
 use ream_core::styles::StyleTable;
 use ream_core::theme::{parse_theme, Theme};
 
@@ -673,4 +675,124 @@ fn parses_theme_colors_and_picture_crop_rotation() {
         }
     }
     assert!(saw_tint_rect, "theme-coloured rect placed");
+}
+
+#[test]
+fn parses_drawingml_presets_and_vml_without_duplicate_fallbacks() {
+    let drawing_xml = multi_part(
+        "hdr",
+        vec![multi_para(
+            "H",
+            0,
+            0,
+            240,
+            [
+                multi_shape(1, 20, "C00000", None).replace("prst=\"rect\"", "prst=\"ellipse\""),
+                multi_shape(2, 100, "0000C0", None).replace("prst=\"rect\"", "prst=\"roundRect\""),
+            ]
+            .concat(),
+        )],
+    );
+    let parsed = parse_header_shapes(
+        &drawing_xml,
+        &StyleTable::default(),
+        &Theme::default(),
+        &HashMap::new(),
+        &HashMap::new(),
+    );
+    assert_eq!(parsed.len(), 2);
+    assert_eq!(parsed[0].kind, HeaderShapeKind::Ellipse);
+    assert_eq!(parsed[1].kind, HeaderShapeKind::RoundRect);
+
+    let vml = r##"<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml"><w:p><w:r><w:pict><v:rect style="position:absolute;left:20pt;top:20pt;width:60pt;height:40pt;mso-position-horizontal-relative:page;mso-position-vertical-relative:page" fillcolor="#c00000" strokecolor="#000000" strokeweight="1pt"/><v:line style="position:absolute;mso-position-horizontal-relative:page;mso-position-vertical-relative:page" from="100pt,20pt" to="160pt,60pt" strokecolor="#00a000" strokeweight="2pt"/><v:oval style="position:absolute;left:180pt;top:20pt;width:60pt;height:40pt;mso-position-horizontal-relative:page;mso-position-vertical-relative:page" fillcolor="#0000c0"/><v:roundrect style="position:absolute;left:260pt;top:20pt;width:60pt;height:40pt;mso-position-horizontal-relative:page;mso-position-vertical-relative:page" fillcolor="#c000c0"/></w:pict></w:r></w:p></w:hdr>"##;
+    let legacy = parse_vml_shapes(vml);
+    assert_eq!(legacy.len(), 4);
+    assert_eq!(legacy[0].kind, HeaderShapeKind::Rect);
+    assert_eq!(legacy[0].anchor_para, 0);
+    assert!((legacy[0].off_h - 20.0).abs() < 0.001);
+    assert!((legacy[0].off_v - 20.0).abs() < 0.001);
+    assert_eq!(legacy[0].fill.unwrap().rgb, 0xC00000);
+    assert_eq!(legacy[1].kind, HeaderShapeKind::Line);
+    assert!((legacy[1].off_h - 100.0).abs() < 0.001);
+    assert!((legacy[1].off_v - 20.0).abs() < 0.001);
+    assert!((legacy[1].w - 60.0).abs() < 0.001);
+    assert!((legacy[1].h - 40.0).abs() < 0.001);
+    assert_eq!(legacy[1].stroke.unwrap().rgb, 0x00A000);
+    assert_eq!(legacy[2].kind, HeaderShapeKind::Ellipse);
+    assert_eq!(legacy[3].kind, HeaderShapeKind::RoundRect);
+    assert!((legacy[3].round_radius - 8.0).abs() < 0.001);
+    assert!(parse_vml_shapes(HEADER).is_empty());
+}
+
+#[test]
+fn places_ellipse_and_roundrect_geometry() {
+    let mut h = header_doc();
+    let fill = ShapeColor {
+        rgb: 0x00A000,
+        alpha: 1.0,
+    };
+    let stroke = ShapeColor {
+        rgb: 0x000000,
+        alpha: 1.0,
+    };
+    h.shapes = vec![
+        HeaderShape {
+            kind: HeaderShapeKind::Ellipse,
+            from_h: AnchorFrom::Page,
+            from_v: AnchorFrom::Page,
+            off_h: 20.0,
+            off_v: 20.0,
+            w: 60.0,
+            h: 40.0,
+            fill: Some(fill),
+            stroke: Some(stroke),
+            stroke_w: 1.0,
+            ..Default::default()
+        },
+        HeaderShape {
+            kind: HeaderShapeKind::RoundRect,
+            from_h: AnchorFrom::Page,
+            from_v: AnchorFrom::Page,
+            off_h: 100.0,
+            off_v: 20.0,
+            w: 60.0,
+            h: 40.0,
+            fill: Some(fill),
+            stroke: Some(stroke),
+            stroke_w: 1.0,
+            ..Default::default()
+        },
+    ];
+    let lay = layout_with_header(h);
+    if lay.pages.is_empty() {
+        return;
+    }
+    let p = &lay.pages[0];
+    let mut seen = Vec::new();
+    for g in &p.graphics {
+        if let PageGraphic::Rect {
+            x,
+            y,
+            w,
+            h,
+            geometry,
+            ..
+        } = g
+        {
+            if (*w - 60.0).abs() < 0.01 && (*h - 40.0).abs() < 0.01 {
+                seen.push(*geometry);
+                assert!((p.setup.height - *y - *h - 20.0).abs() < 0.05);
+                assert!(
+                    (*x - if *geometry == ShapeGeometry::Ellipse {
+                        20.0
+                    } else {
+                        100.0
+                    })
+                    .abs()
+                        < 0.05
+                );
+            }
+        }
+    }
+    assert_eq!(seen, vec![ShapeGeometry::Ellipse, ShapeGeometry::RoundRect]);
 }

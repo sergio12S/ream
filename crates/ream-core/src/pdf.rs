@@ -3,7 +3,9 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::font::FontSet;
-use crate::layout::{Layout, PageGraphic, DEC_BOLD, DEC_ITALIC, DEC_STRIKE, DEC_UNDERLINE};
+use crate::layout::{
+    Layout, PageGraphic, ShapeGeometry, DEC_BOLD, DEC_ITALIC, DEC_STRIKE, DEC_UNDERLINE,
+};
 
 struct Writer {
     buf: Vec<u8>,
@@ -151,6 +153,115 @@ fn pdf_string(s: &str) -> String {
         }
     }
     out
+}
+
+/// Build a closed path for a floating shape in PDF page coordinates.
+/// Word's roundRect preset uses one sixth of the shorter side as its default radius.
+fn graphic_path(
+    geometry: ShapeGeometry,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    round_radius: f32,
+) -> String {
+    const K: f32 = 0.5522848;
+    if geometry == ShapeGeometry::Rect {
+        return format!("{:.2} {:.2} {:.2} {:.2} re\n", x, y, w, h);
+    }
+    let mut p = String::new();
+    if geometry == ShapeGeometry::Ellipse {
+        let (rx, ry) = (w * 0.5, h * 0.5);
+        let (cx, cy) = (x + rx, y + ry);
+        p.push_str(&format!("{:.2} {:.2} m\n", cx + rx, cy));
+        p.push_str(&format!(
+            "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c\n",
+            cx + rx,
+            cy + K * ry,
+            cx + K * rx,
+            cy + ry,
+            cx,
+            cy + ry
+        ));
+        p.push_str(&format!(
+            "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c\n",
+            cx - K * rx,
+            cy + ry,
+            cx - rx,
+            cy + K * ry,
+            cx - rx,
+            cy
+        ));
+        p.push_str(&format!(
+            "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c\n",
+            cx - rx,
+            cy - K * ry,
+            cx - K * rx,
+            cy - ry,
+            cx,
+            cy - ry
+        ));
+        p.push_str(&format!(
+            "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c\n",
+            cx + K * rx,
+            cy - ry,
+            cx + rx,
+            cy - K * ry,
+            cx + rx,
+            cy
+        ));
+    } else {
+        let r = (if round_radius > 0.0 {
+            round_radius
+        } else {
+            w.min(h) / 6.0
+        })
+        .max(0.0)
+        .min(w.min(h) * 0.5);
+        p.push_str(&format!("{:.2} {:.2} m\n", x + r, y));
+        p.push_str(&format!("{:.2} {:.2} l\n", x + w - r, y));
+        p.push_str(&format!(
+            "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c\n",
+            x + w - r + K * r,
+            y,
+            x + w,
+            y + r - K * r,
+            x + w,
+            y + r
+        ));
+        p.push_str(&format!("{:.2} {:.2} l\n", x + w, y + h - r));
+        p.push_str(&format!(
+            "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c\n",
+            x + w,
+            y + h - r + K * r,
+            x + w - r + K * r,
+            y + h,
+            x + w - r,
+            y + h
+        ));
+        p.push_str(&format!("{:.2} {:.2} l\n", x + r, y + h));
+        p.push_str(&format!(
+            "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c\n",
+            x + r - K * r,
+            y + h,
+            x,
+            y + h - r + K * r,
+            x,
+            y + h - r
+        ));
+        p.push_str(&format!("{:.2} {:.2} l\n", x, y + r));
+        p.push_str(&format!(
+            "{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c\n",
+            x,
+            y + r - K * r,
+            x + r - K * r,
+            y,
+            x + r,
+            y
+        ));
+    }
+    p.push_str("h\n");
+    p
 }
 
 pub fn write_pdf(
@@ -525,6 +636,8 @@ pub fn write_pdf(
                     y,
                     w: rw,
                     h: rh,
+                    geometry,
+                    round_radius,
                     rotation,
                     fill,
                     stroke,
@@ -551,8 +664,12 @@ pub fn write_pdf(
                             cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
                         }
                         cs.push_str(&format!(
-                            "{:.3} {:.3} {:.3} rg\n{}{:.2} {:.2} {:.2} {:.2} re f\nQ\n",
-                            rr, gg, bb, tf, x, y, rw, rh
+                            "{:.3} {:.3} {:.3} rg\n{}{}f\nQ\n",
+                            rr,
+                            gg,
+                            bb,
+                            tf,
+                            graphic_path(*geometry, *x, *y, *rw, *rh, *round_radius)
                         ));
                     }
                     if let Some((col, alpha, lw)) = stroke {
@@ -566,8 +683,13 @@ pub fn write_pdf(
                             cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
                         }
                         cs.push_str(&format!(
-                            "{:.3} {:.3} {:.3} RG\n{:.2} w\n{}{:.2} {:.2} {:.2} {:.2} re S\nQ\n",
-                            rr, gg, bb, lw, tf, x, y, rw, rh
+                            "{:.3} {:.3} {:.3} RG\n{:.2} w\n{}{}S\nQ\n",
+                            rr,
+                            gg,
+                            bb,
+                            lw,
+                            tf,
+                            graphic_path(*geometry, *x, *y, *rw, *rh, *round_radius)
                         ));
                     }
                 }
