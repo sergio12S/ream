@@ -8,7 +8,7 @@
 
 Motor de diagramação em Rust puro, subconjuntador TrueType/CFF e gerador PDF 1.7 — sem Office, LibreOffice ou navegador.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#início-rápido) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-936.5%20KiB-blue)](#medições) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#início-rápido) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-938.5%20KiB-blue)](#medições) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | **Português (BR)**
@@ -19,7 +19,7 @@ Motor de diagramação em Rust puro, subconjuntador TrueType/CFF e gerador PDF 1
 
 ---
 
-O Ream converte `.docx` em PDF 1.7 a partir de um único binário reduzido de **958,976 B (936.5 KiB)**. Leitura do contêiner, cascata de estilos, resolução de fontes, layout, subsetting e gravação PDF ficam em `ream-core`, que usa **4 crates diretos** (`zip` apenas com `deflate`, `quick-xml`, `ttf-parser` e `miniz_oxide`; 16 crates externos na árvore normal de dependências). Com `unsafe_code = "forbid"` em todo o workspace e iteração ordenada (`BTreeSet`/`BTreeMap`), conversões repetidas da mesma entrada com as mesmas fontes geram PDFs byte a byte idênticos.
+O Ream converte `.docx` em PDF 1.7 a partir de um único binário reduzido de **961,024 B (938.5 KiB)**. Leitura do contêiner, cascata de estilos, resolução de fontes, layout, subsetting e gravação PDF ficam em `ream-core`, que usa **4 crates diretos** (`zip` apenas com `deflate`, `quick-xml`, `ttf-parser` e `miniz_oxide`; 16 crates externos na árvore normal de dependências). Com `unsafe_code = "forbid"` em todo o workspace e iteração ordenada (`BTreeSet`/`BTreeMap`), conversões repetidas da mesma entrada com as mesmas fontes geram PDFs byte a byte idênticos.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ Os bytes das fontes (`Arc<[u8]>`, apenas arquivos de até 256 MiB ficam retidos)
 
 | Métrica | Medido | Método |
 |---|---|---|
-| Binário de release reduzido | 958,976 B (936.5 KiB) | `cargo build --release` no Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Binário de release reduzido | 961,024 B (938.5 KiB) | `cargo build --release` no Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Crates normais diretos / externos | 4 / 16 | `cargo tree -p ream-core --edges normal` (excluindo o próprio `ream-core`) |
 | Pico de memória residente (`zh-10p`) | 143.5 MB | Máximo de `PeakWorkingSetSize` ao longo de 4 execuções de aquecimento e 10 medidas em `zh-10p`, fontes padrão; inclui faces bold/itálico pré-carregadas |
 | Tempo de relógio do processo (18 amostras manuais) | 180.8–285.8 ms | Mediana do tempo real de processo por amostra em 10 execuções após 4 de aquecimento, incluindo criação e saída do processo |

@@ -8,7 +8,7 @@
 
 Движок вёрстки на чистом Rust, сабсеттер TrueType/CFF и генератор PDF 1.7 — без Office, LibreOffice и браузерного рантайма.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#быстрый-старт) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-936.5%20KiB-blue)](#измерения) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#быстрый-старт) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-938.5%20KiB-blue)](#измерения) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | **Русский** | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream преобразует `.docx` в PDF 1.7 одним очищенным бинарником размером **958,976 Б (936.5 КиБ)**. Разбор контейнера, каскад стилей, разрешение шрифтов, вёрстка, субсеттинг и запись PDF находятся в `ream-core` и используют **4 прямые зависимости** (`zip` только с `deflate`, `quick-xml`, `ttf-parser` и `miniz_oxide`; всего 16 внешних крейтов в дереве обычных зависимостей). При `unsafe_code = "forbid"` на всём workspace и упорядоченном обходе (`BTreeSet`/`BTreeMap`) повторные преобразования одного входа с теми же шрифтами дают побайтово одинаковые PDF.
+Ream преобразует `.docx` в PDF 1.7 одним очищенным бинарником размером **961,024 Б (938.5 КиБ)**. Разбор контейнера, каскад стилей, разрешение шрифтов, вёрстка, субсеттинг и запись PDF находятся в `ream-core` и используют **4 прямые зависимости** (`zip` только с `deflate`, `quick-xml`, `ttf-parser` и `miniz_oxide`; всего 16 внешних крейтов в дереве обычных зависимостей). При `unsafe_code = "forbid"` на всём workspace и упорядоченном обходе (`BTreeSet`/`BTreeMap`) повторные преобразования одного входа с теми же шрифтами дают побайтово одинаковые PDF.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ fn main() {
 
 | Метрика | Измерено | Условия замера |
 |---|---|---|
-| Очищенный релизный бинарник | 958,976 B (936.5 KiB) | `cargo build --release` в Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Очищенный релизный бинарник | 961,024 B (938.5 KiB) | `cargo build --release` в Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Прямые / внешние обычные крейты | 4 / 16 | `cargo tree -p ream-core --edges normal` (без самого `ream-core`) |
 | Пик резидентной памяти (`zh-10p`) | 143.5 MB | Максимум `PeakWorkingSetSize` за 4 прогревочных и 10 измерительных запусков на `zh-10p`, шрифты по умолчанию; включает предзагруженные полужирные/курсивные начертания |
 | Прошедшее время процесса (18 ручных образцов) | 180.8–285.8 ms | Медиана реального времени процесса на образец за 10 запусков после 4 прогревочных, включая создание и завершение процесса |

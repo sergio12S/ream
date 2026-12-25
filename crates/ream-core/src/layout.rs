@@ -242,6 +242,8 @@ struct Fonts<'a> {
     cjk_face: Vec<bool>,
     names: &'a HashMap<String, usize>,
     variants: &'a HashMap<(usize, bool, bool), usize>,
+    /// Normalized file stems of loaded faces in slot order, for script-preferred fallbacks.
+    stems: Vec<String>,
     /// `(substitute slot, JIS coverage slot)` when MS Mincho falls back to Song outlines.
     mincho_sub: Option<(usize, usize)>,
 }
@@ -317,6 +319,7 @@ impl<'a> Fonts<'a> {
             cjk_face,
             names,
             variants: set.variants(),
+            stems: set.stems(),
             mincho_sub: set.msmincho_substitution(),
         }
     }
@@ -348,6 +351,19 @@ impl<'a> Fonts<'a> {
         };
         if covered {
             return s;
+        }
+        // Word draws symbol/dingbat code points from the platform symbol face and Thai from
+        // Leelawadee UI before trying the secondary East Asian face, so a Calibri run with DengXian
+        // eastAsia still renders U+2610 through Segoe UI Symbol.
+        let script_fb = crate::font::script_fallback_stems(ch);
+        if !script_fb.is_empty() {
+            for &stem in script_fb {
+                if let Some(i) = self.stems.iter().position(|s| s == stem) {
+                    if self.has_glyph(i, ch) {
+                        return i;
+                    }
+                }
+            }
         }
         if !(primary_mincho_sub && is_cjk(ch)) {
             let s2 = slot_of(secondary);

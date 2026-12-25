@@ -8,7 +8,7 @@
 
 Reines Rust-Layout-Modul, TrueType/CFF-Subsetting und PDF-1.7-Ausgabe — ohne Office, LibreOffice oder Browser-Laufzeit.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#schnellstart) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-936.5%20KiB-blue)](#messwerte) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#schnellstart) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-938.5%20KiB-blue)](#messwerte) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | **Deutsch** | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@ Reines Rust-Layout-Modul, TrueType/CFF-Subsetting und PDF-1.7-Ausgabe — ohne O
 
 ---
 
-Ream wandelt `.docx` mit einer einzigen gestrippten Binärdatei von **958,976 B (936.5 KiB)** in PDF 1.7 um. Container-Lesen, Stilkaskade, Schriftauflösung, Layout, Subsetting und PDF-Ausgabe liegen in `ream-core` und binden **4 direkte Crates** ein (`zip` nur mit `deflate`, `quick-xml`, `ttf-parser` und `miniz_oxide`; 16 externe Crates im normalen Abhängigkeitsbaum). `unsafe_code = "forbid"` im gesamten Workspace und geordnete Iteration (`BTreeSet`/`BTreeMap`) sorgen dafür, dass wiederholte Konvertierungen derselben Eingabe mit denselben Schriften byteweise identische PDFs ergeben.
+Ream wandelt `.docx` mit einer einzigen gestrippten Binärdatei von **961,024 B (938.5 KiB)** in PDF 1.7 um. Container-Lesen, Stilkaskade, Schriftauflösung, Layout, Subsetting und PDF-Ausgabe liegen in `ream-core` und binden **4 direkte Crates** ein (`zip` nur mit `deflate`, `quick-xml`, `ttf-parser` und `miniz_oxide`; 16 externe Crates im normalen Abhängigkeitsbaum). `unsafe_code = "forbid"` im gesamten Workspace und geordnete Iteration (`BTreeSet`/`BTreeMap`) sorgen dafür, dass wiederholte Konvertierungen derselben Eingabe mit denselben Schriften byteweise identische PDFs ergeben.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ Schriftartenbytes (`Arc<[u8]>`, nur Dateien bis 256 MiB werden vorgehalten), Ste
 
 | Kennzahl | Gemessen | Messgrundlage |
 |---|---|---|
-| Gestrippte Release-Binärdatei | 958,976 B (936.5 KiB) | `cargo build --release` unter Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Gestrippte Release-Binärdatei | 961,024 B (938.5 KiB) | `cargo build --release` unter Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Direkte / externe normale Crates | 4 / 16 | `cargo tree -p ream-core --edges normal` (ohne `ream-core` selbst) |
 | Maximaler physischer Speicher (`zh-10p`) | 143.5 MB | Maximaler `PeakWorkingSetSize` über 4 Aufwärm- und 10 Messläufe bei `zh-10p` mit Standardschriften; inklusive vorgeladener Fett/Kursiv-Schnitte |
 | Wanduhrzeit je Prozess (18 manuelle Beispiele) | 180.8–285.8 ms | Median der Prozess-Laufzeit je Beispiel über 10 Läufe nach 4 Aufwärmläufen, inklusive Prozessstart und -ende |

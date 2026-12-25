@@ -119,7 +119,19 @@ const ALIASES: &[(&str, &str, u32)] = &[
     ("ＭＳ 明朝", "msmincho", 0),
     ("msgothic", "msgothic", 0),
     ("ＭＳ ゴシック", "msgothic", 0),
+    ("Segoe UI Symbol", "seguisym", 0),
 ];
+
+/// Script faces that Word prefers over the run's secondary East Asian face when the primary face
+/// lacks the glyph: symbol/dingbat code points use the platform symbol face (Segoe UI Symbol on
+/// Windows) and Thai text uses Leelawadee UI, matching Word's script fallback table.
+pub(crate) fn script_fallback_stems(c: char) -> &'static [&'static str] {
+    match c as u32 {
+        0x2600..=0x27BF => &["seguisym", "notosanssymbols"],
+        0x0E00..=0x0E7F => &["leelawui", "leelawad", "thonburi", "notosanthai"],
+        _ => &[],
+    }
+}
 
 /// Families tried in order for characters no loaded face covers, script by script. Windows,
 /// macOS and Linux names share one list; a name that resolves to no file is skipped.
@@ -515,9 +527,10 @@ impl FontSet {
     /// Load whatever system faces are needed so that every requested character has a glyph,
     /// and drop the characters from `needed` as they gain coverage.
     pub fn cover(&mut self, needed: &mut std::collections::BTreeSet<char>) {
+        let all: Vec<char> = needed.iter().copied().collect();
         for i in 0..self.slots.len() {
             if needed.is_empty() {
-                return;
+                break;
             }
             if let Some(f) = self.face(i) {
                 needed.retain(|c| f.glyph_index(*c).is_none());
@@ -525,7 +538,7 @@ impl FontSet {
         }
         for stem in FALLBACKS {
             if needed.is_empty() {
-                return;
+                break;
             }
             let path = match self.lookup(stem) {
                 Some(p) => p,
@@ -568,6 +581,43 @@ impl FontSet {
                 needed.remove(&c);
             }
         }
+        // Word routes missing glyphs in symbol/dingbat ranges (or Thai) through a fixed script face
+        // even when another loaded face happens to cover the code point, so make the preferred
+        // face available whenever the document contains such characters.
+        let mut want: Vec<(String, PathBuf)> = Vec::new();
+        for &c in &all {
+            for &stem in script_fallback_stems(c) {
+                if self.slot_with_stem(stem).is_some() || want.iter().any(|(s, _)| s == stem) {
+                    break;
+                }
+                if let Some(path) = self.lookup(stem) {
+                    want.push((stem.to_string(), path));
+                    break;
+                }
+            }
+        }
+        for (stem, path) in want {
+            if let Some(data) = read_font_arc(&path) {
+                if ttf_parser::Face::parse(&data, 0).is_ok() {
+                    self.slots.push(Slot {
+                        data,
+                        index: 0,
+                        stem,
+                        key: format!("{}#0", path.display()),
+                    });
+                }
+            }
+        }
+    }
+
+    /// Slot index of a loaded face with the given normalized file stem, if present.
+    pub fn slot_with_stem(&self, stem: &str) -> Option<usize> {
+        self.slots.iter().position(|s| s.stem == stem)
+    }
+
+    /// Normalized file stems of all loaded faces, in slot order.
+    pub fn stems(&self) -> Vec<String> {
+        self.slots.iter().map(|s| s.stem.clone()).collect()
     }
 
     /// Verified bold, italic and bold-italic sibling slots for `(base slot, bold, italic)`.
