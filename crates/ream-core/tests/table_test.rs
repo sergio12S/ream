@@ -1661,14 +1661,15 @@ fn cell_wrap_inset_zero_for_autofit_dxa_tables() {
 
 #[test]
 fn row_split_widow_keeps_cell_paragraph_together() {
-    // Remaining height on page 1 fits 3 x 12.5pt lines of col 2, which lands one line into the
-    // third paragraph (`OrphanStart ...`). widowControl moves that partial paragraph to page 2
-    // so page 1 keeps only the first two complete one-line paragraphs of col 2.
+    // A 22 pt atLeast floor above the natural line height of common CJK faces at 10.5 pt keeps
+    // line pitch deterministic: remaining height on page 1 fits 3 x 22 pt lines of col 2, which
+    // lands one line into the third paragraph (`OrphanStart ...`). widowControl moves that partial
+    // paragraph to page 2 so page 1 keeps only the first two complete one-line paragraphs of col 2.
     let long_p2 = "OrphanStart lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua";
     let ppr_al =
-        r#"<w:pPr><w:spacing w:line="250" w:lineRule="atLeast"/><w:widowControl/></w:pPr>"#;
+        r#"<w:pPr><w:spacing w:line="440" w:lineRule="atLeast"/><w:widowControl/></w:pPr>"#;
     let tbl = format!(
-        r#"<w:tbl><w:tblPr><w:tblW w:w="10000" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="7000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="4820" w:hRule="exact"/></w:trPr><w:tc><w:p><w:r><w:t>filler</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>filler2</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>c1a</w:t></w:r></w:p><w:p><w:r><w:t>c1b</w:t></w:r></w:p></w:tc><w:tc><w:p>{ppr_al}<w:r><w:t>AlphaP0</w:t></w:r></w:p><w:p>{ppr_al}<w:r><w:t>BetaP1</w:t></w:r></w:p><w:p>{ppr_al}<w:r><w:t>{long_p2}</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr><w:pgSz w:w="11906" w:h="6000"/><w:pgMar w:top="200" w:right="200" w:bottom="200" w:left="200" w:header="0" w:footer="0"/></w:sectPr>"#
+        r#"<w:tbl><w:tblPr><w:tblW w:w="10000" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="7000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="4120" w:hRule="exact"/></w:trPr><w:tc><w:p><w:r><w:t>filler</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>filler2</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>c1a</w:t></w:r></w:p><w:p><w:r><w:t>c1b</w:t></w:r></w:p></w:tc><w:tc><w:p>{ppr_al}<w:r><w:t>AlphaP0</w:t></w:r></w:p><w:p>{ppr_al}<w:r><w:t>BetaP1</w:t></w:r></w:p><w:p>{ppr_al}<w:r><w:t>{long_p2}</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr><w:pgSz w:w="11906" w:h="6000"/><w:pgMar w:top="200" w:right="200" w:bottom="200" w:left="200" w:header="0" w:footer="0"/></w:sectPr>"#
     );
     let doc = parse_document(
         &body(&tbl),

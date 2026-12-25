@@ -45,7 +45,7 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Unit and integration tests
-        run: cargo test --release --all
+        run: cargo test --release --all --no-fail-fast
 
       - name: Build
         run: cargo build --release

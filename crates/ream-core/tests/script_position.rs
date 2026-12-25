@@ -151,11 +151,41 @@ fn cjk_face_scripts_scale_half_and_shift_without_growing_line_box() {
     );
     assert_eq!(lay.pages[0].lines.len(), 2);
     let pitch = lay.pages[0].lines[0].baseline - lay.pages[0].lines[1].baseline;
-    // Natural ungridded DengXian 10 pt line height is 13.525 pt, ungrown by the script rise.
-    assert!(
-        (pitch - 13.525).abs() < 0.05,
-        "script must not grow line box: {pitch}"
+    // Compare against plain 10 pt paragraphs on the same resolved face so hosts without DengXian
+    // (where DengXian resolves to a fallback CJK face) still test the ungrown line box directly.
+    let plain_rpr = r#"<w:rPr><w:rFonts w:ascii="DengXian" w:hAnsi="DengXian" w:eastAsia="DengXian"/><w:sz w:val="20"/></w:rPr>"#;
+    let plain_body = format!(
+        "{}{}",
+        p(
+            &format!(r#"<w:r>{plain_rpr}<w:t>正文甲</w:t></w:r>"#),
+            UNGRIDDED_AUTO
+        ),
+        p(
+            &format!(r#"<w:r>{plain_rpr}<w:t>正文乙</w:t></w:r>"#),
+            UNGRIDDED_AUTO
+        ),
     );
+    let plain_docx = dir.join("cjk10_plain.docx");
+    write_fixture(
+        &plain_docx,
+        &plain_body,
+        "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>",
+    )
+    .expect("plain fixture");
+    let plain_lay = run_fonts(&plain_docx, &map, &set);
+    assert_eq!(plain_lay.pages[0].lines.len(), 2);
+    let plain_pitch = plain_lay.pages[0].lines[0].baseline - plain_lay.pages[0].lines[1].baseline;
+    assert!(
+        (pitch - plain_pitch).abs() < 0.01,
+        "script must not grow line box: {pitch} vs plain {plain_pitch}"
+    );
+    // Natural ungridded DengXian 10 pt line height is 13.525 pt when DengXian is installed.
+    if Path::new(r"C:\Windows\Fonts\Deng.ttf").is_file() {
+        assert!(
+            (plain_pitch - 13.525).abs() < 0.05,
+            "DengXian 10 pt line height: {plain_pitch}"
+        );
+    }
 
     // 12 pt sub drop is 1.0 pt and 24 pt sub drop is 1.5 pt.
     for (hp, drop) in [(24, 1.0f32), (48, 1.5f32)] {
@@ -439,7 +469,7 @@ fn position_table_cells_expand_envelope_and_keep_exact_pitch() {
     // not min height plus 8 (which would double-count the minimum).
     let al_plain = pitch('g', 'h');
     assert!(
-        (al_plain - 20.0).abs() < 0.05,
+        (al_plain - flh.max(20.0)).abs() < 0.05,
         "atLeast floor pitch {al_plain}"
     );
     let exp_al = al_plain.max(flh + 8.0);

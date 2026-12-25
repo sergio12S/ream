@@ -29,7 +29,7 @@ struct ParaBuild {
     left_set: bool,
     first_set: bool,
     fmt: Format,
-    ppr_fmt: Format,
+    run_base_fmt: Format,
     runs: Vec<Run>,
     in_table: bool,
     contextual: bool,
@@ -396,7 +396,7 @@ impl State {
                     left_set: pd.left_indent.is_some(),
                     first_set: pd.first_indent.is_some(),
                     fmt: styles.base_format(),
-                    ppr_fmt: Format::default(),
+                    run_base_fmt: styles.base_format(),
                     runs: Vec::new(),
                     in_table: !self.tbls.is_empty(),
                     contextual: pd.contextual.unwrap_or(false),
@@ -421,6 +421,7 @@ impl State {
                         let s_only = styles.style_only_para(&v);
                         if let Some(pb) = self.para.as_mut() {
                             pb.fmt = styles.resolve(&v);
+                            pb.run_base_fmt = pb.fmt.clone();
                             if let Some(x) = pf.before {
                                 pb.before = x;
                             }
@@ -595,7 +596,7 @@ impl State {
                 let base = self
                     .para
                     .as_ref()
-                    .map(|p| p.fmt.clone())
+                    .map(|p| p.run_base_fmt.clone())
                     .unwrap_or_default();
                 self.run = Some(RunBuild {
                     text: String::new(),
@@ -633,15 +634,14 @@ impl State {
                     if self.rpr_para {
                         if let Some(pb) = self.para.as_mut() {
                             pb.fmt = styles.resolve_over(&v, &pb.fmt);
-                            pb.ppr_fmt = styles.resolve_over(&v, &pb.ppr_fmt);
                         }
                     } else if let Some(rb) = self.run.as_mut() {
                         let mut f = styles.resolve_over(&v, &rb.fmt);
                         let psid = self.para.as_ref().and_then(|p| p.style_id.as_deref());
                         if styles.suppress_hyperlink_rstyle(psid, &v) {
                             if let Some(pb) = self.para.as_ref() {
-                                f.color = pb.fmt.color;
-                                f.underline = pb.fmt.underline;
+                                f.color = pb.run_base_fmt.color;
+                                f.underline = pb.run_base_fmt.underline;
                             }
                         }
                         rb.run_rpr = styles.resolve_over(&v, &rb.run_rpr);
@@ -654,7 +654,6 @@ impl State {
                 if self.rpr_para {
                     if let Some(pb) = self.para.as_mut() {
                         apply_rpr(&mut pb.fmt, name, e, &self.theme);
-                        apply_rpr(&mut pb.ppr_fmt, name, e, &self.theme);
                     }
                 } else if let Some(rb) = self.run.as_mut() {
                     apply_rpr(&mut rb.fmt, name, e, &self.theme);
@@ -1295,12 +1294,11 @@ impl State {
                     }
                     let (num_id, num_ilvl, left_set, first_set) =
                         (pb.num_id, pb.num_ilvl, pb.left_set, pb.first_set);
-                    let mut para_rpr = pb
+                    let para_rpr = pb
                         .style_id
                         .as_deref()
                         .map(|id| styles.resolve_over(id, &Format::default()))
                         .unwrap_or_default();
-                    para_rpr.overlay(&pb.ppr_fmt);
                     let mut p = Paragraph {
                         style_id: pb.style_id,
                         align: pb.align,

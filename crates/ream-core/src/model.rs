@@ -214,7 +214,7 @@ pub struct Paragraph {
     pub snap_to_grid: bool,
     /// Paragraph-mark `w:rPr` (`w:pPr/w:rPr` over the style defaults); sizes blank paragraphs.
     pub mark: Format,
-    /// Character properties declared by `pStyle`'s `basedOn` chain and `w:pPr/w:rPr`, excluding `docDefaults`.
+    /// Character properties declared by `pStyle`'s `basedOn` chain, excluding `docDefaults` and paragraph-mark `rPr`.
     pub para_rpr: Format,
     /// `w:autoSpaceDE` and `w:autoSpaceDN`, on by default: a quarter em between Han and Latin text.
     pub auto_space: bool,
