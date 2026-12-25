@@ -695,3 +695,64 @@ fn synthesized_endnote_separator_uses_default_size_seed() {
         _ => panic!("expected paragraph in synthesized separator"),
     }
 }
+
+#[test]
+fn continuation_before_depends_on_compat_mode() {
+    let styles = er_style_xml();
+    let mut body = String::new();
+    let mut body_refs = String::new();
+    let mut notes_xml = String::new();
+    for i in 1..=40u32 {
+        body_refs.push_str(&ref_run(i));
+        if i % 5 == 0 {
+            body.push_str(&format!(
+                r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>{body_refs}</w:p>"#
+            ));
+            body_refs.clear();
+        }
+        notes_xml.push_str(&note_xml(
+            i,
+            &format!(
+                "Note{i} continuation compat-mode probe sentence with enough words to wrap across several lines. Note{i} final wrap segment."
+            ),
+            EN_SPACING,
+        ));
+    }
+    let en = en_wrap(&format!(
+        "{notes_xml}<w:endnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr><w:spacing w:before=\"120\" w:after=\"120\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:rPr><w:sz w:val=\"20\"/></w:rPr><w:t xml:space=\"preserve\">CONT-MARK </w:t></w:r><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>"
+    ));
+    let mut doc = endnote_doc(&body, "decimal", 1, &styles);
+    attach_endnotes(&mut doc, &en, &styles);
+    doc.endnote_cont_has_mark = true;
+
+    let cont_depths = |lay: &ream_core::layout::Layout| -> Vec<(usize, f32)> {
+        lay.pages
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, page)| {
+                let l = page
+                    .lines
+                    .iter()
+                    .find(|l| line_text(l).contains("CONT-MARK"))?;
+                let top_y = page.setup.height - page.setup.margin_top;
+                Some((idx, top_y - l.baseline))
+            })
+            .collect()
+    };
+
+    doc.compat_mode = 15;
+    let depths15 = cont_depths(&run(&doc));
+    doc.compat_mode = 12;
+    let depths12 = cont_depths(&run(&doc));
+    assert!(!depths15.is_empty(), "continuation pages must exist");
+    let d12 = depths12
+        .iter()
+        .find(|(i, _)| *i == depths15[0].0)
+        .map(|x| x.1);
+    let d15 = depths15[0].1;
+    let d12 = d12.expect("first continuation page matches across modes");
+    assert!(
+        ((d12 - d15) - 6.0).abs() < 0.05,
+        "before=120 (6pt) must be kept for mode<15 and suppressed for mode>=15: depth12={d12} depth15={d15}"
+    );
+}

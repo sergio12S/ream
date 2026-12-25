@@ -336,6 +336,7 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
                 doc::parse_endnotes(&ex, &styles, &theme, &media_map, &links, &doc.endnote_marks);
             doc.endnote_sep = sep;
             doc.endnote_cont_sep = cont;
+            doc.endnote_cont_has_mark = ex.contains("<w:continuationSeparator");
             doc.endnotes = notes;
         }
     }

@@ -8,7 +8,7 @@
 
 Moteur de mise en page en Rust pur, sous-ensembleur TrueType/CFF et générateur PDF 1.7 — sans Office, LibreOffice ni navigateur.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#démarrage-rapide) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-916.0%20KiB-blue)](#mesures) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#démarrage-rapide) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-917.0%20KiB-blue)](#mesures) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | **Français** | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@ Moteur de mise en page en Rust pur, sous-ensembleur TrueType/CFF et générateur
 
 ---
 
-Ream convertit `.docx` en PDF 1.7 à partir d'un unique binaire allégé de **937,984 o (916.0 Kio)**. Lecture du conteneur, cascade de styles, résolution des polices, mise en page, sous-ensemble et écriture PDF résident dans `ream-core`, qui lie **4 crates directs** (`zip` avec `deflate` seul, `quick-xml`, `ttf-parser` et `miniz_oxide` ; 16 crates externes dans l'arbre de dépendances normales). Avec `unsafe_code = "forbid"` sur tout le workspace et des parcours ordonnés (`BTreeSet`/`BTreeMap`), des conversions répétées de la même entrée avec les mêmes polices donnent des PDF identiques octet pour octet.
+Ream convertit `.docx` en PDF 1.7 à partir d'un unique binaire allégé de **939,008 o (917.0 Kio)**. Lecture du conteneur, cascade de styles, résolution des polices, mise en page, sous-ensemble et écriture PDF résident dans `ream-core`, qui lie **4 crates directs** (`zip` avec `deflate` seul, `quick-xml`, `ttf-parser` et `miniz_oxide` ; 16 crates externes dans l'arbre de dépendances normales). Avec `unsafe_code = "forbid"` sur tout le workspace et des parcours ordonnés (`BTreeSet`/`BTreeMap`), des conversions répétées de la même entrée avec les mêmes polices donnent des PDF identiques octet pour octet.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ Les octets des polices (`Arc<[u8]>`, seuls les fichiers jusqu'à 256 MiB sont co
 
 | Indicateur | Mesuré | Méthode |
 |---|---|---|
-| Binaire de publication dépouillé | 937,984 B (916.0 KiB) | `cargo build --release` sous Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Binaire de publication dépouillé | 939,008 B (917.0 KiB) | `cargo build --release` sous Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Crates normales directs / externes | 4 / 16 | `cargo tree -p ream-core --edges normal` (hors `ream-core` lui-même) |
 | Pic de mémoire résidente (`zh-10p`) | 143.5 MB | Maximum de `PeakWorkingSetSize` sur 4 exécutions de préchauffage et 10 mesurées sur `zh-10p`, polices par défaut ; inclut les variantes gras/italique préchargées |
 | Temps horloge du processus (18 échantillons manuels) | 180.8–285.8 ms | Temps réel médian par échantillon sur 10 exécutions après 4 de préchauffage, lancement et sortie du processus compris |

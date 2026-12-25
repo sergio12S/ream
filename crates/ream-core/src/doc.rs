@@ -1781,6 +1781,7 @@ pub fn parse_document_full(
         endnotes: HashMap::new(),
         endnote_sep: Vec::new(),
         endnote_cont_sep: Vec::new(),
+        endnote_cont_has_mark: false,
     }
 }
 

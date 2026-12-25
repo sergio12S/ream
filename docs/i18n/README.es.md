@@ -8,7 +8,7 @@
 
 Motor de composición en Rust puro, subconjuntador TrueType/CFF y generador PDF 1.7: sin Office, LibreOffice ni navegador.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#inicio-rápido) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-916.0%20KiB-blue)](#mediciones) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#inicio-rápido) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-917.0%20KiB-blue)](#mediciones) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 **Español** | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@ Motor de composición en Rust puro, subconjuntador TrueType/CFF y generador PDF 
 
 ---
 
-Ream convierte `.docx` a PDF 1.7 desde un único binario reducido de **937,984 B (916.0 KiB)**. La lectura del contenedor, la cascada de estilos, la resolución de fuentes, la maquetación, la generación de subconjuntos y la escritura PDF residen en `ream-core`, que enlaza **4 crates directos** (`zip` solo con `deflate`, `quick-xml`, `ttf-parser` y `miniz_oxide`; 16 crates externos en el árbol de dependencias normales). Con `unsafe_code = "forbid"` en todo el workspace y recorridos ordenados (`BTreeSet`/`BTreeMap`), conversiones repetidas de la misma entrada con las mismas fuentes producen PDF idénticos byte a byte.
+Ream convierte `.docx` a PDF 1.7 desde un único binario reducido de **939,008 B (917.0 KiB)**. La lectura del contenedor, la cascada de estilos, la resolución de fuentes, la maquetación, la generación de subconjuntos y la escritura PDF residen en `ream-core`, que enlaza **4 crates directos** (`zip` solo con `deflate`, `quick-xml`, `ttf-parser` y `miniz_oxide`; 16 crates externos en el árbol de dependencias normales). Con `unsafe_code = "forbid"` en todo el workspace y recorridos ordenados (`BTreeSet`/`BTreeMap`), conversiones repetidas de la misma entrada con las mismas fuentes producen PDF idénticos byte a byte.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ Los bytes de fuente (`Arc<[u8]>`, solo se retienen archivos de hasta 256 MiB), l
 
 | Métrica | Medido | Método |
 |---|---|---|
-| Binario de lanzamiento | 937,984 B (916.0 KiB) | `cargo build --release` en Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
+| Binario de lanzamiento | 939,008 B (917.0 KiB) | `cargo build --release` en Windows x86_64 (`opt-level="z"`, LTO, `strip`) |
 | Crates normales directos / externos | 4 / 16 | `cargo tree -p ream-core --edges normal` (sin contar `ream-core`) |
 | Pico de memoria residente (`zh-10p`) | 143.5 MB | Máximo `PeakWorkingSetSize` durante 4 ejecuciones de calentamiento y 10 medidas en `zh-10p`, fuentes predeterminadas; incluye caras en negrita/cursiva precargadas |
 | Tiempo de reloj del proceso (18 muestras manuales) | 180.8–285.8 ms | Mediana del tiempo real de proceso por muestra en 10 ejecuciones tras 4 de calentamiento, incluidos creación y salida del proceso |

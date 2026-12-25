@@ -4555,12 +4555,86 @@ pub fn layout(
     let (en_cont_lines, en_cont_bottom, en_cont_after) = if doc.endnote_cont_sep.is_empty() {
         (Vec::new(), 0.0, 0.0)
     } else {
-        // Word suppresses space-before of the continuation separator at page top.
+        // Compatibility mode 15 suppresses continuation-separator space-before at page top;
+        // earlier modes (and absent compatibilityMode) keep it above the line box.
+        let cs_before = if doc.compat_mode >= 15 {
+            0.0
+        } else {
+            doc.endnote_cont_sep
+                .iter()
+                .find_map(|b| match b {
+                    Block::Para(p) => Some(p.before.max(0.0)),
+                    _ => None,
+                })
+                .unwrap_or(0.0)
+        };
         let mut cs = doc.endnote_cont_sep.clone();
         if let Some(Block::Para(p)) = cs.iter_mut().find(|b| matches!(b, Block::Para(_))) {
             p.before = 0.0;
         }
         let (ls, _, end_y) = region(&cs, 0.0, (0, 0), first.body_width(), &first);
+        let base_bottom = (-end_y).max(0.0);
+        let first_dy = ls.first().map(|l| -l.baseline).unwrap_or(0.0);
+        // `w:continuationSeparator` acts as a default-size mark on the line box.
+        let mark_box: Option<(f32, f32)> = if doc.endnote_cont_has_mark {
+            cs.iter()
+                .find_map(|b| match b {
+                    Block::Para(p0) => Some(p0),
+                    _ => None,
+                })
+                .map(|p0| {
+                    let mrun = p0
+                        .runs
+                        .iter()
+                        .find(|r| r.text.is_empty() && r.image.is_none());
+                    let mark_pt_sz = mrun
+                        .and_then(|r| r.format.size_hp)
+                        .or(p0.mark.size_hp)
+                        .or(p0.para_rpr.size_hp)
+                        .map(|v| v as f32 / 2.0)
+                        .unwrap_or(default_pt);
+                    let fname = mrun
+                        .and_then(|r| r.format.font_ascii.as_deref())
+                        .or(p0.mark.font_ascii.as_deref())
+                        .or(p0.para_rpr.font_ascii.as_deref());
+                    let slot = fname
+                        .and_then(|n| names.get(n).copied())
+                        .or_else(|| {
+                            ls.first()
+                                .and_then(|l| l.glyphs.iter().find(|g| !g.ch.is_whitespace()))
+                                .map(|g| g.slot as usize)
+                        })
+                        .unwrap_or(0);
+                    let flh = mark_pt_sz * base_lh.get(slot).copied().unwrap_or(1.0);
+                    let asc = mark_pt_sz * ascent.get(slot).copied().unwrap_or(0.75);
+                    let desc = mark_pt_sz * descent.get(slot).copied().unwrap_or(0.2);
+                    let sp = para_spacing(p0);
+                    let on_grid = first.grid.is_some() && !matches!(sp, Spacing::Ungridded(_));
+                    let snap = |x: f32| match first.grid {
+                        Some(g) if g > 0.0 => ((x / g - 1e-4).ceil() * g).max(g),
+                        _ => x,
+                    };
+                    if let Spacing::Fixed(h) = sp {
+                        (h, h * 0.8)
+                    } else {
+                        let lh = match sp {
+                            Spacing::Auto => snap(flh),
+                            Spacing::Multiple(m) => (snap(flh) * m).min(snap(flh * m)),
+                            Spacing::AtLeast(h) => flh.max(h),
+                            Spacing::Ungridded(LineRule::Multiple(m)) => flh * m,
+                            _ => flh,
+                        };
+                        let extra = if on_grid {
+                            (lh - asc - desc).max(0.0) * 0.5
+                        } else {
+                            (flh - asc - desc).max(0.0) * 0.5
+                        };
+                        (lh, asc + extra)
+                    }
+                })
+        } else {
+            None
+        };
         // Pen end per wrapped line includes tab stops and trailing spaces that leave no glyph.
         let mut pen_ends: Vec<f32> = Vec::with_capacity(ls.len());
         for b in &cs {
@@ -4600,7 +4674,7 @@ pub fn layout(
             }
         }
         let mut pen_iter = pen_ends.into_iter();
-        let lines = ls
+        let mut lines: Vec<(Vec<Glyph>, f32, f32, f32)> = ls
             .into_iter()
             .map(|l| {
                 let end_x = pen_iter
@@ -4618,7 +4692,25 @@ pub fn layout(
                 _ => None,
             })
             .unwrap_or(0.0);
-        (lines, (-end_y).max(0.0), after)
+        let mut bottom = base_bottom + cs_before;
+        if let Some((lh_m, off_m)) = mark_box {
+            if lh_m > base_bottom + 1e-3 {
+                let lift_o = (off_m - first_dy).max(0.0);
+                for item in &mut lines {
+                    item.2 += cs_before + lift_o;
+                }
+                bottom += lh_m - base_bottom;
+            } else {
+                for item in &mut lines {
+                    item.2 += cs_before;
+                }
+            }
+        } else {
+            for item in &mut lines {
+                item.2 += cs_before;
+            }
+        }
+        (lines, bottom, after)
     };
     let sep_fn_size = if doc.note_sep_size > 0.0 {
         doc.note_sep_size

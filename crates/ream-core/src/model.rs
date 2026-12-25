@@ -464,6 +464,8 @@ pub struct Doc {
     pub endnote_sep: Vec<Block>,
     /// Continuation separator paragraphs placed at the top of continuation pages.
     pub endnote_cont_sep: Vec<Block>,
+    /// True when `word/endnotes.xml` continuationSeparator contains a `w:continuationSeparator` mark.
+    pub endnote_cont_has_mark: bool,
 }
 
 impl Doc {
