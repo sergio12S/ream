@@ -619,8 +619,27 @@ pub fn convert(
     // lay out once to learn where bookmarks land, then repeat with the numbers in place.
     let empty = std::collections::HashMap::new();
     let (first, first_stats) = layout::layout(&parsed.doc, &set, &map, default_pt, &empty);
-    let pages_of: std::collections::HashMap<Box<str>, u32> =
-        first.anchors.iter().map(|(n, p)| (n.clone(), *p)).collect();
+    let pages_of: std::collections::HashMap<Box<str>, layout::PageRef> = first
+        .anchors
+        .iter()
+        .filter_map(|(n, p)| {
+            first.pages.get(*p as usize).map(|pg| {
+                let fmt = parsed
+                    .doc
+                    .sections
+                    .get(pg.sec)
+                    .map(|s| s.pg_num_fmt)
+                    .unwrap_or_default();
+                (
+                    n.clone(),
+                    layout::PageRef {
+                        page_num: pg.page_num,
+                        fmt,
+                    },
+                )
+            })
+        })
+        .collect();
     let (layout, lstat) = if pages_of.is_empty() {
         (first, first_stats)
     } else {

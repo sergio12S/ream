@@ -528,6 +528,7 @@ impl NumState {
                 image: None,
                 link: None,
                 page_ref: None,
+                page_ref_fmt: None,
                 note: None,
             },
         );

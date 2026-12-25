@@ -3,8 +3,8 @@ use std::collections::{HashMap, HashSet};
 use quick_xml::events::{BytesStart, Event};
 
 use crate::model::{
-    Align, Block, Border, Cell, Doc, EndnoteSecPr, Format, Image, Leader, LineRule, PageSetup,
-    Paragraph, Row, Run, SectBreak, Section, TabAlign, TabStop, Table, VAlign,
+    Align, Block, Border, Cell, Doc, EndnoteSecPr, Format, Image, Leader, LineRule, PageNumFmt,
+    PageSetup, Paragraph, Row, Run, SectBreak, Section, TabAlign, TabStop, Table, VAlign,
 };
 use crate::numbering::{format_num, NumState, Numbering};
 use crate::styles::{apply_rpr, StyleKind, StyleTable};
@@ -49,6 +49,7 @@ struct RunBuild {
     run_rpr: Format,
     link: Option<Box<str>>,
     page_ref: Option<Box<str>>,
+    page_ref_fmt: Option<PageNumFmt>,
     note: Option<u32>,
 }
 
@@ -225,10 +226,12 @@ fn twips(e: &BytesStart<'_>, k: &[u8]) -> Option<f32> {
 
 fn fld_kind_of(instr: &str) -> u8 {
     let u = instr.trim().to_uppercase();
-    if u.contains("NUMPAGES") || u.contains("SECTIONPAGES") {
+    if u.contains("NUMPAGES") {
         2
     } else if u.contains("PAGEREF") {
         3
+    } else if u.contains("SECTIONPAGES") {
+        4
     } else if u.contains("PAGE") {
         1
     } else {
@@ -242,6 +245,24 @@ fn fld_ref_of(instr: &str) -> Option<Box<str>> {
         .split_whitespace()
         .nth(1)
         .map(|name| name.trim_matches('"').trim_end_matches('\\').into())
+}
+
+/// Numeric format switch (`\* arabic`, `\* ROMAN`, …) of a `PAGEREF` instruction.
+fn fld_pageref_fmt_of(instr: &str) -> Option<PageNumFmt> {
+    let mut it = instr.split_whitespace().skip(2);
+    while let Some(tok) = it.next() {
+        if tok == "\\*" {
+            return match it.next() {
+                Some("arabic") => Some(PageNumFmt::Decimal),
+                Some("roman") => Some(PageNumFmt::LowerRoman),
+                Some("ROMAN") => Some(PageNumFmt::UpperRoman),
+                Some("alphabetic") => Some(PageNumFmt::LowerLetter),
+                Some("ALPHABETIC") => Some(PageNumFmt::UpperLetter),
+                _ => None,
+            };
+        }
+    }
+    None
 }
 
 fn local_end(q: &[u8]) -> Vec<u8> {
@@ -292,6 +313,7 @@ struct State {
     sec_type: String,
     /// `w:pgNumType/@w:start` of the current `sectPr`, if page numbering restarts here.
     sec_pg_start: Option<i32>,
+    sec_pg_fmt: PageNumFmt,
     headers: Vec<(String, String)>,
     footers: Vec<(String, String)>,
     in_cell_mar: bool,
@@ -300,6 +322,7 @@ struct State {
     instr_buf: String,
     fld_kind: u8,
     fld_target: Option<Box<str>>,
+    fld_fmt: Option<PageNumFmt>,
     fld_out: bool,
     fld_emitted: bool,
     /// Images parsed but not emitted.
@@ -346,6 +369,7 @@ impl State {
             after_page_break: false,
             sec_type: String::new(),
             sec_pg_start: None,
+            sec_pg_fmt: PageNumFmt::Decimal,
             headers: Vec::new(),
             footers: Vec::new(),
             in_cell_mar: false,
@@ -354,6 +378,7 @@ impl State {
             instr_buf: String::new(),
             fld_kind: 0,
             fld_target: None,
+            fld_fmt: None,
             fld_out: false,
             fld_emitted: false,
             dropped: 0,
@@ -633,6 +658,7 @@ impl State {
                     run_rpr: Format::default(),
                     link: self.cur_link.clone(),
                     page_ref: None,
+                    page_ref_fmt: None,
                     note: None,
                 });
             }
@@ -1004,6 +1030,7 @@ impl State {
                 self.in_sect = true;
                 self.sec_type.clear();
                 self.sec_pg_start = None;
+                self.sec_pg_fmt = PageNumFmt::Decimal;
                 self.in_sect_end_pr = false;
                 self.sec_end_pr = EndnoteSecPr::default();
             }
@@ -1030,6 +1057,9 @@ impl State {
             }
             b"pgNumType" if self.in_sect => {
                 self.sec_pg_start = attr(e, b"start").and_then(|v| v.parse::<i32>().ok());
+                self.sec_pg_fmt = attr(e, b"fmt")
+                    .map(|v| PageNumFmt::from_ooxml(&v))
+                    .unwrap_or(PageNumFmt::Decimal);
             }
             b"instrText" => self.in_instr = true,
             b"fldChar" => match attr(e, b"fldCharType").as_deref() {
@@ -1038,6 +1068,7 @@ impl State {
                     self.fld_emitted = false;
                     self.fld_kind = 0;
                     self.fld_target = None;
+                    self.fld_fmt = None;
                 }
                 Some("separate") => {
                     self.fld_out = true;
@@ -1047,6 +1078,7 @@ impl State {
                     self.fld_out = false;
                     self.fld_kind = 0;
                     self.fld_target = None;
+                    self.fld_fmt = None;
                 }
                 _ => {}
             },
@@ -1055,6 +1087,7 @@ impl State {
                 if let Some(v) = attr(e, b"instr") {
                     self.fld_kind = fld_kind_of(&v);
                     self.fld_target = fld_ref_of(&v);
+                    self.fld_fmt = fld_pageref_fmt_of(&v);
                     self.fld_out = self.fld_kind > 0;
                     self.fld_emitted = false;
                 }
@@ -1165,10 +1198,15 @@ impl State {
             // Replace the cached field result with one placeholder character.
             if !self.fld_emitted {
                 if let Some(rb) = self.run.as_mut() {
-                    rb.text
-                        .push(if self.fld_kind == 2 { '\u{3}' } else { '\u{2}' });
+                    let ph = match self.fld_kind {
+                        2 => '\u{3}',
+                        4 => '\u{4}',
+                        _ => '\u{2}',
+                    };
+                    rb.text.push(ph);
                     if self.fld_kind == 3 {
                         rb.page_ref = self.fld_target.clone();
+                        rb.page_ref_fmt = self.fld_fmt;
                     }
                 }
                 self.fld_emitted = true;
@@ -1190,6 +1228,7 @@ impl State {
             if self.in_instr {
                 self.fld_kind = fld_kind_of(&self.instr_buf);
                 self.fld_target = fld_ref_of(&self.instr_buf);
+                self.fld_fmt = fld_pageref_fmt_of(&self.instr_buf);
                 self.fld_out = self.fld_kind > 0;
                 self.fld_emitted = false;
                 self.in_instr = false;
@@ -1223,6 +1262,7 @@ impl State {
                         run_rpr: Format::default(),
                         link: None,
                         page_ref: None,
+                        page_ref_fmt: None,
                         note: None,
                         image: Some(Image {
                             id,
@@ -1262,6 +1302,7 @@ impl State {
                             image: None,
                             link: rb.link,
                             page_ref: rb.page_ref,
+                            page_ref_fmt: rb.page_ref_fmt,
                             note: rb.note,
                         });
                     }
@@ -1273,6 +1314,7 @@ impl State {
                 self.fld_out = false;
                 self.fld_kind = 0;
                 self.fld_target = None;
+                self.fld_fmt = None;
                 self.fld_emitted = false;
             }
             b"sectPr" => {
@@ -1293,6 +1335,7 @@ impl State {
                     title_pg: std::mem::take(&mut self.title_pg),
                     break_type,
                     pg_num_start: self.sec_pg_start.take(),
+                    pg_num_fmt: self.sec_pg_fmt,
                     endnote_pr: std::mem::take(&mut self.sec_end_pr),
                 };
                 self.sec_list.push(sec);
@@ -1805,6 +1848,7 @@ pub fn parse_document_full(
             title_pg: st.title_pg,
             break_type: SectBreak::NextPage,
             pg_num_start: None,
+            pg_num_fmt: PageNumFmt::Decimal,
             endnote_pr: EndnoteSecPr::default(),
         }]
     } else {

@@ -103,6 +103,8 @@ pub struct Run {
     pub link: Option<Box<str>>,
     /// Bookmark of a `PAGEREF` field, whose placeholder resolves to the page holding it.
     pub page_ref: Option<Box<str>>,
+    /// Explicit numeric format override from a `PAGEREF` `\*` switch, if present.
+    pub page_ref_fmt: Option<PageNumFmt>,
     /// Footnote number whose reference mark this run opens; the noted text sits at the page bottom.
     pub note: Option<u32>,
 }
@@ -414,6 +416,44 @@ impl Default for EndnoteSecPr {
     }
 }
 
+/// Page number format of `w:pgNumType/@w:fmt` (`decimal` when absent or unmodelled).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PageNumFmt {
+    /// `decimal` (1, 2, 3, …).
+    #[default]
+    Decimal,
+    LowerRoman,
+    UpperRoman,
+    LowerLetter,
+    UpperLetter,
+    DecimalZero,
+}
+
+impl PageNumFmt {
+    pub fn from_ooxml(val: &str) -> Self {
+        match val {
+            "lowerRoman" => Self::LowerRoman,
+            "upperRoman" => Self::UpperRoman,
+            "lowerLetter" => Self::LowerLetter,
+            "upperLetter" => Self::UpperLetter,
+            "decimalZero" => Self::DecimalZero,
+            _ => Self::Decimal,
+        }
+    }
+
+    /// Format name accepted by `numbering::format_num`.
+    pub fn format_name(self) -> &'static str {
+        match self {
+            Self::Decimal => "decimal",
+            Self::LowerRoman => "lowerRoman",
+            Self::UpperRoman => "upperRoman",
+            Self::LowerLetter => "lowerLetter",
+            Self::UpperLetter => "upperLetter",
+            Self::DecimalZero => "decimalZero",
+        }
+    }
+}
+
 /// How a section starts, from `w:sectPr/w:type/@w:val`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SectBreak {
@@ -443,6 +483,8 @@ pub struct Section {
     pub break_type: SectBreak,
     /// `sectPr/w:pgNumType/@w:start`: explicit starting page number for this section.
     pub pg_num_start: Option<i32>,
+    /// `sectPr/w:pgNumType/@w:fmt`: format of this section's `PAGE` numbers (not inherited across sections).
+    pub pg_num_fmt: PageNumFmt,
     /// `sectPr/w:endnotePr` numbering properties of this section.
     pub endnote_pr: EndnoteSecPr,
 }

@@ -2,9 +2,10 @@ use std::collections::HashMap;
 
 use crate::font::{FontSet, Metrics};
 use crate::model::{
-    Align, Block, Cell, Doc, Format, Leader, LineRule, PageSetup, SectBreak, Section, TabAlign,
-    TabStop, Table, VAlign, Vert,
+    Align, Block, Cell, Doc, Format, Leader, LineRule, PageNumFmt, PageSetup, SectBreak, Section,
+    TabAlign, TabStop, Table, VAlign, Vert,
 };
+use crate::numbering::format_num;
 
 /// Marker for `Glyph::note` on glyphs that carry no footnote reference.
 pub const NO_NOTE: u16 = u16::MAX;
@@ -168,8 +169,10 @@ pub struct Page {
     pub images: Vec<PlacedImage>,
     /// Page geometry of the section this page belongs to.
     pub setup: PageSetup,
-    /// Section index, used to pick its header and footer slots.
+    /// Section index owning this page's header and footer slots (first section on the page).
     pub sec: usize,
+    /// Whether this page is its section's starting page (used for `titlePg`).
+    pub first_of_sec: bool,
     /// Odd/even section-break filler page: blank body and no header or footer, as in Word's PDF export.
     pub no_hf: bool,
     /// Printed page number shown by the `PAGE` field on this page.
@@ -449,11 +452,18 @@ impl TabCfg<'_> {
     }
 }
 
-/// Resolve a `PAGEREF` placeholder to the one-based page number of its bookmark. A bookmark
-/// missing from the document leaves the placeholder empty, since the field has no value.
+/// Target page number and format for a `PAGEREF` placeholder.
+#[derive(Debug, Clone, Copy)]
+pub struct PageRef {
+    pub page_num: i32,
+    pub fmt: PageNumFmt,
+}
+
+/// Resolve a `PAGEREF` placeholder to its bookmark's printed page number formatted in the
+/// target page's format (or an explicit `\*` format switch). Missing bookmarks leave it empty.
 fn field_text<'a>(
     run: &'a crate::model::Run,
-    refs: &HashMap<Box<str>, u32>,
+    refs: &HashMap<Box<str>, PageRef>,
 ) -> std::borrow::Cow<'a, str> {
     use std::borrow::Cow;
     let Some(name) = run.page_ref.as_deref() else {
@@ -464,7 +474,7 @@ fn field_text<'a>(
     }
     let page = refs
         .get(name)
-        .map(|p| (p + 1).to_string())
+        .map(|r| format_num(r.page_num, run.page_ref_fmt.unwrap_or(r.fmt).format_name()))
         .unwrap_or_default();
     Cow::Owned(run.text.replace('\u{2}', &page))
 }
@@ -475,7 +485,7 @@ fn width_ahead(
     from: (usize, usize),
     fonts: &Fonts<'_>,
     default_pt: f32,
-    refs: &HashMap<Box<str>, u32>,
+    refs: &HashMap<Box<str>, PageRef>,
 ) -> f32 {
     let mut w = 0.0f32;
     let mut last_g: Option<(usize, u16, f32)> = None;
@@ -527,7 +537,7 @@ fn decimal_ahead(
     from: (usize, usize),
     fonts: &Fonts<'_>,
     default_pt: f32,
-    refs: &HashMap<Box<str>, u32>,
+    refs: &HashMap<Box<str>, PageRef>,
 ) -> f32 {
     let mut w = 0.0f32;
     let mut last_g: Option<(usize, u16, f32)> = None;
@@ -589,10 +599,10 @@ fn wrap_runs(
     hang_punct: bool,
     squeeze_band: (f32, f32),
     first_indent: f32,
-    nums: (usize, usize),
+    nums: PageNums,
     tab: &TabCfg<'_>,
     links: &mut Links,
-    refs: &HashMap<Box<str>, u32>,
+    refs: &HashMap<Box<str>, PageRef>,
 ) -> Vec<RawLine> {
     let (squeeze_min_space, squeeze_max_rel) = squeeze_band;
     // A paragraph holding Han text spaces its ASCII spaces with the East Asian face, as Word does.
@@ -683,20 +693,22 @@ fn wrap_runs(
             .map(|n| n.min(NO_NOTE as u32 - 1) as u16)
             .unwrap_or(NO_NOTE);
         let link = run.link.as_deref().map(|u| links.id(u)).unwrap_or(u16::MAX);
-        // \u{2} is the field placeholder, replaced per page; during body layout (0, 0) disables page numbers.
+        // \u{2}, \u{3}, \u{4} are PAGE, NUMPAGES and SECTIONPAGES placeholders; PageNums::DISABLED
+        // (used during body layout) leaves them empty.
         let mut text = field_text(run, refs);
-        if text.contains('\u{2}') || text.contains('\u{3}') {
-            let page = if nums.0 > 0 {
-                nums.0.to_string()
+        if text.contains('\u{2}') || text.contains('\u{3}') || text.contains('\u{4}') {
+            if nums.active {
+                let page = format_num(nums.page, nums.fmt.format_name());
+                let total = nums.total.to_string();
+                let sec_total = nums.sec_pages.to_string();
+                text = std::borrow::Cow::Owned(
+                    text.replace('\u{2}', &page)
+                        .replace('\u{3}', &total)
+                        .replace('\u{4}', &sec_total),
+                );
             } else {
-                String::new()
-            };
-            let total = if nums.1 > 0 {
-                nums.1.to_string()
-            } else {
-                String::new()
-            };
-            text = std::borrow::Cow::Owned(text.replace('\u{2}', &page).replace('\u{3}', &total));
+                text = std::borrow::Cow::Owned(text.replace(['\u{2}', '\u{3}', '\u{4}'], ""));
+            }
         }
         for (ci, ch) in text.chars().enumerate() {
             if ch == '\n' {
@@ -1211,15 +1223,52 @@ fn justify_line(line: &mut RawLine, avail: f32) {
     line.width = avail;
 }
 
-/// Header/footer slot index: 1 first page (`titlePg` and document page 0), 2 even printed page
-/// numbers, 0 default. Word selects odd/even headers and footers by the printed `PAGE` value.
-fn hf_slot(title_pg: bool, even_odd: bool, page_idx: usize, page_num: i32) -> usize {
-    if title_pg && page_idx == 0 {
+/// Header/footer slot index: 1 first page (`titlePg` and section's starting page), 2 even printed
+/// page numbers, 0 default. Word selects odd/even slots by the printed `PAGE` value.
+fn hf_slot(title_pg: bool, even_odd: bool, first_of_sec: bool, page_num: i32) -> usize {
+    if title_pg && first_of_sec {
         1
-    } else if even_odd && page_num % 2 == 0 {
+    } else if even_odd && page_num.rem_euclid(2) == 0 {
         2
     } else {
         0
+    }
+}
+
+/// Values substituted for `PAGE`, `NUMPAGES` and `SECTIONPAGES` field placeholders.
+#[derive(Clone, Copy)]
+struct PageNums {
+    active: bool,
+    page: i32,
+    total: usize,
+    sec_pages: usize,
+    fmt: PageNumFmt,
+}
+
+impl PageNums {
+    const DISABLED: Self = Self {
+        active: false,
+        page: 0,
+        total: 0,
+        sec_pages: 0,
+        fmt: PageNumFmt::Decimal,
+    };
+}
+
+/// Starting `pgNumType/@w:start` value shifted up, if needed, to match section odd/even parity.
+fn adjusted_pg_start(start: i32, bt: SectBreak) -> i32 {
+    match bt {
+        SectBreak::OddPage if start.rem_euclid(2) != 1 => start.saturating_add(1),
+        SectBreak::EvenPage if start.rem_euclid(2) != 0 => start.saturating_add(1),
+        _ => start,
+    }
+}
+
+/// Apply `w:pgNumType/@w:start` to the open (next) page by updating the printed-number offset.
+fn apply_pg_num_restart(ctx: &mut Ctx, s: &Section) {
+    if let Some(start) = s.pg_num_start {
+        let eff = adjusted_pg_start(start, s.break_type);
+        ctx.num_offset = eff - (ctx.pages.len() as i32 + 1);
     }
 }
 
@@ -1302,6 +1351,8 @@ struct Ctx {
     even_odd: bool,
     /// Shift from physical page index to printed page number when section 0 starts on `evenPage`.
     num_offset: i32,
+    hf_sec: usize,
+    page_is_sec_start: bool,
     /// Page geometry of the current section.
     setup: PageSetup,
     /// Current section index.
@@ -1313,7 +1364,7 @@ struct Ctx {
     links: Links,
     anchors: Vec<(Box<str>, u32)>,
     /// Page index of every bookmark, so a `PAGEREF` field can print the page it points at.
-    page_refs: HashMap<Box<str>, u32>,
+    page_refs: HashMap<Box<str>, PageRef>,
     /// Footnote lines per printed number: wrapped lines and their total height.
     fn_cache: HashMap<u32, Vec<FnLine>>,
     /// Footnotes anchored on the current page, in order of reference.
@@ -1397,7 +1448,7 @@ impl Ctx {
         let slot = hf_slot(
             self.sec_title_pg,
             self.even_odd,
-            self.pages.len(),
+            self.pages.is_empty(),
             self.pages.len() as i32 + 1 + self.num_offset,
         );
         self.top = base.min(slots[slot]);
@@ -1406,6 +1457,12 @@ impl Ctx {
     /// Switch section and replace page geometry. `fresh` starts a new page, so the cursor returns to the new text-area top.
     fn enter_section(&mut self, s: &Section, idx: usize, fresh: bool) {
         let page = &s.page;
+        let page_has_body =
+            !self.lines.is_empty() || !self.rects.is_empty() || !self.images.is_empty();
+        if fresh || !page_has_body {
+            self.hf_sec = idx;
+            self.page_is_sec_start = true;
+        }
         self.setup = *page;
         self.body_w = page.body_width();
         self.bottom = page.margin_bottom;
@@ -1439,11 +1496,14 @@ impl Ctx {
             rects: std::mem::take(&mut self.rects),
             images: std::mem::take(&mut self.images),
             setup: self.setup,
-            sec: self.sec,
+            sec: self.hf_sec,
+            first_of_sec: self.page_is_sec_start,
             no_hf,
             page_num: self.pages.len() as i32 + 1 + self.num_offset,
         });
         self.stats.pages += 1;
+        self.hf_sec = self.sec;
+        self.page_is_sec_start = false;
         self.recalc_top();
         self.y = self.top;
         self.pending_after = 0.0;
@@ -2014,7 +2074,8 @@ impl Ctx {
                     rects: std::mem::take(&mut self.rects),
                     images: std::mem::take(&mut self.images),
                     setup: self.setup,
-                    sec: self.sec,
+                    sec: self.hf_sec,
+                    first_of_sec: self.page_is_sec_start,
                     no_hf: false,
                     page_num: self.pages.len() as i32 + 1 + self.num_offset,
                 });
@@ -2031,7 +2092,8 @@ impl Ctx {
                 rects: Vec::new(),
                 images: Vec::new(),
                 setup: self.setup,
-                sec: self.sec,
+                sec: self.hf_sec,
+                first_of_sec: self.page_is_sec_start,
                 no_hf: false,
                 page_num: self.pages.len() as i32 + 1 + self.num_offset,
             });
@@ -2081,7 +2143,7 @@ fn para_content_min_max(
     p: &crate::model::Paragraph,
     fonts: &Fonts<'_>,
     default_pt: f32,
-    refs: &HashMap<Box<str>, u32>,
+    refs: &HashMap<Box<str>, PageRef>,
     default_tab: f32,
 ) -> (f32, f32) {
     let ea_space = p.runs.iter().any(|r| r.text.chars().any(is_cjk));
@@ -2232,7 +2294,7 @@ fn cell_content_bounds_tw(
     tbl: &Table,
     fonts: &Fonts<'_>,
     default_pt: f32,
-    refs: &HashMap<Box<str>, u32>,
+    refs: &HashMap<Box<str>, PageRef>,
     default_tab: f32,
 ) -> (f64, f64) {
     let mut mn = 0.0f64;
@@ -2256,7 +2318,7 @@ fn resolve_cols(
     body_w: f32,
     fonts: &Fonts<'_>,
     default_pt: f32,
-    refs: &HashMap<Box<str>, u32>,
+    refs: &HashMap<Box<str>, PageRef>,
     default_tab: f32,
 ) -> Vec<f32> {
     let mut ncols = tbl.cols.len().max(1);
@@ -2763,7 +2825,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     matches!(p.align, Align::Left | Align::Justify) && p.overflow_punct,
                     CELL_SQUEEZE,
                     p.first_indent,
-                    (0, 0),
+                    PageNums::DISABLED,
                     &tab,
                     &mut ctx.links,
                     &ctx.page_refs,
@@ -3600,7 +3662,7 @@ fn wrap_para_avail(
     p: &crate::model::Paragraph,
     fonts: &Fonts<'_>,
     default_pt: f32,
-    nums: (usize, usize),
+    nums: PageNums,
     max_w: f32,
     squeeze_band: (f32, f32),
 ) -> Vec<RawLine> {
@@ -3664,7 +3726,7 @@ fn first_table_row_h(
     tbl: &Table,
     fonts: &Fonts<'_>,
     default_pt: f32,
-    nums: (usize, usize),
+    nums: PageNums,
 ) -> f32 {
     let Some(row) = tbl.row_items.first() else {
         return 0.0;
@@ -3722,7 +3784,7 @@ fn chain_fits_here(
     y_start: f32,
     fonts: &Fonts<'_>,
     default_pt: f32,
-    nums: (usize, usize),
+    nums: PageNums,
 ) -> bool {
     let saved_spacing = ctx.spacing;
     let links_len = ctx.links.uris.len();
@@ -3871,6 +3933,9 @@ struct FlowSnap {
     anchors_len: usize,
     setup: PageSetup,
     sec: usize,
+    hf_sec: usize,
+    num_offset: i32,
+    page_is_sec_start: bool,
     sec_title_pg: bool,
     fn_page: Vec<u32>,
     fn_carry: Vec<FnLine>,
@@ -3900,6 +3965,9 @@ impl FlowSnap {
             anchors_len: ctx.anchors.len(),
             setup: ctx.setup,
             sec: ctx.sec,
+            hf_sec: ctx.hf_sec,
+            num_offset: ctx.num_offset,
+            page_is_sec_start: ctx.page_is_sec_start,
             sec_title_pg: ctx.sec_title_pg,
             fn_page: ctx.fn_page.clone(),
             fn_carry: ctx.fn_carry.clone(),
@@ -3928,6 +3996,9 @@ impl FlowSnap {
         ctx.anchors.truncate(self.anchors_len);
         ctx.setup = self.setup;
         ctx.sec = self.sec;
+        ctx.hf_sec = self.hf_sec;
+        ctx.num_offset = self.num_offset;
+        ctx.page_is_sec_start = self.page_is_sec_start;
         ctx.sec_title_pg = self.sec_title_pg;
         ctx.fn_page = self.fn_page.clone();
         ctx.fn_carry = self.fn_carry.clone();
@@ -3949,7 +4020,7 @@ fn decide_page_fn_mode(
     bi: usize,
     fonts: &Fonts<'_>,
     default_pt: f32,
-    nums: (usize, usize),
+    nums: PageNums,
     secs: &[Section],
     sect_end: Option<&SectEndNotes<'_>>,
 ) {
@@ -3996,7 +4067,7 @@ fn layout_blocks(
     blocks: &[Block],
     fonts: &Fonts<'_>,
     default_pt: f32,
-    nums: (usize, usize),
+    nums: PageNums,
     secs: &[Section],
     sect_end: Option<&SectEndNotes<'_>>,
 ) {
@@ -4296,33 +4367,33 @@ fn layout_blocks(
                 let must_close = !notes_flushed_page && (prev_break_fresh || !body_empty);
                 match sec.break_type {
                     SectBreak::Continuous if !notes_flushed_page => {
+                        // Word ignores pgNumType restarts when a continuous section shares a page.
+                        if body_empty {
+                            apply_pg_num_restart(ctx, sec);
+                        }
                         ctx.enter_section(sec, *k, body_empty);
                     }
                     SectBreak::NextPage | SectBreak::Continuous => {
                         if must_close {
                             ctx.end_page();
                         }
+                        apply_pg_num_restart(ctx, sec);
                         ctx.enter_section(sec, *k, true);
                     }
                     SectBreak::OddPage | SectBreak::EvenPage => {
                         if must_close {
                             ctx.end_page();
                         }
+                        // With pgNumType/@w:start the restarted number is shifted to match parity
+                        // instead of inserting a physical filler page.
+                        apply_pg_num_restart(ctx, sec);
                         ctx.enter_section(sec, *k, true);
-                        // With w:pgNumType/@w:start Word shifts the starting page number's parity rather
-                        // than inserting a physical filler page; numbering restart itself is not modelled yet.
-                        if sec.pg_num_start.is_none() {
-                            let want_odd = sec.break_type == SectBreak::OddPage;
-                            let next_no = ctx.pages.len() as i32 + 1 + ctx.num_offset;
-                            let on_parity = if want_odd {
-                                next_no % 2 == 1
-                            } else {
-                                next_no % 2 == 0
-                            };
-                            if !on_parity {
-                                // Filler page uses the new section's page geometry (set by enter_section above).
-                                ctx.end_blank_page();
-                            }
+                        let want_odd = sec.break_type == SectBreak::OddPage;
+                        let next_no = ctx.pages.len() as i32 + 1 + ctx.num_offset;
+                        let on_parity = next_no.rem_euclid(2) == if want_odd { 1 } else { 0 };
+                        if !on_parity {
+                            // Filler page uses the new section's page geometry (set by enter_section above).
+                            ctx.end_blank_page();
                         }
                     }
                 }
@@ -4339,7 +4410,7 @@ fn layout_endnote_stream(
     notes: &[Block],
     fonts: &Fonts<'_>,
     default_pt: f32,
-    nums: (usize, usize),
+    nums: PageNums,
     secs: &[Section],
 ) {
     if notes.is_empty() {
@@ -4477,7 +4548,7 @@ fn wrap_footnotes(
                 matches!(p.align, Align::Left | Align::Justify) && p.overflow_punct,
                 FOOTNOTE_SQUEEZE,
                 p.first_indent,
-                (0, 0),
+                PageNums::DISABLED,
                 &tab,
                 &mut ctx.links,
                 &ctx.page_refs,
@@ -4553,7 +4624,7 @@ pub fn layout(
     set: &FontSet,
     names: &HashMap<String, usize>,
     default_pt: f32,
-    page_refs: &HashMap<Box<str>, u32>,
+    page_refs: &HashMap<Box<str>, PageRef>,
 ) -> (Layout, Stats) {
     let fonts = Fonts::new(set, names);
     let ascent: Vec<f32> = fonts.metrics.iter().map(|m| m.ascent).collect();
@@ -4563,7 +4634,7 @@ pub fn layout(
     // Lay out blocks at the given top cursor y; used for header/footer regions outside body margins.
     let region = |blocks: &[Block],
                   y0: f32,
-                  nums: (usize, usize),
+                  nums: PageNums,
                   pw: f32,
                   setup: &PageSetup|
      -> (Vec<Line>, Vec<PlacedImage>, f32) {
@@ -4589,6 +4660,8 @@ pub fn layout(
             sec_title_pg: false,
             even_odd: false,
             num_offset: 0,
+            hf_sec: 0,
+            page_is_sec_start: true,
             setup: *setup,
             sec: 0,
             prev_style: None,
@@ -4641,7 +4714,13 @@ pub fn layout(
                 let (_, _, end_y) = region(
                     k.blocks.as_slice(),
                     setup.height - setup.header_dist,
-                    (1, 1),
+                    PageNums {
+                        active: true,
+                        page: 1,
+                        total: 1,
+                        sec_pages: 1,
+                        fmt: sec.pg_num_fmt,
+                    },
                     setup.body_width(),
                     &setup,
                 );
@@ -4674,7 +4753,7 @@ pub fn layout(
         if let Some(Block::Para(p)) = cs.iter_mut().find(|b| matches!(b, Block::Para(_))) {
             p.before = 0.0;
         }
-        let (ls, _, end_y) = region(&cs, 0.0, (0, 0), first.body_width(), &first);
+        let (ls, _, end_y) = region(&cs, 0.0, PageNums::DISABLED, first.body_width(), &first);
         let base_bottom = (-end_y).max(0.0);
         let first_dy = ls.first().map(|l| -l.baseline).unwrap_or(0.0);
         // `w:continuationSeparator` acts as a default-size mark on the line box.
@@ -4765,7 +4844,7 @@ pub fn layout(
                     matches!(p.align, Align::Left | Align::Justify) && p.overflow_punct,
                     BODY_SQUEEZE,
                     p.first_indent,
-                    (0, 0),
+                    PageNums::DISABLED,
                     &tab,
                     &mut Links::default(),
                     page_refs,
@@ -4834,11 +4913,15 @@ pub fn layout(
         &ascent,
         &descent,
     );
-    // Section 0 starting on `evenPage` takes printed page number 2 on physical page 1 without
-    // adding a PDF page, so its printed numbers run one ahead of physical page indices.
+    // Section 0 starting on `evenPage` without a restart takes printed page number 2 on physical
+    // page 1; pgNumType/@w:start takes start (shifted for odd/even parity) on physical page 1.
     let first_num_offset: i32 = match doc.sections.first() {
-        Some(s) if s.pg_num_start.is_none() && s.break_type == SectBreak::EvenPage => 1,
-        _ => 0,
+        Some(s) => match s.pg_num_start {
+            Some(st) => adjusted_pg_start(st, s.break_type) - 1,
+            None if s.break_type == SectBreak::EvenPage => 1,
+            None => 0,
+        },
+        None => 0,
     };
     let mut ctx = Ctx {
         pages: Vec::new(),
@@ -4875,16 +4958,15 @@ pub fn layout(
         sec_title_pg: doc.sections.first().map(|s| s.title_pg).unwrap_or(false),
         even_odd: doc.even_odd,
         num_offset: first_num_offset,
+        hf_sec: 0,
+        page_is_sec_start: true,
         setup: first,
         sec: 0,
         prev_style: None,
         pending_after: 0.0,
         links: Links::default(),
         anchors: Vec::new(),
-        page_refs: page_refs
-            .iter()
-            .map(|(k, v)| (k.clone(), v.wrapping_add(first_num_offset as u32)))
-            .collect(),
+        page_refs: page_refs.clone(),
         fn_cache: HashMap::new(),
         fn_page: Vec::new(),
         fn_carry: Vec::new(),
@@ -4938,7 +5020,7 @@ pub fn layout(
         &doc.blocks,
         &fonts,
         default_pt,
-        (0, 0),
+        PageNums::DISABLED,
         &doc.sections,
         sect_plan.as_ref(),
     );
@@ -4953,7 +5035,7 @@ pub fn layout(
                     last,
                     &fonts,
                     default_pt,
-                    (0, 0),
+                    PageNums::DISABLED,
                     &doc.sections,
                 );
             }
@@ -4970,7 +5052,7 @@ pub fn layout(
                 &all,
                 &fonts,
                 default_pt,
-                (0, 0),
+                PageNums::DISABLED,
                 &doc.sections,
             );
         }
@@ -4994,24 +5076,43 @@ pub fn layout(
     }
     let (mut pages, mut stats) = ctx.finish();
 
-    // Lay out the header and footer once at the section body width, then copy to every page of the section.
+    // Lay out the header and footer once per page with that page's numbers and format.
     let total = pages.len();
+    let mut sec_page_counts = vec![0usize; doc.sections.len()];
+    for p in &pages {
+        if !p.no_hf {
+            if let Some(c) = sec_page_counts.get_mut(p.sec) {
+                *c += 1;
+            }
+        }
+    }
     // Header lines keep the spacing produced inside the header box; the last footer line box
     // bottom sits at footer_dist above the page edge.
-    // First uses first only with `titlePg`; even pages use even only with document-level `evenAndOddHeaders`.
-    let pick =
-        |slots: [Option<usize>; 3], title_pg: bool, i: usize, page_num: i32| -> Option<usize> {
-            slots[hf_slot(title_pg, doc.even_odd, i, page_num)]
-        };
-    for (i, p) in pages.iter_mut().enumerate() {
+    // First uses first with `titlePg` on the section's starting page; even uses even on even printed numbers.
+    let pick = |slots: [Option<usize>; 3],
+                title_pg: bool,
+                first_of_sec: bool,
+                page_num: i32|
+     -> Option<usize> {
+        slots[hf_slot(title_pg, doc.even_odd, first_of_sec, page_num)]
+    };
+    for p in pages.iter_mut() {
         if p.no_hf {
             continue;
         }
-        let nums = (p.page_num.max(1) as usize, total);
         let setup = p.setup;
         let pw = setup.body_width();
         let sec = doc.sections.get(p.sec);
-        if let Some(k) = sec.and_then(|s| pick(s.header_slot, s.title_pg, i, p.page_num)) {
+        let nums = PageNums {
+            active: true,
+            page: p.page_num,
+            total,
+            sec_pages: sec_page_counts.get(p.sec).copied().unwrap_or(total),
+            fmt: sec.map(|s| s.pg_num_fmt).unwrap_or_default(),
+        };
+        if let Some(k) =
+            sec.and_then(|s| pick(s.header_slot, s.title_pg, p.first_of_sec, p.page_num))
+        {
             let (ls, im, _) = region(
                 doc.headers[k].blocks.as_slice(),
                 setup.height - setup.header_dist,
@@ -5023,7 +5124,9 @@ pub fn layout(
             p.lines.extend(ls);
             p.images.extend(im);
         }
-        if let Some(k) = sec.and_then(|s| pick(s.footer_slot, s.title_pg, i, p.page_num)) {
+        if let Some(k) =
+            sec.and_then(|s| pick(s.footer_slot, s.title_pg, p.first_of_sec, p.page_num))
+        {
             let (mut ls, im, end_y) =
                 region(doc.footers[k].blocks.as_slice(), 0.0, nums, pw, &setup);
             if !ls.is_empty() {

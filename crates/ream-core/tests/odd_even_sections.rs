@@ -170,11 +170,30 @@ fn run_layout(body: &str, settings_extra: &str, two_pass: bool) -> Option<Layout
     let parsed = ream_core::parse_file(&path).expect("parse fixture");
     let set = ream_core::font::FontSet::new(&font_path).expect("font set");
     let font_map: HashMap<String, usize> = HashMap::new();
-    let refs: HashMap<Box<str>, u32> = HashMap::new();
+    let refs: HashMap<Box<str>, ream_core::layout::PageRef> = HashMap::new();
     let (first, _) = layout(&parsed.doc, &set, &font_map, 12.0, &refs);
     let result = if two_pass && !first.anchors.is_empty() {
-        let pages_of: HashMap<Box<str>, u32> =
-            first.anchors.iter().map(|(n, p)| (n.clone(), *p)).collect();
+        let pages_of: HashMap<Box<str>, ream_core::layout::PageRef> = first
+            .anchors
+            .iter()
+            .filter_map(|(n, p)| {
+                first.pages.get(*p as usize).map(|pg| {
+                    let fmt = parsed
+                        .doc
+                        .sections
+                        .get(pg.sec)
+                        .map(|s| s.pg_num_fmt)
+                        .unwrap_or_default();
+                    (
+                        n.clone(),
+                        ream_core::layout::PageRef {
+                            page_num: pg.page_num,
+                            fmt,
+                        },
+                    )
+                })
+            })
+            .collect();
         layout(&parsed.doc, &set, &font_map, 12.0, &pages_of).0
     } else {
         first
