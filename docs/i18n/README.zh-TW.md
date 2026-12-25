@@ -288,7 +288,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 佔位內容控制項（`w:sdt`） | 非預留位置 `w:sdt` 內容控制項渲染其儲存的 `sdtContent` 文字執行。當套件內含 `word/glossary/document.xml` 時，標記了 `w:showingPlcHdr`（`w:val` 不為 `0`/`false`/`off`/`no`）且 `w:placeholder/w:docPart` 名稱列於 `w:docParts/w:docPart/docPartPr/w:name` 的葉子控制項按 Word 的開啟時預留位置解析規則處理：每個 `docPart` 的首個合格葉子控制項作為種子並保留自身內容；其後目前故事字元位置不超過本文最後一個葉子控制項原始內容起點的合格葉子控制項，替換為種子控制項 `sdtContent` 子節點的深拷貝（含字元格式、樣式與換行符號，並適配行內/區塊級類型差異）。巢狀容器 `sdt` 外框保持不變，其內部葉子控制項依自身位置參與；表格內控制項與多段區塊級控制項遵循 Word 的字元位置模型。未比對到 glossary `docPart`（或文件不含 `word/glossary/document.xml`）的 `w:showingPlcHdr` 控制項仍渲染其儲存的 `sdtContent`；`w:dataBinding` XML 資料繫結值及其他 `w:sdt` 行為不予解析。 |
 | 表格欄寬 | 固基於內容的自動適應（`tblLayout="auto"`）綜合儲存格內容最小寬與首選寬、`tcW`（`dxa`/`pct`）、`tblW` 及 `tblGrid` 比例解析欄寬；在儲存格內邊距一致的探針上，73 組自動佈局探針的欄框線位置全部與 Word 相差不超過 1 pt（最大 0.67 pt），73 組全部不超過 3 pt；跨欄儲存格（`dxa` 跨欄按未滿足的餘量抬高末欄，自動跨欄按比例縮放各覆蓋欄）、百分比與自動混排欄及全百分比自動表遵循同一模型，另有 39 組跨欄探針與 Word 儲存的 `gridCol` 寬度相差不超過 0.1 pt，20 組 `tblInd` 探針左邊界與 Word 相差不超過 0.3 pt。 |
 | 頁尾基線 | 頁尾末行線框底對齊 `pgMar.footer`；與 Word 的頁尾基線差（頁頂向下 y 差，Ream 減 Word）為：`zh-header` 與 `zh-header-logo` −0.19 pt，`zh-sections` −0.13 至 −0.15 pt，`zh-first-even` −0.09 pt。 |
-| 浮水印與頁首圖案 | 直接略過，不繪製。 |
+| 文字浮水印 | VML 文字浮水印（`v:shape` 內含 `v:textpath`）以填色與透明度按旋轉文字繪製，置中於版心或頁面，並依經典模式（形狀高度與字寬）或 `fitpath`（字形墨跡框）調整尺寸。 |
 | 頁首頁尾圖案 | 頁首頁尾部件中的浮動 DrawingML 圖案（`wp:anchor`）可繪製圖片、矩形（`rect`，含純色填色、外框線與旋轉）、直線連接符號（`line`）與文字方塊（含內距、垂直錨定的段落排版），錨點依頁面、頁邊距、欄或段落基準框以位移或對齊（計入 `wp:effectExtent`）解析定位。其他預設幾何圖案、主題/配色配置色彩、圖片旋轉裁剪以及僅以 VML 儲存的圖案仍略過不繪製。 |
 | 跨頁垂直合併儲存格 | 縱向合併儲存格中超出頁底的文字列在下一頁首個續列中繼續；跨頁的垂直對齊與列帶間距按各頁列切片解析，而非按跨頁整體合併框統一計算。 |
 

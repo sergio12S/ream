@@ -288,7 +288,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 占位内容控件（`w:sdt`） | 非占位符 `w:sdt` 内容控件渲染其存储的 `sdtContent` 文本运行。当包内含 `word/glossary/document.xml` 时，标记了 `w:showingPlcHdr`（`w:val` 不为 `0`/`false`/`off`/`no`）且 `w:placeholder/w:docPart` 名称列于 `w:docParts/w:docPart/docPartPr/w:name` 的叶子控件按 Word 的打开时占位符解析规则处理：每个 `docPart` 的首个合格叶子控件作为种子并保留自身内容；其后当前故事字符位置不超过正文最后一个叶子控件原始内容起点的合格叶子控件，替换为种子控件 `sdtContent` 子节点的深拷贝（含字符格式、样式与换行符，并适配行内/块级类型差异）。嵌套容器 `sdt` 外壳保持不变，其内部叶子控件按自身位置参与；表格内控件与多段块级控件遵循 Word 的字符位置模型。未匹配到 glossary `docPart`（或文档不含 `word/glossary/document.xml`）的 `w:showingPlcHdr` 控件仍渲染其存储的 `sdtContent`；`w:dataBinding` XML 数据绑定值及其他 `w:sdt` 行为不予解析。 |
 | 表格列宽 | 固基于内容的自动适应（`tblLayout="auto"`）综合单元格内容最小宽与首选宽、`tcW`（`dxa`/`pct`）、`tblW` 及 `tblGrid` 比例解析列宽；在单元格内边距一致的探针上，73 组自动布局探针的列边框位置全部与 Word 相差不超过 1 pt（最大 0.67 pt），73 组全部不超过 3 pt；跨列单元格（`dxa` 跨列按未满足的余量抬高末列，自动跨列按比例缩放各覆盖列）、百分比与自动混排列及全百分比自动表遵循同一模型，另有 39 组跨列探针与 Word 保存的 `gridCol` 宽度相差不超过 0.1 pt，20 组 `tblInd` 探针左边界与 Word 相差不超过 0.3 pt。 |
 | 页脚基线 | 页脚末行线盒底对齐 `pgMar.footer`；与 Word 的页脚基线差（页顶向下 y 差，Ream 减 Word）为：`zh-header` 与 `zh-header-logo` −0.19 pt，`zh-sections` −0.13 至 −0.15 pt，`zh-first-even` −0.09 pt。 |
-| 水印与页眉形状 | 直接跳过，不绘制。 |
+| 文字水印 | VML 文字水印（`v:shape` 内含 `v:textpath`）以填充色与透明度按旋转文本绘制，居中于版心或页面，并按经典模式（形状高度与字宽）或 `fitpath`（字形墨迹框）拟合尺寸。 |
 | 页眉页脚形状 | 页眉页脚部件中的浮动 DrawingML 形状（`wp:anchor`）可绘制图片、矩形（`rect`，含纯色填充、描边与旋转）、直线连接符（`line`）与文本框（含内边距、垂直锚定的段落排版），锚点按页面、页边距、栏或段落基准框以偏移或对齐（计入 `wp:effectExtent`）解析定位。其他预设几何形状、主题/配色方案颜色、图片旋转裁剪以及仅以 VML 保存的形状仍跳过不绘制。 |
 | 跨页纵向合并单元格 | 纵向合并单元格中超出页底的文本行在下一页首个续行中继续；跨页的垂直对齐与行带间距按各页行切片解析，而非按跨页整体合并框统一计算。 |
 
