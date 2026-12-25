@@ -178,7 +178,7 @@ pub struct Layout {
     pub anchors: Vec<(Box<str>, u32)>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 pub struct Stats {
     pub pages: usize,
     pub lines: usize,
@@ -1160,6 +1160,9 @@ struct Ctx {
     fn_carry: Vec<FnLine>,
     /// Font size of the separator slot's paragraph, in pt.
     fn_size: f32,
+    /// Base distance from footnote text block top up to the separator paragraph's box bottom
+    /// clearance plus baseline descent (excludes the rule's offset above its baseline).
+    fn_sep_base_x: f32,
     /// Continuation separator lines precomputed relative to page top: `(glyphs, size, baseline_depth, end_x)`.
     en_cont_lines: Vec<(Vec<Glyph>, f32, f32, f32)>,
     /// Line-box height of the continuation separator block, in pt.
@@ -1172,6 +1175,16 @@ struct Ctx {
     en_cont_pages_len: usize,
     /// Set when the body's last block was a forced `Block::PageBreak`; keeps the trailing blank page Word emits.
     keep_trailing_break_page: bool,
+    /// True when body lines reserve full footnote height (`area`), false when they reserve `min_area`.
+    fn_area_body: bool,
+    /// True once the open page's footnote reservation mode has been chosen.
+    fn_mode_decided: bool,
+    /// True while a trial layout runs on the live context before rolling back.
+    fn_trial: bool,
+    /// Trial stops its block loop once `pages.len()` reaches this target.
+    trial_stop_pages: usize,
+    /// Footnotes referenced on the first page closed during a trial.
+    trial_page_notes: Vec<u32>,
 }
 
 impl Ctx {
@@ -1235,10 +1248,15 @@ impl Ctx {
         if fresh {
             self.y = self.top;
             self.pending_after = 0.0;
+            self.fn_area_body = true;
+            self.fn_mode_decided = false;
         }
     }
 
     fn end_page(&mut self) {
+        if self.fn_trial && self.pages.len() + 1 == self.trial_stop_pages {
+            self.trial_page_notes = self.fn_page.clone();
+        }
         self.flush_notes();
         self.pages.push(Page {
             lines: std::mem::take(&mut self.lines),
@@ -1251,6 +1269,8 @@ impl Ctx {
         self.recalc_top();
         self.y = self.top;
         self.pending_after = 0.0;
+        self.fn_area_body = true;
+        self.fn_mode_decided = false;
         if self.en_flow {
             self.place_cont_sep();
         }
@@ -1303,6 +1323,12 @@ impl Ctx {
         self.fn_size * 1.15
     }
 
+    /// Distance from footnote text block top (`note_top`, y-up) up to the separator rule center.
+    fn fn_sep_offset_x(&self) -> f32 {
+        // Separator rule sits about 1.75 pt above the separator paragraph's baseline-descent box.
+        self.fn_sep_base_x + 1.75
+    }
+
     /// Height the footnote area takes on the current page, counting `extra` notes that the line
     /// about to be placed would bring. Zero when the page has no notes.
     fn fn_area(&self, extra: &[u32]) -> f32 {
@@ -1325,12 +1351,12 @@ impl Ctx {
         self.bottom + self.fn_area(&[])
     }
 
-    /// Separator rule: Word draws it 0.45 em above the footnote text top,
-    /// at 5 % of the slot font size, flush with the text-area left edge.
+    /// Separator rule: centered at `fn_sep_offset_x()` above the footnote text top,
+    /// flush with the text-area left edge.
     fn place_fn_sep(&mut self, note_top: f32, width: f32) {
         let s = self.fn_size;
         let t = (s * 0.05).max(0.4);
-        let cy = note_top + s * 0.45;
+        let cy = note_top + self.fn_sep_offset_x();
         self.rects.push(Rect {
             x: 0.0,
             y: cy - t / 2.0,
@@ -1341,11 +1367,33 @@ impl Ctx {
         });
     }
 
-    /// A body line fits when it leaves room either for all page notes or for the note prefix
-    /// that keeps at least one line of each referenced note on the page.
+    /// Footnote reservation for baseline/min-area placement and table rows.
     fn body_line_fits(&self, y: f32, edge: f32, area: f32, min_area: f32) -> bool {
         let room = y - edge - self.bottom;
         room >= area.min(min_area) - 0.01
+    }
+
+    /// Footnote reservation for body text lines. Under full-area mode the separator rule sits
+    /// above the reserved footnote block, and a body line's baseline must stay at least `t_sep`
+    /// above that separator. When the line opens new notes, the reservation can fall back to
+    /// keeping earlier notes whole and the minimum note prefix.
+    fn body_text_fits(&self, y: f32, edge: f32, base_off: f32, fit: NoteFit) -> bool {
+        if !self.fn_area_body || self.en_flow {
+            return self.body_line_fits(y, edge, fit.area, fit.min_area);
+        }
+        if fit.area <= 0.01 {
+            return y - edge - self.bottom >= -0.01;
+        }
+        let req_h = if fit.has_new {
+            fit.area.min(fit.area_old.max(fit.min_area))
+        } else {
+            fit.area
+        };
+        let lines_req = (req_h - self.fn_sep_h()).max(0.0);
+        // Minimum vertical clearance from a body baseline to the separator rule center (pt).
+        const SEP_CLEARANCE: f32 = 10.4;
+        let room_base = y - base_off - self.bottom;
+        room_base >= lines_req + self.fn_sep_offset_x() + SEP_CLEARANCE - 0.01
     }
 
     /// Minimum footnote area on a page whose notes still need lines: footnotes are laid out in
@@ -1636,17 +1684,34 @@ impl Ctx {
         let mut brought: Vec<u32> = Vec::new();
         for l in lines {
             let b = self.line_box(l, l.size, l.img_h);
+            let mut new_here: Vec<u32> = Vec::new();
             for g in &l.glyphs {
                 if g.note != NO_NOTE {
                     let num = g.note as u32;
-                    if !self.fn_page.contains(&num) && !brought.contains(&num) {
-                        brought.push(num);
+                    if !self.fn_page.contains(&num)
+                        && !brought.contains(&num)
+                        && !new_here.contains(&num)
+                    {
+                        new_here.push(num);
                     }
                 }
             }
+            let area_old = self.fn_area(&brought);
+            let has_new = !new_here.is_empty();
+            brought.extend(new_here.iter().copied());
             let area = self.fn_area(&brought);
             let min_area = self.fn_min_area(&brought);
-            if !self.body_line_fits(y, b.edge, area, min_area) {
+            if !self.body_text_fits(
+                y,
+                b.edge,
+                b.ascent + b.extra,
+                NoteFit {
+                    area,
+                    min_area,
+                    area_old,
+                    has_new,
+                },
+            ) {
                 break;
             }
             y -= b.lh;
@@ -1692,7 +1757,18 @@ impl Ctx {
         loop {
             let area = self.fn_area(&fresh);
             let min_area = self.fn_min_area(&fresh);
-            if self.body_line_fits(self.y, b.edge, area, min_area) {
+            let area_old = self.fn_area(&[]);
+            if self.body_text_fits(
+                self.y,
+                b.edge,
+                b.ascent + b.extra,
+                NoteFit {
+                    area,
+                    min_area,
+                    area_old,
+                    has_new: !fresh.is_empty(),
+                },
+            ) {
                 break;
             }
             if (self.lines.is_empty() || self.only_cont_sep_on_page())
@@ -3496,11 +3572,22 @@ fn chain_fits_here(
                 }
             }
             let mut trial_notes = extra_local.clone();
+            let area_old = ctx.fn_area(&extra_local);
             trial_notes.extend(new_here.iter().copied());
             let area = ctx.fn_area(&trial_notes);
             let min_area = ctx.fn_min_area(&trial_notes);
             let b = ctx.line_box(l, l.size, l.img_h);
-            if !ctx.body_line_fits(y_local, b.edge, area, min_area) {
+            if !ctx.body_text_fits(
+                y_local,
+                b.edge,
+                b.ascent + b.extra,
+                NoteFit {
+                    area,
+                    min_area,
+                    area_old,
+                    has_new: !new_here.is_empty(),
+                },
+            ) {
                 break;
             }
             y_local -= b.lh;
@@ -3559,6 +3646,145 @@ struct SectEndNotes<'a> {
     notes: &'a [Vec<Block>],
 }
 
+/// Footnote reservation budgets for one candidate body line.
+#[derive(Clone, Copy)]
+struct NoteFit {
+    area: f32,
+    min_area: f32,
+    area_old: f32,
+    has_new: bool,
+}
+
+/// Mutable page-flow state of `Ctx` saved around a trial run. Append-only collections are
+/// rolled back by length and `pages` by `truncate` so pre-existing pages stay untouched.
+struct FlowSnap {
+    pages_len: usize,
+    lines: Vec<Line>,
+    rects: Vec<Rect>,
+    images: Vec<PlacedImage>,
+    y: f32,
+    top: f32,
+    bottom: f32,
+    body_w: f32,
+    spacing: Spacing,
+    stats: Stats,
+    prev_style: Option<String>,
+    pending_after: f32,
+    links_len: usize,
+    anchors_len: usize,
+    setup: PageSetup,
+    sec: usize,
+    sec_title_pg: bool,
+    fn_page: Vec<u32>,
+    fn_carry: Vec<FnLine>,
+    en_flow: bool,
+    en_cont_pages_len: usize,
+    keep_trailing_break_page: bool,
+    fn_area_body: bool,
+    fn_mode_decided: bool,
+}
+
+impl FlowSnap {
+    fn capture(ctx: &Ctx) -> Self {
+        Self {
+            pages_len: ctx.pages.len(),
+            lines: ctx.lines.clone(),
+            rects: ctx.rects.clone(),
+            images: ctx.images.clone(),
+            y: ctx.y,
+            top: ctx.top,
+            bottom: ctx.bottom,
+            body_w: ctx.body_w,
+            spacing: ctx.spacing,
+            stats: ctx.stats,
+            prev_style: ctx.prev_style.clone(),
+            pending_after: ctx.pending_after,
+            links_len: ctx.links.uris.len(),
+            anchors_len: ctx.anchors.len(),
+            setup: ctx.setup,
+            sec: ctx.sec,
+            sec_title_pg: ctx.sec_title_pg,
+            fn_page: ctx.fn_page.clone(),
+            fn_carry: ctx.fn_carry.clone(),
+            en_flow: ctx.en_flow,
+            en_cont_pages_len: ctx.en_cont_pages_len,
+            keep_trailing_break_page: ctx.keep_trailing_break_page,
+            fn_area_body: ctx.fn_area_body,
+            fn_mode_decided: ctx.fn_mode_decided,
+        }
+    }
+
+    fn restore(&self, ctx: &mut Ctx) {
+        ctx.pages.truncate(self.pages_len);
+        ctx.lines = self.lines.clone();
+        ctx.rects = self.rects.clone();
+        ctx.images = self.images.clone();
+        ctx.y = self.y;
+        ctx.top = self.top;
+        ctx.bottom = self.bottom;
+        ctx.body_w = self.body_w;
+        ctx.spacing = self.spacing;
+        ctx.stats = self.stats;
+        ctx.prev_style = self.prev_style.clone();
+        ctx.pending_after = self.pending_after;
+        ctx.links.uris.truncate(self.links_len);
+        ctx.anchors.truncate(self.anchors_len);
+        ctx.setup = self.setup;
+        ctx.sec = self.sec;
+        ctx.sec_title_pg = self.sec_title_pg;
+        ctx.fn_page = self.fn_page.clone();
+        ctx.fn_carry = self.fn_carry.clone();
+        ctx.en_flow = self.en_flow;
+        ctx.en_cont_pages_len = self.en_cont_pages_len;
+        ctx.keep_trailing_break_page = self.keep_trailing_break_page;
+        ctx.fn_area_body = self.fn_area_body;
+        ctx.fn_mode_decided = self.fn_mode_decided;
+    }
+}
+
+/// Word reserves full footnote height on a page unless doing so pushes a footnote reference off
+/// the page that the minimum-area layout keeps there. Trial both modes on the live layout state
+/// up to the next page break, then keep one mode for the open page.
+#[allow(clippy::too_many_arguments)]
+fn decide_page_fn_mode(
+    ctx: &mut Ctx,
+    blocks: &[Block],
+    bi: usize,
+    fonts: &Fonts<'_>,
+    default_pt: f32,
+    nums: (usize, usize),
+    secs: &[Section],
+    sect_end: Option<&SectEndNotes<'_>>,
+) {
+    let snap = FlowSnap::capture(ctx);
+    let target_pages = snap.pages_len + 1;
+
+    let run_trial = |ctx: &mut Ctx, area_mode: bool| -> Vec<u32> {
+        snap.restore(ctx);
+        ctx.fn_trial = true;
+        ctx.fn_area_body = area_mode;
+        ctx.fn_mode_decided = true;
+        ctx.trial_stop_pages = target_pages;
+        ctx.trial_page_notes.clear();
+        layout_blocks(ctx, &blocks[bi..], fonts, default_pt, nums, secs, sect_end);
+        if ctx.pages.len() >= target_pages {
+            ctx.trial_page_notes.clone()
+        } else {
+            ctx.fn_page.clone()
+        }
+    };
+
+    let notes_a = run_trial(ctx, true);
+    let notes_m = run_trial(ctx, false);
+
+    snap.restore(ctx);
+    ctx.fn_trial = false;
+    ctx.trial_stop_pages = 0;
+    ctx.trial_page_notes.clear();
+    ctx.fn_area_body = notes_m.iter().all(|n| notes_a.contains(n));
+    ctx.fn_mode_decided = true;
+}
+
 fn layout_blocks(
     ctx: &mut Ctx,
     blocks: &[Block],
@@ -3569,6 +3795,24 @@ fn layout_blocks(
     sect_end: Option<&SectEndNotes<'_>>,
 ) {
     for (bi, block) in blocks.iter().enumerate() {
+        if ctx.fn_trial && ctx.pages.len() >= ctx.trial_stop_pages {
+            break;
+        }
+        let decide_here = !ctx.fn_trial
+            && !ctx.en_flow
+            && !ctx.fn_mode_decided
+            && !ctx.fn_cache.is_empty()
+            && (!ctx.fn_carry.is_empty()
+                || match block {
+                    Block::Para(p) if !p.in_table => p
+                        .runs
+                        .iter()
+                        .any(|r| r.note.is_some_and(|n| !ctx.fn_page.contains(&n))),
+                    _ => false,
+                });
+        if decide_here {
+            decide_page_fn_mode(ctx, blocks, bi, fonts, default_pt, nums, secs, sect_end);
+        }
         match block {
             Block::Para(p) => {
                 // The page here is where the paragraph starts, which is what a link to it should open.
@@ -3867,6 +4111,42 @@ fn note_block<'a>(it: impl Iterator<Item = &'a FnLine>) -> (f32, f32) {
     (h, prev_trail.unwrap_or(0.0))
 }
 
+/// Base offset from the footnote text block top up to the separator rule, excluding the
+/// rule's offset above the separator paragraph baseline: separator space-after plus the
+/// distance from the separator line-box baseline down to its box bottom.
+fn sep_base_offset_x(
+    size: f32,
+    slot: usize,
+    after: f32,
+    rule: LineRule,
+    base_lh: &[f32],
+    ascent: &[f32],
+    descent: &[f32],
+) -> f32 {
+    let blh = base_lh.get(slot).copied().unwrap_or(1.0);
+    let asc = size * ascent.get(slot).copied().unwrap_or(0.75);
+    let desc = size * descent.get(slot).copied().unwrap_or(0.2);
+    let font_lh = size * blh;
+    let (lh, base_off) = match rule {
+        LineRule::Exact(h) => (h, h * 0.8),
+        LineRule::AtLeast(h) => {
+            let lh = font_lh.max(h);
+            let extra = (font_lh - asc - desc).max(0.0) * 0.5;
+            (lh, asc + extra)
+        }
+        LineRule::Auto => {
+            let extra = (font_lh - asc - desc).max(0.0) * 0.5;
+            (font_lh, asc + extra)
+        }
+        LineRule::Multiple(m) => {
+            let lh = font_lh * m;
+            let extra = (font_lh - asc - desc).max(0.0) * 0.5;
+            (lh, asc + extra)
+        }
+    };
+    after.max(0.0) + (lh - base_off).max(0.0)
+}
+
 fn stitch_note_gaps(lines: &mut [FnLine]) {
     let mut prev_trail: Option<f32> = None;
     for (i, l) in lines.iter_mut().enumerate() {
@@ -4042,12 +4322,18 @@ pub fn layout(
             fn_page: Vec::new(),
             fn_carry: Vec::new(),
             fn_size: 0.0,
+            fn_sep_base_x: 0.0,
             en_cont_lines: Vec::new(),
             en_cont_bottom: 0.0,
             en_cont_after: 0.0,
             en_flow: false,
             en_cont_pages_len: usize::MAX,
             keep_trailing_break_page: false,
+            fn_area_body: false,
+            fn_mode_decided: false,
+            fn_trial: false,
+            trial_stop_pages: 0,
+            trial_page_notes: Vec::new(),
         };
         layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[], None);
         let end_y = c.y;
@@ -4157,6 +4443,25 @@ pub fn layout(
             .unwrap_or(0.0);
         (lines, (-end_y).max(0.0), after)
     };
+    let sep_fn_size = if doc.note_sep_size > 0.0 {
+        doc.note_sep_size
+    } else {
+        10.0
+    };
+    let sep_slot = doc
+        .note_sep_font
+        .as_deref()
+        .and_then(|n| names.get(n).copied())
+        .unwrap_or(0);
+    let fn_sep_base_x = sep_base_offset_x(
+        sep_fn_size,
+        sep_slot,
+        doc.note_sep_after,
+        doc.note_sep_rule,
+        &base_lh,
+        &ascent,
+        &descent,
+    );
     let mut ctx = Ctx {
         pages: Vec::new(),
         lines: Vec::new(),
@@ -4200,17 +4505,19 @@ pub fn layout(
         fn_cache: HashMap::new(),
         fn_page: Vec::new(),
         fn_carry: Vec::new(),
-        fn_size: if doc.note_sep_size > 0.0 {
-            doc.note_sep_size
-        } else {
-            10.0
-        },
+        fn_size: sep_fn_size,
+        fn_sep_base_x,
         en_cont_lines,
         en_cont_bottom,
         en_cont_after,
         en_flow: false,
         en_cont_pages_len: usize::MAX,
         keep_trailing_break_page: false,
+        fn_area_body: true,
+        fn_mode_decided: false,
+        fn_trial: false,
+        trial_stop_pages: 0,
+        trial_page_notes: Vec::new(),
     };
     ctx.recalc_top();
     ctx.y = ctx.top;

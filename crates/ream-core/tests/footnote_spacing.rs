@@ -3,6 +3,8 @@
 mod common;
 
 use std::collections::HashMap;
+use std::io::Write;
+use std::path::Path;
 
 use ream_core::doc::{parse_document, parse_footnotes};
 use ream_core::layout::{layout, Layout};
@@ -159,12 +161,11 @@ fn last_note_after_is_included_in_bottom_alignment() {
 }
 
 #[test]
-fn carried_footnote_reserves_area_on_next_page_without_new_references() {
+fn tall_footnote_fits_whole_on_first_page_with_opening_body_lines() {
     let Some(font) = common::font_path() else {
         return;
     };
     let sx = r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"/></w:styles>"#;
-    let styles = parse_styles(sx, &Theme::default());
 
     let mut body_p1 = String::new();
     for i in 0..18 {
@@ -191,7 +192,6 @@ fn carried_footnote_reserves_area_on_next_page_without_new_references() {
     let body_xml = format!(
         r#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>{bppr}{body_p1}</w:p><w:p>{bppr}{body_rest}</w:p>{SECT}</w:body></w:document>"#
     );
-    let mut doc = parse_document(&body_xml, &styles, &Theme::default(), &HashMap::new());
 
     let mut note_runs = String::new();
     for i in 0..44 {
@@ -211,59 +211,96 @@ fn carried_footnote_reserves_area_on_next_page_without_new_references() {
            <w:footnote w:id="1"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr>{note_runs}</w:p></w:footnote>
            </w:footnotes>"#
     );
-    let numbers: HashMap<u32, u32> = [(1, 1)].into_iter().collect();
-    doc.footnotes = parse_footnotes(
-        &fn_xml,
-        &styles,
-        &Theme::default(),
-        &HashMap::new(),
-        &HashMap::new(),
-        &numbers,
-    );
-    let set = ream_core::font::FontSet::new(&font).expect("font set");
-    let lay = layout(&doc, &set, &HashMap::new(), 10.0, &HashMap::new()).0;
 
-    assert!(
-        lay.pages.len() <= 4,
-        "carried footnote must not dribble one line per page: pages={}",
+    let dir = std::env::temp_dir().join("ream-footnote-tall-whole");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let docx = dir.join("tall-footnote.docx");
+    write_footnote_fixture(&docx, &body_xml, sx, &fn_xml).expect("fixture");
+
+    let parsed = ream_core::parse_file(&docx).expect("parse");
+    let set = ream_core::font::FontSet::new(&font).expect("font set");
+    let lay = layout(&parsed.doc, &set, &HashMap::new(), 10.5, &HashMap::new()).0;
+    let _ = std::fs::remove_file(&docx);
+
+    // Word reference on this exact fixture: 3 pages; p1 has BODYA00..06 plus all 44 footnote
+    // lines FN00..FN43 below the body; p2 has BODYA07..17 and BODYB00..22 with no footnotes;
+    // p3 holds BODYB23..44.
+    assert_eq!(
+        lay.pages.len(),
+        3,
+        "expected 3 pages as in Word, got {}",
         lay.pages.len()
     );
-    assert!(lay.pages.len() >= 2);
-    let p2 = &lay.pages[1];
-    let fn_lines: Vec<f32> = p2
-        .lines
-        .iter()
-        .filter(|l| {
-            l.glyphs
-                .iter()
-                .map(|g| g.ch)
-                .collect::<String>()
-                .contains("FN")
-        })
-        .map(|l| l.baseline)
-        .collect();
-    let body_lines: Vec<f32> = p2
-        .lines
-        .iter()
-        .filter(|l| {
-            l.glyphs
-                .iter()
-                .map(|g| g.ch)
-                .collect::<String>()
-                .contains("BODY")
-        })
-        .map(|l| l.baseline)
-        .collect();
+    let page_counts = |page: usize| -> (usize, usize, usize, f32, f32) {
+        let mut a = 0;
+        let mut b = 0;
+        let mut fn_n = 0;
+        let mut min_body = f32::INFINITY;
+        let mut max_fn = f32::NEG_INFINITY;
+        for l in &lay.pages[page].lines {
+            let t: String = l.glyphs.iter().map(|g| g.ch).collect();
+            if t.starts_with("BODYA") {
+                a += 1;
+                min_body = min_body.min(l.baseline);
+            } else if t.starts_with("BODYB") {
+                b += 1;
+                min_body = min_body.min(l.baseline);
+            } else if t.contains("FN") {
+                fn_n += 1;
+                max_fn = max_fn.max(l.baseline);
+            }
+        }
+        (a, b, fn_n, min_body, max_fn)
+    };
+
+    let (a1, b1, f1, min_body1, max_fn1) = page_counts(0);
+    assert_eq!((a1, b1, f1), (7, 0, 44), "page 1 line counts");
     assert!(
-        fn_lines.len() >= 8,
-        "carried footnote lines should finish together on page 2, got {} lines",
-        fn_lines.len()
+        min_body1 > max_fn1 + 2.0,
+        "page 1 body baselines must sit above footnote block ({min_body1} vs {max_fn1})"
     );
-    assert!(!body_lines.is_empty(), "page 2 also holds body lines");
-    let min_body = body_lines.iter().cloned().fold(f32::INFINITY, f32::min);
-    let max_fn = fn_lines.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
-    assert!(
-        min_body > max_fn + 2.0,
-        "page 2 body lines must sit above carried footnote block (min body {min_body}, max footnote {max_fn})"
-    );
+    let (a2, b2, f2, ..) = page_counts(1);
+    assert_eq!((a2, b2, f2), (11, 23, 0), "page 2 line counts");
+    let (a3, b3, f3, ..) = page_counts(2);
+    assert_eq!((a3, b3, f3), (0, 22, 0), "page 3 line counts");
+}
+
+fn write_footnote_fixture(
+    path: &Path,
+    document: &str,
+    styles: &str,
+    footnotes: &str,
+) -> zip::result::ZipResult<()> {
+    let content_types = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>
+</Types>"#;
+    let root_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>"#;
+    let doc_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>
+</Relationships>"#;
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path)?);
+    let opts = zip::write::SimpleFileOptions::default();
+    for (name, body) in [
+        ("[Content_Types].xml", content_types),
+        ("_rels/.rels", root_rels),
+        ("word/_rels/document.xml.rels", doc_rels),
+        ("word/styles.xml", styles),
+        ("word/footnotes.xml", footnotes),
+        ("word/document.xml", document),
+    ] {
+        zip.start_file(name, opts)?;
+        zip.write_all(body.as_bytes())?;
+    }
+    zip.finish()?;
+    Ok(())
 }

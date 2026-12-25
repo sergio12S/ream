@@ -312,6 +312,10 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
         .size_hp
         .map(|v| v as f32 / 2.0)
         .unwrap_or(10.0);
+    let sep_para = styles.base_para();
+    doc.note_sep_after = sep_para.after.unwrap_or(0.0).max(0.0);
+    doc.note_sep_rule = sep_para.line_rule.unwrap_or(model::LineRule::Auto);
+    doc.note_sep_font = styles.base_format().font_ascii;
     // Footnote text sits in its own part; numbers follow the order of first reference in the body.
     if !doc.note_order.is_empty() {
         if let Some(Ok(fx)) = c.read("word/footnotes.xml") {

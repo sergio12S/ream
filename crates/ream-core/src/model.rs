@@ -432,6 +432,12 @@ pub struct Doc {
     pub note_order: Vec<u32>,
     /// Font size of the Normal style, in pt, which sizes the separator line and its slot.
     pub note_sep_size: f32,
+    /// Space-after of the separator footnote paragraph (default paragraph style), in pt.
+    pub note_sep_after: f32,
+    /// Line spacing rule of the separator footnote paragraph (default paragraph style).
+    pub note_sep_rule: LineRule,
+    /// Latin font name of the separator footnote paragraph (default paragraph style).
+    pub note_sep_font: Option<String>,
     /// Endnote ids in order of first reference in the body.
     pub endnote_order: Vec<u32>,
     /// Printed mark of each referenced endnote id, formatted per its section's numbering.
