@@ -68,8 +68,8 @@ fn justified_squeezes_small_word_overhang_into_one_line() {
     let sl = &ln.pages[0].lines[0];
     for g in sl.glyphs.iter().filter(|g| g.ch == ' ') {
         assert!(
-            g.adv < space_nat - 0.01 && g.adv >= space_nat * 0.74,
-            "space advance {} should be slightly squeezed from {}",
+            g.adv < space_nat - 0.01 && g.adv >= space_nat * 0.75 - 1e-4,
+            "space advance {} should be slightly squeezed without crossing the 0.75 floor from {}",
             g.adv,
             space_nat
         );
@@ -77,7 +77,7 @@ fn justified_squeezes_small_word_overhang_into_one_line() {
 }
 
 #[test]
-fn justified_squeezes_moderate_overhang_within_new_band() {
+fn justified_squeezes_moderate_overhang_within_two_percent_band() {
     let text = "alpha beta gamma delta epsilon zeta endword";
     let wide = body_with_sect(&format!(
         r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="left"/><w:rPr><w:sz w:val="24"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>{text}</w:t></w:r></w:p>"#
@@ -93,8 +93,12 @@ fn justified_squeezes_moderate_overhang_within_new_band() {
         .unwrap_or(0.0);
     assert!(natural_w > 100.0 && space_nat > 1.0);
 
-    // ~1.65% overrun lies above the old 1.4% band and inside the 1.8% band.
-    let target_budget = natural_w / 1.0165;
+    // Pick a space cut that stays both above the 0.75 space floor (ratio 0.77) and inside the
+    // 2.0% relative band (rel <= 1.6%), so both bounds hold across fonts of any space width.
+    let n_spaces = line.glyphs.iter().filter(|g| g.ch == ' ').count() as f32;
+    let space_base = n_spaces * space_nat;
+    let need = (space_base * 0.23).min(natural_w * (0.016 / 1.016));
+    let target_budget = natural_w - need;
     let body_w = 22000.0 / 20.0 - 144.0;
     let right_twips = ((body_w - target_budget) * 20.0).round() as u32;
     let narrow = body_with_sect(&format!(
@@ -104,13 +108,13 @@ fn justified_squeezes_moderate_overhang_within_new_band() {
     assert_eq!(
         ln.pages[0].lines.len(),
         1,
-        "moderate word overrun should compress spaces within the 1.8% band"
+        "moderate word overrun should compress spaces within the 2.0% body band"
     );
     let sl = &ln.pages[0].lines[0];
     for g in sl.glyphs.iter().filter(|g| g.ch == ' ') {
         assert!(
-            g.adv < space_nat - 0.01 && g.adv >= space_nat * 0.70 - 0.02,
-            "space advance {} should be compressed without crossing the 0.70 floor from {}",
+            g.adv < space_nat - 0.01 && g.adv >= space_nat * 0.75 - 1e-4,
+            "space advance {} should be compressed without crossing the 0.75 floor from {}",
             g.adv,
             space_nat
         );
@@ -144,25 +148,30 @@ fn justified_wraps_word_when_overhang_exceeds_squeeze_band() {
 }
 
 #[test]
-fn table_cell_justified_squeeze_keeps_stricter_space_floor_than_body() {
-    // Multiple spaces so (0.25..0.30)*space_base exceeds twip quantization on every font.
-    let text = "alpha beta gamma delta epsilon zeta eta theta iota";
-    let line_count_body = |width_tw: u32| -> Option<usize> {
+fn body_justified_squeeze_honors_floor_and_separate_cell_rel_band() {
+    // Part A: four long words and three spaces -> 0.25*space_base is well inside the 2.0%
+    // relative band on every base font, so the 0.75 word-space floor governs the fold point.
+    let text_a = "internationalization extraordinarily comprehensive characterization";
+    let body_count = |text: &str, width_tw: u32| -> Option<(usize, f32)> {
         let right_mar = 22000u32 - 1440 - width_tw;
         let xml = format!(
             r#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="both"/><w:rPr><w:sz w:val="24"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>{text}</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="22000" w:h="16838"/><w:pgMar w:top="1440" w:right="{right_mar}" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#
         );
         let l = lay(&xml)?;
-        Some(
-            l.pages[0]
-                .lines
-                .iter()
-                .filter(|l| !l.glyphs.is_empty())
-                .count(),
-        )
+        let lines: Vec<_> = l.pages[0]
+            .lines
+            .iter()
+            .filter(|l| !l.glyphs.is_empty())
+            .collect();
+        let min_sp = lines
+            .iter()
+            .flat_map(|l| l.glyphs.iter())
+            .filter(|g| g.ch == ' ')
+            .map(|g| g.adv)
+            .fold(f32::MAX, f32::min);
+        Some((lines.len(), min_sp))
     };
-    // Zero margins and nil borders -> cell inner measure equals width_tw/20 exactly.
-    let line_count_cell = |width_tw: u32| -> Option<usize> {
+    let cell_count = |text: &str, width_tw: u32| -> Option<usize> {
         let xml = body_with_sect(&format!(
             r#"<w:tbl><w:tblPr><w:tblW w:w="{width_tw}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="{width_tw}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="{width_tw}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="both"/><w:rPr><w:sz w:val="24"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>{text}</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
         ));
@@ -175,8 +184,65 @@ fn table_cell_justified_squeeze_keeps_stricter_space_floor_than_body() {
                 .count(),
         )
     };
-    let min_one_line = |f: &dyn Fn(u32) -> Option<usize>| -> Option<u32> {
-        if f(500)? != 1 || f(30000)? != 1 {
+
+    let wide_xml = body_with_sect(&format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="left"/><w:rPr><w:sz w:val="24"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>{text_a}</w:t></w:r></w:p>"#
+    ));
+    let Some(lw) = lay(&wide_xml) else { return };
+    let wide_line = &lw.pages[0].lines[0];
+    let natural_w = wide_line.glyphs.last().map(|g| g.x + g.adv).unwrap_or(0.0);
+    let space_nat = wide_line
+        .glyphs
+        .iter()
+        .find(|g| g.ch == ' ')
+        .map(|g| g.adv)
+        .unwrap_or(0.0);
+    let space_base_nat = space_nat * 3.0;
+    assert!(natural_w > 100.0 && space_base_nat > 0.0);
+
+    let min_width_a = |lo: u32, hi: u32| -> Option<u32> {
+        if body_count(text_a, lo)?.0 != 2 || body_count(text_a, hi)?.0 != 1 {
+            return None;
+        }
+        let (mut lo, mut hi) = (lo, hi);
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2;
+            if body_count(text_a, mid)?.0 == 1 {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        Some(hi)
+    };
+    let Some(a_min) = min_width_a(3000, 20000) else {
+        return;
+    };
+    let (n_at_min, sp_at_min) = body_count(text_a, a_min).unwrap_or((0, 0.0));
+    assert_eq!(n_at_min, 1);
+    // At the narrowest one-line budget the spaces sit at the 0.75 floor (small twip slack).
+    assert!(
+        sp_at_min <= space_nat * 0.765 + 0.02 && sp_at_min >= space_nat * 0.75 - 1e-4,
+        "minimum one-line budget must squeeze body spaces to the 0.75 floor: sp={sp_at_min} nat={space_nat}"
+    );
+    // The needed width cut at a_min must be well inside the 2.0% rel band, and narrowing by 2 pt wraps.
+    let cut_frac = (natural_w - a_min as f32 / 20.0) / natural_w;
+    assert!(
+        cut_frac > 0.0 && cut_frac < 0.018,
+        "0.75 floor must bind before the 2.0% rel band: cut_frac={cut_frac}"
+    );
+    let (n_below, _) = body_count(text_a, a_min - 40).unwrap_or((0, 0.0));
+    assert_eq!(
+        n_below, 2,
+        "narrowing past the 0.75 floor capacity must wrap"
+    );
+
+    // Part B: with many small words relative to spaces, body (2.0% rel band) reaches one line
+    // at a narrower budget than a table cell (1.8% rel band), with spaces above 0.75 of natural.
+    let text_b = "alpha beta gamma delta epsilon zeta eta theta iota";
+    let body_b = |width_tw: u32| body_count(text_b, width_tw).map(|v| v.0);
+    let min_one_line_b = |f: &dyn Fn(u32) -> Option<usize>| -> Option<u32> {
+        if f(500)? != 2 || f(30000)? != 1 {
             return None;
         }
         let (mut lo, mut hi) = (500u32, 30000u32);
@@ -190,21 +256,24 @@ fn table_cell_justified_squeeze_keeps_stricter_space_floor_than_body() {
         }
         Some(hi)
     };
-
-    let Some(body_min) = min_one_line(&line_count_body) else {
+    let Some(body_min) = min_one_line_b(&body_b) else {
         return;
     };
-    let Some(cell_min) = min_one_line(&line_count_cell) else {
+    let Some(cell_min) = min_one_line_b(&|w| cell_count(text_b, w)) else {
         return;
     };
     assert!(
         body_min < cell_min,
-        "body (0.70 floor) must reach a single line at a narrower budget than cell (0.75 floor): \
+        "body (2.0% rel band) must reach one line at a narrower budget than cell (1.8% rel band): \
          body_min={body_min} cell_min={cell_min}"
     );
     let mid = (body_min + cell_min) / 2;
-    assert_eq!(line_count_body(mid), Some(1));
-    assert_eq!(line_count_cell(mid), Some(2));
+    let Some((body_lines_mid, body_sp_mid)) = body_count(text_b, mid) else {
+        return;
+    };
+    assert_eq!(body_lines_mid, 1);
+    assert_eq!(cell_count(text_b, mid), Some(2));
+    assert!(body_sp_mid >= space_nat * 0.75 - 1.0);
 }
 
 #[test]

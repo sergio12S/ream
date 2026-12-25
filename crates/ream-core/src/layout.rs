@@ -61,12 +61,12 @@ fn run_glyph_metrics(
 /// 1.5 lines scales that value, while `w:lineRule="exact"` takes `w:line` in points.
 pub const WORD_LINE_HEADROOM: f32 = 1.298;
 
-/// Minimum word-space ratio a justified line may squeeze to so that one more word fits on it.
-const JUSTIFY_MIN_SPACE: f32 = 0.70;
-/// Minimum word-space ratio for justified lines inside table cells, which wrap earlier than body text.
-const CELL_JUSTIFY_MIN_SPACE: f32 = 0.75;
-/// Largest line-width overrun fraction that slight space compression may absorb before wrapping.
-const JUSTIFY_MAX_SQUEEZE_REL: f32 = 0.018;
+/// (Minimum word-space ratio, max relative line-width overrun) for justified body paragraphs.
+const BODY_SQUEEZE: (f32, f32) = (0.75, 0.020);
+/// Squeeze band for justified footnote paragraphs, which use tighter line fit near the page bottom.
+const FOOTNOTE_SQUEEZE: (f32, f32) = (0.70, 0.018);
+/// Squeeze band for justified lines inside table cells.
+const CELL_SQUEEZE: (f32, f32) = (0.75, 0.018);
 
 pub const DEC_BOLD: u8 = 1;
 pub const DEC_ITALIC: u8 = 2;
@@ -582,13 +582,14 @@ fn wrap_runs(
     default_pt: f32,
     max_w: f32,
     compress_spaces: bool,
-    squeeze_min_space: f32,
+    squeeze_band: (f32, f32),
     first_indent: f32,
     nums: (usize, usize),
     tab: &TabCfg<'_>,
     links: &mut Links,
     refs: &HashMap<Box<str>, u32>,
 ) -> Vec<RawLine> {
+    let (squeeze_min_space, squeeze_max_rel) = squeeze_band;
     // A paragraph holding Han text spaces its ASCII spaces with the East Asian face, as Word does.
     let ea_space = runs.iter().any(|r| r.text.chars().any(is_cjk));
     let mut cur_max = max_w;
@@ -941,7 +942,7 @@ fn wrap_runs(
                             let need = (x + gap + word_w - cur_max).max(0.0);
                             let rel = if cur_max > 0.0 { need / cur_max } else { 1.0 };
                             if need <= space_base * (1.0 - squeeze_min_space) + 1e-3
-                                && rel <= JUSTIFY_MAX_SQUEEZE_REL
+                                && rel <= squeeze_max_rel
                             {
                                 let ratio = (1.0 - need / space_base).clamp(squeeze_min_space, 1.0);
                                 let mut shift = 0.0f32;
@@ -2723,7 +2724,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     default_pt,
                     inner_w,
                     p.align == Align::Justify,
-                    CELL_JUSTIFY_MIN_SPACE,
+                    CELL_SQUEEZE,
                     p.first_indent,
                     (0, 0),
                     &tab,
@@ -3564,6 +3565,7 @@ fn wrap_para_avail(
     default_pt: f32,
     nums: (usize, usize),
     max_w: f32,
+    squeeze_band: (f32, f32),
 ) -> Vec<RawLine> {
     let size = p
         .runs
@@ -3605,7 +3607,7 @@ fn wrap_para_avail(
         default_pt,
         max_w,
         p.align == Align::Justify,
-        JUSTIFY_MIN_SPACE,
+        squeeze_band,
         p.first_indent,
         nums,
         &tab,
@@ -3660,7 +3662,7 @@ fn first_table_row_h(
         for p in &cell.paras {
             let inner_w = (w - pad_l_w - pad_r_w - p.left_indent - p.right_indent).max(1.0);
             ctx.spacing = para_spacing(p);
-            let lines = wrap_para_avail(ctx, p, fonts, default_pt, nums, inner_w);
+            let lines = wrap_para_avail(ctx, p, fonts, default_pt, nums, inner_w, CELL_SQUEEZE);
             for l in &lines {
                 cell_h += ctx.line_box(l, l.size, l.img_h).lh;
             }
@@ -3710,7 +3712,7 @@ fn chain_fits_here(
         }
         ctx.spacing = para_spacing(q);
         let avail = (ctx.body_w - q.left_indent - q.right_indent).max(1.0);
-        let lines = wrap_para_avail(ctx, q, fonts, default_pt, nums, avail);
+        let lines = wrap_para_avail(ctx, q, fonts, default_pt, nums, avail, BODY_SQUEEZE);
         let total = lines.len();
         let mut y_local = y;
         let mut extra_local = extra_notes.clone();
@@ -4070,7 +4072,7 @@ fn layout_blocks(
                         default_pt,
                         avail,
                         p.align == Align::Justify,
-                        JUSTIFY_MIN_SPACE,
+                        BODY_SQUEEZE,
                         p.first_indent,
                         nums,
                         &tab,
@@ -4358,7 +4360,7 @@ fn wrap_footnotes(
                 default_pt,
                 avail,
                 p.align == Align::Justify,
-                JUSTIFY_MIN_SPACE,
+                FOOTNOTE_SQUEEZE,
                 p.first_indent,
                 (0, 0),
                 &tab,
@@ -4569,7 +4571,7 @@ pub fn layout(
                     default_pt,
                     avail,
                     p.align == Align::Justify,
-                    JUSTIFY_MIN_SPACE,
+                    BODY_SQUEEZE,
                     p.first_indent,
                     (0, 0),
                     &tab,
