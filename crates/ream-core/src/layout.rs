@@ -3985,6 +3985,21 @@ fn layout_blocks(
         }
         match block {
             Block::Para(p) => {
+                // `w:pageBreakBefore` starts a new page unless already at a fresh page top
+                // (document start, after an explicit break, or after a section break).
+                let broke_for_pbb =
+                    p.page_break_before && !p.in_table && !ctx.en_flow && ctx.top - ctx.y > 0.05;
+                // After `w:pageBreakBefore`, Word keeps only `max(0, before - prev_after)` above
+                // the first line rather than full space-before or zero.
+                let pbb_before = if broke_for_pbb {
+                    (p.before.max(0.0) - ctx.pending_after).max(0.0)
+                } else {
+                    0.0
+                };
+                if broke_for_pbb {
+                    ctx.end_page();
+                    ctx.prev_style = None;
+                }
                 // The page here is where the paragraph starts, which is what a link to it should open.
                 for name in &p.bookmarks {
                     ctx.anchors.push((name.clone(), ctx.pages.len() as u32));
@@ -4045,7 +4060,9 @@ fn layout_blocks(
                         broke_for_chain = true;
                     }
                 }
-                ctx.y -= if broke_for_chain {
+                ctx.y -= if broke_for_pbb {
+                    pbb_before
+                } else if broke_for_chain {
                     pending_after
                 } else {
                     pending_after.max(before)

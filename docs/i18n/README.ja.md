@@ -8,7 +8,7 @@
 
 純 Rust のレイアウトエンジン、TrueType/CFF サブセット化、PDF 1.7 ライター。Office、LibreOffice、ブラウザ実行環境は不要。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#クイックスタート) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-918.0%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#クイックスタート) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-919.0%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream は **940,032 B（918.0 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
+Ream は **941,056 B（919.0 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ fn main() {
 
 | 項目 | 実測値 | 測定条件 |
 |---|---|---|
-| ストリップ済みリリースバイナリ | 940,032 B (918.0 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| ストリップ済みリリースバイナリ | 941,056 B (919.0 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接依存 / 外部クレート数（通常依存） | 4 / 16 | `cargo tree -p ream-core --edges normal`（`ream-core` 自身を除く） |
 | ピーク常駐メモリ（`zh-10p`） | 143.5 MB | `zh-10p` で 4 回のウォームアップと 10 回の測定における最大 `PeakWorkingSetSize`（既定フォント、事前読込した太字・斜体バリアント含む） |
 | プロセスの壁時計時間（手作り 18 サンプル） | 180.8–285.8 ms | 各サンプルについて 4 回のウォームアップ後 10 回実行したプロセスの実時間中央値（起動と終了を含む） |
@@ -276,7 +276,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 - **行内の最大フォント基準**：行の自然な高さは行内グリフの `size × base_lh` の最大値を取るため、CJK 段落内のラテンのみの行は低くなる。空段落のサイズは段落マーク（`w:pPr/w:rPr`）から取る。
 - **`docGrid`（`type="lines"`）**：`snap` は次の整数倍 `linePitch` へ切り上げる。18 pt グリッドで 11 pt SimSun の単倍・1.5 倍・2 倍行送りは 18、27、36 pt に進む。15.55 pt グリッドの 10.5 pt Microsoft YaHei は 3 つの係数すべてで 2 ピッチ（31.1 pt）進む。`linePitch` だけで `w:type` を省いた `docGrid` はスナップしない。
-- **ページ分割**: ウィドウオーファン制御は分割位置の前後に最低 2 行ずつ残します。`w:keepLines` は 1 ページに収まる段落をまるごと次ページへ移し、`w:keepNext` は段落の最終行を次ブロックの先頭行に結び付けます。さらに次段落が自身の `keepNext`・ウィドウ規則によって現在ページに 1 行も置けない場合に限り、現在の段落も一緒に移すかを予測します（対になった段落ごとの判定により、`keepNext` を多用する文書が連鎖的に空ページ化するのを防ぎます）。同一ページ上の隣接段落の間隔は `max(prev.after, next.before)` です。
+- **ページ分割**: ウィドウオーファン制御は分割位置の前後に最低 2 行ずつ残します。`w:keepLines` は 1 ページに収まる段落をまるごと次ページへ移し、`w:keepNext` は段落の最終行を次ブロックの先頭行に結び付けます。さらに次段落が自身の `keepNext`・ウィドウ規則によって現在ページに 1 行も置けない場合に限り、現在の段落も一緒に移すかを予測します（対になった段落ごとの判定により、`keepNext` を多用する文書が連鎖的に空ページ化するのを防ぎます）。同一ページ上の隣接段落の間隔は `max(prev.after, next.before)` です。 `w:pageBreakBefore` は段落を新しいページの先頭に開始します（既にページ先頭にある場合は追加改ページしません）。1 行目の上には `max(0, w:before - 前段落の w:after)` を残し、表のセル内では無視されます。
 - **表のページ分割**: `cantSplit` や `exact` `trHeight` がない行は、セルの上下パディングを差し引いた残り領域内で行単位の境界で分割されます（行が 1 ページに収まらない場合を除き、行全体が次ページへ移ります）。ページ上の行の最初の区分けで、まだ行を残すすべてのセルに最低 1 行ずつ入らない場合は、先頭行の途中で切らずに区分け全体を次ページへ移します。1 行の高さが本文領域全体より大きい場合でも、レイアウトが必ず終了するよう各セルにつき 1 行ずつ進めます。先頭の `tblHeader` 行は各ページで繰り返されます。表スタイル `pPr` の `before`/`after` と行間隔は、`docDefaults` を上書きします（段落または `pStyle` が同じプロパティを宣言している場合を除く）。セルの最後の段落の `after` は行高に加算されます。
 - **タブとベースライン**: `w:leader="dot"` はページ原点 `x=0` に固定されたピッチ `round(advance × 20) / 20` pt のグリッド上でドットを並べ、終端が目標位置を超えないドットを配置します。`docGrid` 外の `auto` 行間ではベースラインを行ボックス上端から `ascent + (font_lh − ascent − descent) / 2` の位置に置き、倍数行間の追加部分はベースラインの下にぶら下がります。`docGrid`（`type="lines"`）下では em ボックスを吸着後の行高の中央に配置します。表セル内のベースラインは行ボックス上端から `max((font_lh + ascent − descent) / 2, ascent)` の位置です。
 

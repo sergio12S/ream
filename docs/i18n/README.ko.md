@@ -8,7 +8,7 @@
 
 순수 Rust 레이아웃 엔진, TrueType/CFF 서브셋터, PDF 1.7 라이터 — Office, LibreOffice, 브라우저 런타임이 필요 없다.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#빠른-시작) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-918.0%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#빠른-시작) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-919.0%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어**<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream은 **940,032 B(918.0 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
+Ream은 **941,056 B(919.0 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ fn main() {
 
 | 항목 | 실측값 | 측정 기준 |
 |---|---|---|
-| 스트립된 릴리스 바이너리 | 940,032 B (918.0 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
+| 스트립된 릴리스 바이너리 | 941,056 B (919.0 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
 | 직접 / 외부 일반 의존성 크레이트 수 | 4 / 16 | `cargo tree -p ream-core --edges normal`(`ream-core` 자체 제외) |
 | 최대 상주 메모리(`zh-10p`) | 143.5 MB | `zh-10p`에서 예열 4회와 실측 10회 동안의 최대 `PeakWorkingSetSize`(기본 글꼴, 미리 로드한 굵기·기울임 글꼴 포함) |
 | 프로세스 실제 경과 시간(수기 18개 샘플) | 180.8–285.8 ms | 샘플별로 예열 4회 후 실측 10회 실행한 프로세스 실시간 중앙값(프로세스 생성과 종료 포함) |
@@ -276,7 +276,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 - **행 내 최대 글꼴 기준**: 한 줄의 자연 높이는 행 안 글리프들의 `size × base_lh` 최댓값을 따라가므로 CJK 단락 속 라틴 전용 줄은 더 짧아진다. 빈 단락의 크기는 단락 표시(`w:pPr/w:rPr`)에서 가져온다.
 - **`docGrid`(`type="lines"`)**: `snap`은 다음 정수 배수 `linePitch`로 올림한다. 18 pt 그리드에서 11 pt SimSun의 단일·1.5배·2배 줄 간격은 각각 18, 27, 36 pt로 나아간다. 15.55 pt 그리드의 10.5 pt Microsoft YaHei는 세 배율 모두에서 2피치(31.1 pt)를 차지한다. `w:type` 없이 `linePitch`만 있는 `docGrid`는 스냅하지 않는다.
-- **페이지 분할**: 미말이띄기·고아행 제어는 분할 앞뒤로 최소 2줄씩 남깁니다. `w:keepLines`는 한 쪽에 다 들어가는 문단을 다음 쪽으로 통째로 옮기고, `w:keepNext`는 문단 마지막 줄을 다음 블록 첫 줄과 묶습니다. 다음 문단이 자체 `keepNext`·고아행 규칙 때문에 현재 쪽에 한 줄도 놓이지 못하면 현재 문단도 함께 옮기는지 예측하되, 실제로 함께 옮겼을 때 배치가 개선될 때만 발동해 `keepNext`가 거의 모든 문단에 설정된 문서가 연쇄적으로 빈 쪽을 만들지 않도록 합니다. 같은 쪽 인접 문단 간격은 `max(prev.after, next.before)`입니다.
+- **페이지 분할**: 미말이띄기·고아행 제어는 분할 앞뒤로 최소 2줄씩 남깁니다. `w:keepLines`는 한 쪽에 다 들어가는 문단을 다음 쪽으로 통째로 옮기고, `w:keepNext`는 문단 마지막 줄을 다음 블록 첫 줄과 묶습니다. 다음 문단이 자체 `keepNext`·고아행 규칙 때문에 현재 쪽에 한 줄도 놓이지 못하면 현재 문단도 함께 옮기는지 예측하되, 실제로 함께 옮겼을 때 배치가 개선될 때만 발동해 `keepNext`가 거의 모든 문단에 설정된 문서가 연쇄적으로 빈 쪽을 만들지 않도록 합니다. 같은 쪽 인접 문단 간격은 `max(prev.after, next.before)`입니다. `w:pageBreakBefore`는 문단을 새 페이지 맨 위에서 시작하며(이미 페이지 맨 위에 있으면 추가 분할하지 않음), 첫 줄 위에는 `max(0, w:before - 이전 문단 w:after)` 간격을 유지하고 표 셀 안에서는 무시됩니다.
 - **표 페이지 나눔**: `cantSplit` 또는 `exact` `trHeight`가 없는 행은 셀 위아래 여백을 뺀 남은 공간 안에서 줄 단위 경계로 나뉩니다(한 쪽에 다 들어가지 않으면 행 전체가 다음 쪽으로 이동). 페이지에서 행의 첫 조각이 남은 줄이 있는 모든 셀에 최소 1줄씩 담지 못하면 첫 줄을 중간에서 자르지 않고 조각 전체를 다음 쪽으로 옮기며, 한 줄 높이가 한 쪽의 본문 영역보다 크더라도 레이아웃이 항상 끝나도록 셀마다 1줄씩 진행합니다. 선두 `tblHeader` 행은 매 쪽에 반복됩니다. 표 스타일 `pPr`의 `before`/`after`와 줄 간격은 단락이나 `pStyle`이 같은 속성을 선언하지 않는 한 `docDefaults`를 덮어쓰며, 셀 마지막 단락의 `after`는 행 높이에 더해집니다.
 - **탭과 기준선**: `w:leader="dot"`는 페이지 원점 `x=0`에 고정된 간격 `round(advance × 20) / 20` pt의 격자 위에 점을 배치하며 끝이 목표 위치를 넘지 않는 점만 찍습니다. `docGrid` 밖의 `auto` 줄 간격에서는 기준선을 줄 상자 위쪽에서 `ascent + (font_lh − ascent − descent) / 2` 아래에 두어 배수 줄 간격의 추가 여백이 기준선 아래로 걸리게 합니다. `docGrid`(`type="lines"`) 아래에서는 em 상자를 스냅된 줄 높이의 가울데에 배치합니다. 표 셀의 기준선은 줄 상자 위쪽에서 `max((font_lh + ascent − descent) / 2, ascent)` 아래입니다.
 

@@ -36,6 +36,7 @@ struct ParaBuild {
     contextual: bool,
     widow: bool,
     keep_next: bool,
+    page_break_before: bool,
     keep_lines: bool,
     auto_space: bool,
     tabs: Vec<TabStop>,
@@ -404,6 +405,7 @@ impl State {
                     contextual: pd.contextual.unwrap_or(false),
                     widow: pd.widow.unwrap_or(true),
                     keep_next: pd.keep_next.unwrap_or(false),
+                    page_break_before: pd.page_break_before.unwrap_or(false),
                     keep_lines: pd.keep_lines.unwrap_or(false),
                     auto_space: true,
                     tabs: Vec::new(),
@@ -474,6 +476,9 @@ impl State {
                             pb.widow = pf.widow.unwrap_or(true);
                             if let Some(x) = pf.keep_next {
                                 pb.keep_next = x;
+                            }
+                            if let Some(x) = pf.page_break_before {
+                                pb.page_break_before = x;
                             }
                             if let Some(x) = pf.keep_lines {
                                 pb.keep_lines = x;
@@ -586,6 +591,14 @@ impl State {
             b"keepNext" if self.in_ppr => {
                 if let Some(pb) = self.para.as_mut() {
                     pb.keep_next = !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"));
+                }
+            }
+            b"pageBreakBefore" if self.in_ppr => {
+                if let Some(pb) = self.para.as_mut() {
+                    pb.page_break_before = !matches!(
+                        attr(e, b"val").as_deref(),
+                        Some("0") | Some("false") | Some("off")
+                    );
                 }
             }
             b"keepLines" if self.in_ppr => {
@@ -1332,6 +1345,7 @@ impl State {
                         contextual: pb.contextual,
                         widow: pb.widow,
                         keep_next: pb.keep_next,
+                        page_break_before: pb.page_break_before,
                         keep_lines: pb.keep_lines,
                         snap_to_grid: pb.snap_to_grid,
                         overflow_punct: pb.overflow_punct,
@@ -1402,6 +1416,11 @@ impl State {
                             if content || (!is_last && runs.iter().any(|r| r.image.is_some())) {
                                 let first_line = si == 0 || si == first_content;
                                 let mut sp = p.clone();
+                                if si > 0 {
+                                    // Only the first fragment carries the paragraph's pageBreakBefore;
+                                    // later fragments already follow an explicit page break.
+                                    sp.page_break_before = false;
+                                }
                                 sp.runs = runs;
                                 if !first_line {
                                     // Continuation lines after a mid-paragraph page break drop first-line

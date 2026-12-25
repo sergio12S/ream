@@ -8,7 +8,7 @@
 
 純 Rust 排版引擎、TrueType/CFF 子集化器與 PDF 1.7 寫出器，不依賴 Office、LibreOffice 或瀏覽器執行環境。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速開始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-918.0%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速開始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-919.0%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream 以 **940,032 B（918.0 KiB）** 的單一精簡二進位檔將 `.docx` 轉換為 PDF 1.7。容器解析、樣式層疊、字型解析、排版、子集化與 PDF 寫出皆位於 `ream-core`，僅連結 **4 個直接依賴**（`zip` 僅啟用 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依賴樹共 16 個外部 crate）。全工作區 `unsafe_code = "forbid"`，搭配 `BTreeSet`/`BTreeMap` 有序迭代，相同輸入與相同字型檔重複轉換會產生逐位元組相同的 PDF。
+Ream 以 **941,056 B（919.0 KiB）** 的單一精簡二進位檔將 `.docx` 轉換為 PDF 1.7。容器解析、樣式層疊、字型解析、排版、子集化與 PDF 寫出皆位於 `ream-core`，僅連結 **4 個直接依賴**（`zip` 僅啟用 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依賴樹共 16 個外部 crate）。全工作區 `unsafe_code = "forbid"`，搭配 `BTreeSet`/`BTreeMap` 有序迭代，相同輸入與相同字型檔重複轉換會產生逐位元組相同的 PDF。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ fn main() {
 
 | 指標 | 實測值 | 測量口徑 |
 |---|---|---|
-| 精簡後的發布二進位檔 | 940,032 B (918.0 KiB) | Windows x86_64 上的 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| 精簡後的發布二進位檔 | 941,056 B (919.0 KiB) | Windows x86_64 上的 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接 / 外部常規依賴 crate 數 | 4 / 16 | `cargo tree -p ream-core --edges normal`（不含 `ream-core` 本身） |
 | 峰值常駐記憶體（`zh-10p`） | 143.5 MB | `zh-10p` 在 4 次預熱與 10 次實測間的最大 `PeakWorkingSetSize`（預設字型，含預先載入的粗斜體變體字型面） |
 | 程序牆鐘耗時（18 份手工樣本） | 180.8–285.8 ms | 各樣本在 4 次預熱後 10 次執行的行程牆鐘時間中位數（含行程建立與結束） |
@@ -276,7 +276,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 - **每行取最高字型**：一行自然高度取行內所有字形 `size × base_lh` 的最大值，因此中文段落中的純西文行會較矮。空段落字級取自段落標記（`w:pPr/w:rPr`）。
 - **`docGrid`（`type="lines"`）**：`snap` 向上吸附至整數倍 `linePitch`。18 pt 網格下 11 pt 宋體的單倍、1.5 倍、雙倍行距分別前進 18、27、36 pt；15.55 pt 網格下 10.5 pt 微軟雅黑在這三檔下皆占 2 個網格（31.1 pt）。只寫 `linePitch` 而省略 `w:type` 的 `docGrid` 不吸附。
-- **分頁規則**：寡行控制確保斷頁兩側至少各保留兩行。`w:keepLines` 將單頁可容納的整段移到下一頁；`w:keepNext` 將段落末行與下一區塊首行綁定，並做鏈式斷頁預測：若下一段因自身 `keepNext`/寡行規則在目前頁一行也放不下，則把目前段一併下移；預測僅在整體換頁確實能改善落位時觸發，避免整篇標了 `keepNext` 的文件被逐頁推空。同頁相鄰段落間距取 `max(prev.after, next.before)`。
+- **分頁規則**：寡行控制確保斷頁兩側至少各保留兩行。`w:keepLines` 將單頁可容納的整段移到下一頁；`w:keepNext` 將段落末行與下一區塊首行綁定，並做鏈式斷頁預測：若下一段因自身 `keepNext`/寡行規則在目前頁一行也放不下，則把目前段一併下移；預測僅在整體換頁確實能改善落位時觸發，避免整篇標了 `keepNext` 的文件被逐頁推空。同頁相鄰段落間距取 `max(prev.after, next.before)`。 `w:pageBreakBefore` 使段落從新頁頁首開始（已處於新頁頁首時不重複分頁），首行上方保留 `max(0, w:before - 前段 w:after)` 間距，在表格儲存格內不生效。
 - **表格分頁**：未設定 `cantSplit` 或 `exact` `trHeight` 的列，在扣除儲存格上下內距後的剩餘空間內以完整文字行邊界拆分（除非整列高度超過一頁，否則放不下的列整列移到下一頁）。若某列在目前頁的首個分段無法讓每個仍有文字行的儲存格各放下至少一行，該分段移至下一頁，避免切斷第一行帶；當單行高度超過整個版心高度時，每次仍強制推進每個未完成儲存格一行，以保證排版過程必然終止。前置 `tblHeader` 列在每頁重複。表格樣式的 `pPr` `before`/`after` 與行距覆寫 `docDefaults`，除非段落或其 `pStyle` 明確宣告同名屬性；儲存格末段的 `after` 計入列高。
 - **前導符與基線**：`w:leader="dot"` 在錨定於頁面原點 `x=0` 的網格上取點，步距為 `round(advance × 20) / 20` pt，每個點的末端不超過目標位置。非 `docGrid` 下 `auto` 行距的基線位於行盒頂部下方 `ascent + (font_lh − ascent − descent) / 2` 處，使倍數行距多出的間距掛在基線下方；`docGrid`（`type="lines"`）下字框在吸附後的行高內置中。表格儲存格基線位於行盒頂部下方 `max((font_lh + ascent − descent) / 2, ascent)` 處。
 

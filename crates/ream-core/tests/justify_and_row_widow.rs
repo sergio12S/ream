@@ -402,3 +402,168 @@ fn left_aligned_period_hangs_unless_overflow_punct_off() {
         "inherited style overflowPunct=off disables hanging"
     );
 }
+
+#[test]
+fn page_break_before_pagination_rules() {
+    use ream_core::doc::parse_document_full;
+    use ream_core::styles::parse_styles;
+
+    fn p_xml(text: &str, ppr: &str) -> String {
+        format!(
+            r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0"/>{ppr}</w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"#
+        )
+    }
+    fn page_texts(l: &ream_core::layout::Layout) -> Vec<String> {
+        l.pages
+            .iter()
+            .map(|pg| {
+                pg.lines
+                    .iter()
+                    .map(|ln| ln.glyphs.iter().map(|g| g.ch).collect::<String>())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect()
+    }
+
+    // 1. Ordinary mid-page paragraph breaks onto a new page.
+    let l = lay(&body_with_sect(&format!(
+        "{}{}",
+        p_xml("Alpha", ""),
+        p_xml("Beta", "<w:pageBreakBefore/>")
+    )))
+    .expect("font");
+    let t = page_texts(&l);
+    assert_eq!(t.len(), 2);
+    assert!(t[0].contains("Alpha") && !t[0].contains("Beta"));
+    assert!(t[1].contains("Beta"));
+
+    // 2. First paragraph with pageBreakBefore stays on page 1.
+    let l = lay(&body_with_sect(&format!(
+        "{}{}",
+        p_xml("First", "<w:pageBreakBefore/>"),
+        p_xml("Second", "")
+    )))
+    .expect("font");
+    assert_eq!(l.pages.len(), 1);
+
+    // 3. Immediately after an explicit page break: no extra blank page.
+    let br_p = r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#;
+    let l = lay(&body_with_sect(&format!(
+        "{}{}{}",
+        p_xml("Alpha", ""),
+        br_p,
+        p_xml("Beta", "<w:pageBreakBefore/>")
+    )))
+    .expect("font");
+    assert_eq!(l.pages.len(), 2);
+    let t = page_texts(&l);
+    assert!(t[0].contains("Alpha") && t[1].contains("Beta"));
+
+    // 4. Two consecutive pageBreakBefore paragraphs each start their own page.
+    let l = lay(&body_with_sect(&format!(
+        "{}{}{}",
+        p_xml("Alpha", ""),
+        p_xml("Beta", "<w:pageBreakBefore/>"),
+        p_xml("Gamma", "<w:pageBreakBefore/>")
+    )))
+    .expect("font");
+    assert_eq!(l.pages.len(), 3);
+    let t = page_texts(&l);
+    assert!(t[0].contains("Alpha") && t[1].contains("Beta") && t[2].contains("Gamma"));
+
+    // 5. Explicit w:val="0" and w:val="false" turn it off.
+    for val in ["0", "false"] {
+        let l = lay(&body_with_sect(&format!(
+            "{}{}",
+            p_xml("Alpha", ""),
+            p_xml("Beta", &format!(r#"<w:pageBreakBefore w:val="{val}"/>"#))
+        )))
+        .expect("font");
+        assert_eq!(l.pages.len(), 1, "w:val={val} disables pageBreakBefore");
+    }
+
+    // 6. Inside a table cell pageBreakBefore is ignored.
+    let tbl = format!(
+        r#"<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>{}</w:tc></w:tr></w:tbl>"#,
+        p_xml("CellText", "<w:pageBreakBefore/>")
+    );
+    let l = lay(&body_with_sect(&format!(
+        "{}{}",
+        tbl,
+        p_xml("AfterTable", "")
+    )))
+    .expect("font");
+    assert_eq!(l.pages.len(), 1, "table cell pageBreakBefore ignored");
+
+    // 7. Mid-paragraph manual page break: first fragment starts new page, post-break text goes to next.
+    let mixed = r#"<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>BeforeBr</w:t><w:br w:type="page"/><w:t>AfterBr</w:t></w:r></w:p>"#;
+    let l = lay(&body_with_sect(&format!("{}{}", p_xml("Alpha", ""), mixed))).expect("font");
+    assert_eq!(
+        l.pages.len(),
+        3,
+        "pageBreakBefore plus inner br page yields 3 pages"
+    );
+    let t = page_texts(&l);
+    assert!(t[1].contains("BeforeBr") && !t[1].contains("AfterBr"));
+    assert!(t[2].contains("AfterBr"));
+
+    // 8. Style inheritance via basedOn and override via w:val="off" on child style.
+    let styles_xml = r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="BasePBB"><w:pPr><w:pageBreakBefore/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="ChildPBB"><w:basedOn w:val="BasePBB"/></w:style><w:style w:type="paragraph" w:styleId="ChildOff"><w:basedOn w:val="BasePBB"/><w:pPr><w:pageBreakBefore w:val="off"/></w:pPr></w:style></w:styles>"#;
+    let styles = parse_styles(styles_xml, &Theme::default());
+    let run_case = |sid: &str| -> usize {
+        let body = format!(
+            "{}{}",
+            p_xml("Alpha", ""),
+            p_xml("Beta", &format!(r#"<w:pStyle w:val="{sid}"/>"#))
+        );
+        let doc_xml = body_with_sect(&body);
+        let doc = parse_document_full(
+            &doc_xml,
+            &styles,
+            &Theme::default(),
+            &std::collections::HashMap::new(),
+            &std::collections::HashMap::new(),
+            None,
+        );
+        let path = common::font_path().expect("font");
+        let set = ream_core::font::FontSet::new(&path).expect("font set");
+        layout(
+            &doc,
+            &set,
+            &std::collections::HashMap::new(),
+            10.5,
+            &std::collections::HashMap::new(),
+        )
+        .0
+        .pages
+        .len()
+    };
+    assert_eq!(run_case("ChildPBB"), 2, "basedOn inherits pageBreakBefore");
+    assert_eq!(
+        run_case("ChildOff"),
+        1,
+        "child style w:val=off overrides pageBreakBefore"
+    );
+
+    // 9. Effective space above the page top after pageBreakBefore is max(0, before - prev_after).
+    let probe_body = |prev_after: u32, before: u32| -> String {
+        format!(
+            r#"<w:p><w:pPr><w:spacing w:before="0" w:after="{prev_after}" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Alpha</w:t></w:r></w:p><w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="{before}" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Beta</w:t></w:r></w:p>"#
+        )
+    };
+    let beta_y = |prev_after: u32, before: u32| -> f32 {
+        let l = lay(&body_with_sect(&probe_body(prev_after, before))).expect("font");
+        assert_eq!(l.pages.len(), 2);
+        l.pages[1]
+            .lines
+            .iter()
+            .find(|ln| ln.glyphs.iter().any(|g| g.ch == 'B'))
+            .map(|ln| ln.baseline)
+            .expect("Beta line on page 2")
+    };
+    let y0 = beta_y(0, 0);
+    assert!((beta_y(200, 160) - y0).abs() < 0.05);
+    assert!(((y0 - beta_y(0, 600)).abs() - 30.0).abs() < 0.05);
+    assert!(((y0 - beta_y(200, 600)).abs() - 20.0).abs() < 0.05);
+}

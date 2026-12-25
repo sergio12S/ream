@@ -336,6 +336,12 @@ pub fn apply_ppr(pf: &mut ParaFormat, name: &[u8], e: &BytesStart<'_>) {
                 Some("0") | Some("false")
             ));
         }
+        b"pageBreakBefore" => {
+            pf.page_break_before = Some(!matches!(
+                attr(e, b"val").as_deref(),
+                Some("0") | Some("false") | Some("off")
+            ));
+        }
         b"snapToGrid" => {
             pf.snap_to_grid = Some(!matches!(
                 attr(e, b"val").as_deref(),
@@ -462,7 +468,7 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
             }
         }
         b"spacing" | b"ind" | b"jc" | b"contextualSpacing" | b"widowControl" | b"keepNext"
-        | b"keepLines" | b"snapToGrid" | b"overflowPunct"
+        | b"keepLines" | b"snapToGrid" | b"overflowPunct" | b"pageBreakBefore"
             if ctx.in_ppr =>
         {
             let tgt = match ctx.cur.as_mut() {

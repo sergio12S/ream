@@ -139,6 +139,8 @@ pub struct ParaFormat {
     pub widow: Option<bool>,
     /// `w:keepNext`; keeps the paragraph on the same page as the next block.
     pub keep_next: Option<bool>,
+    /// `w:pageBreakBefore`; starts the paragraph on a new page.
+    pub page_break_before: Option<bool>,
     /// `w:keepLines`; keeps every line of the paragraph on one page.
     pub keep_lines: Option<bool>,
     /// `w:snapToGrid`; false disables `docGrid` rounding for this paragraph.
@@ -168,6 +170,7 @@ impl ParaFormat {
         ov!(contextual);
         ov!(widow);
         ov!(keep_next);
+        ov!(page_break_before);
         ov!(keep_lines);
         ov!(snap_to_grid);
         ov!(overflow_punct);
@@ -223,6 +226,8 @@ pub struct Paragraph {
     pub widow: bool,
     /// `w:keepNext`: keep this paragraph on the same page as the start of the next block.
     pub keep_next: bool,
+    /// `w:pageBreakBefore`: start this paragraph at the top of a new page.
+    pub page_break_before: bool,
     /// `w:keepLines`: keep all lines of this paragraph on one page.
     pub keep_lines: bool,
     /// `w:snapToGrid`, on by default: round auto line heights to `docGrid` linePitch.
