@@ -1198,6 +1198,25 @@ fn wrap_runs(
     out
 }
 
+/// Pen position where Word starts the continuation rule: trailing spaces before
+/// `w:continuationSeparator` advance by half an em each rather than the face's own space width.
+fn cont_sep_pen_end(line: &RawLine) -> f32 {
+    let glyphs = &line.glyphs;
+    let mut i = glyphs.len();
+    while i > 0 && glyphs[i - 1].ch == ' ' {
+        i -= 1;
+    }
+    if i == glyphs.len() {
+        return line.width;
+    }
+    let base = glyphs[..i]
+        .iter()
+        .map(|g| g.x + g.adv)
+        .fold(0.0f32, f32::max);
+    let tail: f32 = glyphs[i..].iter().map(|g| 0.5 * g.size).sum();
+    base + tail
+}
+
 /// Stretch inter-word spaces on every line but the last to fill the measure.
 fn finish_justified(lines: &mut [RawLine], avail: f32) {
     let Some((_, rest)) = lines.split_last_mut() else {
@@ -4871,7 +4890,11 @@ pub fn layout(
                 if p.align == Align::Justify {
                     finish_justified(&mut rls, avail);
                 }
-                pen_ends.extend(rls.iter().map(|rl| rl.width));
+                let mut ends: Vec<f32> = rls.iter().map(|rl| rl.width).collect();
+                if let (Some(last), Some(end)) = (rls.last(), ends.last_mut()) {
+                    *end = cont_sep_pen_end(last);
+                }
+                pen_ends.extend(ends);
             }
         }
         let mut pen_iter = pen_ends.into_iter();

@@ -480,6 +480,31 @@ fn continuation_pages_draw_continuation_rule_above_notes() {
         pw
     );
     assert!(page_text(p2).contains("CONT-MARK"));
+    let cont = p2
+        .lines
+        .iter()
+        .find(|l| line_text(l).contains("CONT-MARK"))
+        .expect("continuation marker line");
+    let text_end = cont
+        .glyphs
+        .iter()
+        .filter(|g| g.ch != ' ')
+        .map(|g| g.x + g.adv)
+        .fold(0.0f32, f32::max);
+    let space_size = cont
+        .glyphs
+        .iter()
+        .rev()
+        .find(|g| g.ch == ' ')
+        .map(|g| g.size)
+        .expect("trailing space glyph");
+    let want = text_end + 0.5 * space_size;
+    assert!(
+        (bar.x - want).abs() < 0.05,
+        "continuation rule starts at {:.2}; Word advances the trailing space by half an em to {:.2}",
+        bar.x,
+        want
+    );
 }
 
 #[test]
