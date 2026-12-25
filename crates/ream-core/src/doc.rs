@@ -4,7 +4,7 @@ use quick_xml::events::{BytesStart, Event};
 
 use crate::model::{
     Align, Block, Border, Cell, Doc, EndnoteSecPr, Format, Image, Leader, LineRule, PageSetup,
-    Paragraph, Row, Run, Section, TabAlign, TabStop, Table, VAlign,
+    Paragraph, Row, Run, SectBreak, Section, TabAlign, TabStop, Table, VAlign,
 };
 use crate::numbering::{format_num, NumState, Numbering};
 use crate::styles::{apply_rpr, StyleKind, StyleTable};
@@ -290,6 +290,8 @@ struct State {
     after_page_break: bool,
     /// `w:type` of the current `sectPr`; empty means nextPage.
     sec_type: String,
+    /// `w:pgNumType/@w:start` of the current `sectPr`, if page numbering restarts here.
+    sec_pg_start: Option<i32>,
     headers: Vec<(String, String)>,
     footers: Vec<(String, String)>,
     in_cell_mar: bool,
@@ -343,6 +345,7 @@ impl State {
             in_sect: false,
             after_page_break: false,
             sec_type: String::new(),
+            sec_pg_start: None,
             headers: Vec::new(),
             footers: Vec::new(),
             in_cell_mar: false,
@@ -1000,6 +1003,7 @@ impl State {
             b"sectPr" => {
                 self.in_sect = true;
                 self.sec_type.clear();
+                self.sec_pg_start = None;
                 self.in_sect_end_pr = false;
                 self.sec_end_pr = EndnoteSecPr::default();
             }
@@ -1023,6 +1027,9 @@ impl State {
                 if let Some(v) = attr(e, b"val") {
                     self.sec_type = v;
                 }
+            }
+            b"pgNumType" if self.in_sect => {
+                self.sec_pg_start = attr(e, b"start").and_then(|v| v.parse::<i32>().ok());
             }
             b"instrText" => self.in_instr = true,
             b"fldChar" => match attr(e, b"fldCharType").as_deref() {
@@ -1261,8 +1268,22 @@ impl State {
                 }
             }
             b"hyperlink" => self.cur_link = None,
+            b"fldSimple" => {
+                // Simple-field result scope ends here; text after it belongs to the enclosing paragraph.
+                self.fld_out = false;
+                self.fld_kind = 0;
+                self.fld_target = None;
+                self.fld_emitted = false;
+            }
             b"sectPr" => {
                 // `sectPr` inside `pPr` ends this section and later content belongs to the next; the `body`-level one only closes the last section.
+                let break_type = match self.sec_type.as_str() {
+                    "continuous" => SectBreak::Continuous,
+                    "oddPage" => SectBreak::OddPage,
+                    "evenPage" => SectBreak::EvenPage,
+                    _ => SectBreak::NextPage,
+                };
+                self.sec_type.clear();
                 let sec = Section {
                     page: self.page,
                     header_refs: std::mem::take(&mut self.headers),
@@ -1270,7 +1291,8 @@ impl State {
                     header_slot: [None; 3],
                     footer_slot: [None; 3],
                     title_pg: std::mem::take(&mut self.title_pg),
-                    continuous: std::mem::take(&mut self.sec_type) == "continuous",
+                    break_type,
+                    pg_num_start: self.sec_pg_start.take(),
                     endnote_pr: std::mem::take(&mut self.sec_end_pr),
                 };
                 self.sec_list.push(sec);
@@ -1781,7 +1803,8 @@ pub fn parse_document_full(
             header_slot: [None; 3],
             footer_slot: [None; 3],
             title_pg: st.title_pg,
-            continuous: false,
+            break_type: SectBreak::NextPage,
+            pg_num_start: None,
             endnote_pr: EndnoteSecPr::default(),
         }]
     } else {

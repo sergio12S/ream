@@ -8,7 +8,7 @@
 
 순수 Rust 레이아웃 엔진, TrueType/CFF 서브셋터, PDF 1.7 라이터 — Office, LibreOffice, 브라우저 런타임이 필요 없다.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#빠른-시작) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-919.0%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#빠른-시작) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-920.5%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어**<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream은 **941,056 B(919.0 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
+Ream은 **942,592 B(920.5 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -29,7 +29,7 @@ Ream은 **941,056 B(919.0 KiB)** 크기의 단일 스트립 릴리스 바이너�
 
 | 영역 | 지원 내용 |
 |---|---|
-| 문서 구조 | `sectPr`로 섹션별 용지 크기·여백·방향 변경, `docDefaults` 및 `basedOn`을 따라 상속되는 단락·글자·표 스타일. `keepNext` 체인은 아직 시작되지 않은 첫 문단에서 현재 페이지에 전체가 맞지 않을 때만 다음 페이지로 이동하며, 마지막 행에 `keepNext`가 있는 표와의 연결도 유지합니다. 문단 남부의 강제 쪽 나눔(페이지 유형 `w:br`)은 쪽 나눔 위치에서 정확히 텍스트를 분리하며, `w:contextualSpacing`은 기본 스타일을 사용하는 문단 사이에도 적용됩니다. |
+| 문서 구조 | `sectPr`로 섹션별 용지 크기·여백·방향 변경, `docDefaults` 및 `basedOn`을 따라 상속되는 단락·글자·표 스타일. `keepNext` 체인은 아직 시작되지 않은 첫 문단에서 현재 페이지에 전체가 맞지 않을 때만 다음 페이지로 이동하며, 마지막 행에 `keepNext`가 있는 표와의 연결도 유지합니다. 문단 남부의 강제 쪽 나눔(페이지 유형 `w:br`)은 쪽 나눔 위치에서 정확히 텍스트를 분리하며, `w:contextualSpacing`은 기본 스타일을 사용하는 문단 사이에도 적용됩니다. 섹션 시작의 `w:type`은 `nextPage`, `continuous`, `oddPage`, `evenPage`를 지원합니다. `oddPage`/`evenPage`는 항상 새 페이지에서 시작하며 다음 페이지 번호의 홀짝이 맞지 않으면 머리글·바닥글이 없는 완전히 빈 과도 페이지(새 섹션의 페이지 기하 사용)를 한 장 삽입합니다. `evenAndOddHeaders`는 인쇄된 페이지 번호의 홀짝으로 머리글·바닥글 슬롯을 고르고, 첫 섹션이 `evenPage`로 시작하면 PDF 페이지를 늘리지 않고 인쇄 페이지 번호를 2로 이동하며, 문서 끝의 비연속 섹션 나누기 뒤에 본문 블록이 없는 빈 섹션이 있어도 해당 섹션 자체의 페이지를 머리글·바닥글과 함께 출력합니다. 페이지 번호 다시 시작이 없는 Word PDF 변환 프로브 36개(홀짝 섹션 나누기, 홀짝 머리글, 첫 섹션 번호 이동, 빈 섹션 사슬, 끝 빈 섹션)에서 36/36이 Word와 페이지 수 및 페이지 크기가 일치하고 95/95페이지의 비공백 문자 Dice가 100.00%입니다. `w:pgNumType/@w:start`가 설정되어 있으면 물리적 과도 빈 페이지를 삽입하지 않으며(4/4 다시 시작 프로브의 물리 페이지 수 일치), `PAGE` 필드 값 자체의 다시 시작은 아직 모델링되지 않았습니다. |
 | 글자 스타일 | 라틴·CJK·다국어 run의 글자 크기, `w:color`(`auto`로 스타일 색상 상속 차단), 굵게, 기울임, `w:caps`, 밑줄, 취소선. 색상은 글리프 채움, 합성 굵게 윤곽선, 장식선에 모두 적용되며 실제 굵은/기울임 글꼴 파일이 있으면 우선 사용하고 없으면 PDF 윤곽선과 기울임 변환으로 보완합니다. `w:vertAlign` 위/아래 첨자는 글자를 실제로 그리는 페이스 슬롯을 따릅니다. Latin 슬롯은 반 포인트로 반올림한 65%를 쓰고 위 첨자 상승량은 `base - size`입니다. CJK 슬롯(`'中'` 글리프를 가진 DengXian·SimSun 등의 페이스)은 정수 포인트로 반올림한 본문 크기의 절반(최소 2 pt)을 쓰며, 위 첨자 상승량은 첨자 크기와 같고 아래 첨자 하강량은 `(round(base / 8) × 0.5).max(0.5)`이며 `vertAlign`만으로는 줄 상자를 키우지 않습니다. `w:position`(반 포인트, 양수는 위로)은 크기를 바꾸지 않고 `val/2` pt만큼 기준선을 이동합니다(`vertAlign` 상승량과 합산, 직접 `rPr`·단락 표시 `rPr`·문자 스타일 및 `0` 재정의 지원). 본문과 표 셀의 위치 지정 run이 있는 줄은 일반 글리프 반줄간격 상자와 이동 글리프 상자의 공통 봉투로 줄 높이를 정합니다. 그리드 비스냅 `auto`는 `(up + down - font_lh).max(0)`을 더하고, `atLeast`는 `max(spaced_min, up + down)`을 취하며, `multiple`은 배율 적용 높이에 봉투 초과분을 한 번만 더하고, 그리드 스냅 줄은 `up + down`을 그리드 피치 정수배로 올림하고, 페이지 수용 판정에는 텍스트 실점유 하단을 사용합니다. `lineRule="exact"`는 고정 줄 상자 높이 `H`를 유지하고 `docGrid` 스냅을 적용하지 않으며(`w:snapToGrid`와 무관), 본문·머리말·바닥글·표 셀의 일반 기준선을 줄 상자 상단 아래 `0.8 × H` 위치에 놓고 위치 지정 글리프는 여기서 `rise`만큼 이동합니다. |
 | 타이포그래피와 문자 체계 | 글자별 CJK/라틴 슬롯 선택, `rFonts`와 `theme1.xml` `fontScheme`(`themeFontLang` 스크립트 글꼴 포함), 동아시아 금칙 규칙, `autoSpaceDE`/`autoSpaceDN`의 1/4 em 자동 간격. 커닝은 `<w:kern w:val="..."/>`이 설정되고 run의 반 포인트 크기가 `w:val` 이상일 때 수평 TrueType `kern` 형식 0 서브테이블에서 적용됩니다(`w:kern`이 없거나 `w:val`이 0이면 꺼짐). 본문 양쪽 정렬 줄은 상대 줄 너비 초과가 2.0% 이내인 범위에서 단어 사이 공백을 자연 너비의 75% 이상으로 압축합니다(표 셀은 1.8% 상대 범위 유지). |
 | 표 | 표 스타일 `pPr` 간격 캐스케이드, `tblLook`으로 선택되는 `tblStylePr` 조건부 문자 서식과 셀 음영(`wholeTable`, 행/열 밴드, 첫/마지막 행과 열, 네 모서리 셀), `gridSpan`, `vMerge`, `nil`을 포함한 가장자리별 `tcBorders`, `tcMar`/`tblCellMar`, `trHeight`(`atLeast`/`exact`), `cantSplit`, `tblHeader` 머리글 행 반복.표 `tblInd` 위치는 `settings.xml`의 `compatibilityMode` 규칙을 사용하며(15 이상은 외곽 테두리 기준, 14 이하는 첫 셀 텍스트 기준), `w:tblPr/w:jc` 수평 정렬(`left`, `center`, `right`)을 지원합니다. 열 너비는 `w:tblLayout`을 따륩니다. `fixed`는 `tcW`와 `tblGrid` 기하를 사용하고 `auto`는 셀 콘텐츠 최소·선호 너비와 `tcW`, `tblW`, `tblGrid`, 병합 셀을 종합해 분배합니다. 셀 텍스트는 셀 너비에서 `max(왼쪽 여백, 왼쪽 테두리 절반)`, `max(오른쪽 여백, 오른쪽 테두리 절반)`과 문단 좌우 들여쓰기를 뺀 너비로 줄바꿈하며, 양쪽 정렬 셀 줄의 공백은 자연 너비의 75% 이상을 유지합니다. |
@@ -179,7 +179,7 @@ fn main() {
 
 | 항목 | 실측값 | 측정 기준 |
 |---|---|---|
-| 스트립된 릴리스 바이너리 | 941,056 B (919.0 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
+| 스트립된 릴리스 바이너리 | 942,592 B (920.5 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
 | 직접 / 외부 일반 의존성 크레이트 수 | 4 / 16 | `cargo tree -p ream-core --edges normal`(`ream-core` 자체 제외) |
 | 최대 상주 메모리(`zh-10p`) | 143.5 MB | `zh-10p`에서 예열 4회와 실측 10회 동안의 최대 `PeakWorkingSetSize`(기본 글꼴, 미리 로드한 굵기·기울임 글꼴 포함) |
 | 프로세스 실제 경과 시간(수기 18개 샘플) | 180.8–285.8 ms | 샘플별로 예열 4회 후 실측 10회 실행한 프로세스 실시간 중앙값(프로세스 생성과 종료 포함) |

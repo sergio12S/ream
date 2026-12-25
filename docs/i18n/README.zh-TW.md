@@ -8,7 +8,7 @@
 
 純 Rust 排版引擎、TrueType/CFF 子集化器與 PDF 1.7 寫出器，不依賴 Office、LibreOffice 或瀏覽器執行環境。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速開始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-919.0%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速開始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-920.5%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream 以 **941,056 B（919.0 KiB）** 的單一精簡二進位檔將 `.docx` 轉換為 PDF 1.7。容器解析、樣式層疊、字型解析、排版、子集化與 PDF 寫出皆位於 `ream-core`，僅連結 **4 個直接依賴**（`zip` 僅啟用 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依賴樹共 16 個外部 crate）。全工作區 `unsafe_code = "forbid"`，搭配 `BTreeSet`/`BTreeMap` 有序迭代，相同輸入與相同字型檔重複轉換會產生逐位元組相同的 PDF。
+Ream 以 **942,592 B（920.5 KiB）** 的單一精簡二進位檔將 `.docx` 轉換為 PDF 1.7。容器解析、樣式層疊、字型解析、排版、子集化與 PDF 寫出皆位於 `ream-core`，僅連結 **4 個直接依賴**（`zip` 僅啟用 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依賴樹共 16 個外部 crate）。全工作區 `unsafe_code = "forbid"`，搭配 `BTreeSet`/`BTreeMap` 有序迭代，相同輸入與相同字型檔重複轉換會產生逐位元組相同的 PDF。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -29,7 +29,7 @@ Ream 以 **941,056 B（919.0 KiB）** 的單一精簡二進位檔將 `.docx` 轉
 
 | 範圍 | 支援內容 |
 |---|---|
-| 文件結構 | 多節文件，每節獨立的頁面尺寸、頁邊界與方向（`sectPr`）；`docDefaults` 以及沿 `basedOn` 繼承的段落、字元與表格樣式。 `keepNext` 鏈在未開始鏈首於目前頁排不下整鏈時整體移至次頁，並保持與末列帶 `keepNext` 表格的鏈連接。 段落內部的強制分頁符號（`w:br` 分頁類型）會精確在分頁符號位置拆分文字，`w:contextualSpacing` 同樣適用於使用預設樣式的段落之間。 |
+| 文件結構 | 多節文件，每節獨立的頁面尺寸、頁邊界與方向（`sectPr`）；`docDefaults` 以及沿 `basedOn` 繼承的段落、字元與表格樣式。 `keepNext` 鏈在未開始鏈首於目前頁排不下整鏈時整體移至次頁，並保持與末列帶 `keepNext` 表格的鏈連接。 段落內部的強制分頁符號（`w:br` 分頁類型）會精確在分頁符號位置拆分文字，`w:contextualSpacing` 同樣適用於使用預設樣式的段落之間。 `w:type` 支援 `nextPage`、`continuous`、`oddPage` 與 `evenPage` 分節起始方式：`oddPage`/`evenPage` 一律另起新頁，當下一頁頁碼奇偶不符時插入一張完全空白、無頁首頁尾的過渡頁（頁面幾何採用新節尺寸）；`evenAndOddHeaders` 按印刷頁碼奇偶選擇頁首頁尾槽位；首節從 `evenPage` 起排時印刷頁碼平移為 2 而不增加 PDF 頁；末尾非連續分節符後的最後一節若為空節（無正文區塊），仍輸出該節帶頁首頁尾的自身頁面。36 組不涉及頁碼重啟的 Word 匯出奇偶分節、奇偶頁首、首節平移、空節鏈與末尾空節探針中，36/36 頁數與頁面尺寸和 Word 一致，95/95 頁逐頁非空白字元 Dice 均為 100.00%。設定 `w:pgNumType/@w:start` 時不插入實體過渡空白頁（4/4 重啟探針實體頁數一致），但 `PAGE` 欄位本身的重啟編號尚未建模。 |
 | 字元樣式 | 字級、`w:color`（`auto` 截斷樣式顏色繼承）、粗體、斜體、`w:caps`、底線與刪除線，涵蓋拉丁、CJK 與多文字 run。顏色套用至字形填滿、合成粗體描邊與裝飾線；有真粗/斜體字型檔時優先使用，缺少時回退 PDF 描邊與斜切。`w:vertAlign` 上下標按實際繪製的字面孔槽縮放：Latin 槽位取 65% 半磅取整、上標升幅為 `base - size`；CJK 槽位（含 `'中'` 字形覆蓋的等線、宋體等字體）取整數字號一半的半磅字號（下限 2 pt），上標升幅等於縮放後字號、下標降幅為 `(round(base / 8) × 0.5).max(0.5)`，純 `vertAlign` 不撐大行盒。`w:position`（半磅單位，正值上移）按 `val/2` pt 平移基線且字號不變（與 `vertAlign` 升幅疊加，支援直接 `rPr`、段落標記 `rPr`、字元樣式與 `0` 覆蓋）。正文與表格儲存格中含位移 run 的行統一按普通字形半行距盒與位移字形平移盒的包絡建行高：非網格 `auto` 增加 `(up + down - font_lh).max(0)`，`atLeast` 取 `max(spaced_min, up + down)`，`multiple` 在倍乘行高上只加一次包絡增量，吸格線行將 `up + down` 向上取整到格線行距整數倍，分頁容納判定使用文字實際佔據底部。`lineRule="exact"` 保持固定行盒高 `H`、不吸 `docGrid` 格線（與 `w:snapToGrid` 無關），正文、頁首、頁尾與表格儲存格的普通基線均位於行盒頂下方 `0.8 × H` 處，位移字形在此基礎上按 `rise` 平移。 |
 | 文字排印與文字系統 | 按字元分槽選擇中西文字型、`rFonts` 與 `theme1.xml` `fontScheme`（含 `themeFontLang` 腳本字型）、東亞避頭點禁則、`autoSpaceDE`/`autoSpaceDN` 的 1/4 em 中西文間距。 字偶距調整（kerning）在設定 `<w:kern w:val="..."/>` 且 run 半磅字級不小於 `w:val` 時啟用水平 TrueType `kern` format 0 子表（未設定 `w:kern` 或 `w:val` 為 0 時不啟用）。 正文兩端對齊列在相對列寬超出不超過 2.0% 的區間內將詞間空格壓縮至自然寬度的 75% 以上（表格儲存格維持 1.8% 相對區間）。 |
 | 表格 | 表格樣式 `pPr` 間距級聯、依 `tblLook` 選取的 `tblStylePr` 條件字元格式與儲存格底紋（`wholeTable`、列/欄條帶、首尾列與首尾欄、四角儲存格），以及 `gridSpan`、`vMerge`、含 `nil` 的逐邊 `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit` 與 `tblHeader` 跨頁重複標題列。表格 `tblInd` 定位依 `settings.xml` 的 `compatibilityMode` 區分基準（15 及以後相對外框，14 及更早相對首格文字），並支援 `w:tblPr/w:jc` 水平對齊（`left`、`center`、`right`）。 欄寬遵循 `w:tblLayout`：`fixed` 採用 `tcW` 與 `tblGrid` 幾何，`auto` 綜合儲存格內容最小寬與首選寬、`tcW`、`tblW`、`tblGrid` 及跨欄儲存格平衡分配。 儲存格文字按格寬扣除 `max(左內邊距, 左半框線寬)`、`max(右內邊距, 右半框線寬)` 及段落左右縮排後的內寬折行，兩端對齊的儲存格列空格壓縮下限為自然寬度的 75%。 |
@@ -179,7 +179,7 @@ fn main() {
 
 | 指標 | 實測值 | 測量口徑 |
 |---|---|---|
-| 精簡後的發布二進位檔 | 941,056 B (919.0 KiB) | Windows x86_64 上的 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| 精簡後的發布二進位檔 | 942,592 B (920.5 KiB) | Windows x86_64 上的 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接 / 外部常規依賴 crate 數 | 4 / 16 | `cargo tree -p ream-core --edges normal`（不含 `ream-core` 本身） |
 | 峰值常駐記憶體（`zh-10p`） | 143.5 MB | `zh-10p` 在 4 次預熱與 10 次實測間的最大 `PeakWorkingSetSize`（預設字型，含預先載入的粗斜體變體字型面） |
 | 程序牆鐘耗時（18 份手工樣本） | 180.8–285.8 ms | 各樣本在 4 次預熱後 10 次執行的行程牆鐘時間中位數（含行程建立與結束） |

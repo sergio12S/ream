@@ -8,7 +8,7 @@
 
 純 Rust のレイアウトエンジン、TrueType/CFF サブセット化、PDF 1.7 ライター。Office、LibreOffice、ブラウザ実行環境は不要。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#クイックスタート) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-919.0%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#クイックスタート) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-920.5%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream は **941,056 B（919.0 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
+Ream は **942,592 B（920.5 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -29,7 +29,7 @@ Ream は **941,056 B（919.0 KiB）** の単一ストリップ済みバイナリ
 
 | 項目 | 対応内容 |
 |---|---|
-| 文書構造 | `sectPr` によるセクションごとの用紙サイズ・余白・向きの変更、`docDefaults` および `basedOn` に沿った段落・文字・表スタイルの継承。 `keepNext` チェーンは、未開始の先頭段落で現在ページに全体が収まらない場合にのみ次ページへ移動し、最終行が `keepNext` の表との連結も維持されます。 段落内の強制改ページ（ページ型の `w:br`）は改ページ位置で正確にテキストを分割し、`w:contextualSpacing` は既定スタイルを使う段落間にも適用されます。 |
+| 文書構造 | `sectPr` によるセクションごとの用紙サイズ・余白・向きの変更、`docDefaults` および `basedOn` に沿った段落・文字・表スタイルの継承。 `keepNext` チェーンは、未開始の先頭段落で現在ページに全体が収まらない場合にのみ次ページへ移動し、最終行が `keepNext` の表との連結も維持されます。 段落内の強制改ページ（ページ型の `w:br`）は改ページ位置で正確にテキストを分割し、`w:contextualSpacing` は既定スタイルを使う段落間にも適用されます。 セクション開始の `w:type` は `nextPage`、`continuous`、`oddPage`、`evenPage` をサポートします。`oddPage`/`evenPage` は常に新しいページから始まり、次のページ番号の偶奇が合わない場合はヘッダー・フッターのない完全な空白の過渡ページ（新しいセクションの用紙ジオメトリ）を 1 枚挿入します。`evenAndOddHeaders` は印刷ページ番号の偶奇でヘッダー・フッターのスロットを選び、最初のセクションが `evenPage` で始まる場合は PDF ページを増やさず印刷ページ番号を 2 にシフトし、末尾の非連続のセクション区切り後に本文ブロックのない空セクションがある場合も、そのセクション自身のページをヘッダー・フッター付きで出力します。ページ番号の再スタートを含まない Word エクスポートの 36 組のプローブ（奇偶セクション区切り、奇偶ヘッダー、先頭セクションのシフト、空セクション連鎖、末尾空セクション）では、36/36 が Word とページ数・ページ寸法で一致し、全 95/95 ページの非空白文字 Dice が 100.00% です。`w:pgNumType/@w:start` が設定されている場合は物理的な過渡空白ページを挿入せず（4/4 の再スタートプローブで物理ページ数が一致）、`PAGE` フィールド値自体の再スタートは未対応です。 |
 | 文字スタイル | 欧文・和文・多文字種 run のフォントサイズ、`w:color`（`auto` によるスタイル色継承の解除）、太字、斜体、`w:caps`、下線、取り消し線。色は字形の塗りつぶし、合成太字の描線、装飾線に出力されます。実際の太字・斜体フォントを優先し、無い場合は PDF の描画線とシアーで補完します。`w:vertAlign` の上下付き文字は実際に描画するフェイスのスロットに従います。Latin スロットは 65% を半ポイントに丸め、上付きの昇高は `base - size` です。CJK スロット（`'中'` のグリフを持つ等線・宋体などのフェイス）は整数丸めした文字サイズの半分（下限 2 pt）とし、上付きの昇高はスクリプトサイズに等しく、下付きの降下は `(round(base / 8) × 0.5).max(0.5)` で、`vertAlign` 単独では行ボックスを高くしません。`w:position`（半ポイント、正で上）はサイズを変えずに `val/2` pt でベースラインを移動し（`vertAlign` の昇高と加算、直接 `rPr`・段落マーク `rPr`・文字スタイルと `0` 上書きに対応）、本文と表セルの位置指定 run を含む行は通常グリフの半行送りボックスと移動グリフのボックスの共通エンベロープで行高を決めます。グリッド非吸着の `auto` は `(up + down - font_lh).max(0)` を加え、`atLeast` は `max(spaced_min, up + down)`、`multiple` は倍率適用後の高さにエンベロープ超過分を一度だけ加え、グリッド吸着行は `up + down` をグリッドピッチの整数倍に切り上げ、ページ収容判定にはテキスト実占領下端を使います。`lineRule="exact"` は固定行ボックス高 `H` を保ち `docGrid` 吸着を行わず（`w:snapToGrid` に非依存）、本文・ヘッダー・フッター・表セルの通常ベースラインを行ボックス上端から `0.8 × H` の位置に置き、位置指定グリフはそこから `rise` 分移動します。 |
 | 組版と文字体系 | 文字ごとの CJK/ラテンスロット選択、`rFonts` と `theme1.xml` `fontScheme`（`themeFontLang` のスクリプトフォントを含む）、約物禁則、`autoSpaceDE`/`autoSpaceDN` の 1/4 em 自動字間調整。 カーニングは `<w:kern w:val="..."/>` が設定され、run の半ポイント単位のサイズが `w:val` 以上のときに水平 TrueType `kern` 形式 0 サブテーブルから適用されます（`w:kern` がない場合や `w:val` が 0 の場合は無効）。 本文の両端揃え行では、相対行幅超過が 2.0% 以内の範囲で単語間スペースを自然幅の 75% 以上に圧縮します（表セルは 1.8% の相対範囲を維持）。 |
 | 表 | 表スタイル `pPr` の間隔カスケード、`tblLook` に基づく `tblStylePr` の条件付き文字書式とセル塗りつぶし（`wholeTable`、行・列バンド、先頭・末尾の行と列、四隅セル）、および `gridSpan`、`vMerge`、`nil` を含む辺ごとの `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit`、`tblHeader` による見出し行の繰り返し。表の `tblInd` 位置は `settings.xml` の `compatibilityMode` に従い（15 以降は外枠基準、14 以前は先頭セル文字基準）、`w:tblPr/w:jc` による水平配置（`left`、`center`、`right`）に対応しています。 列幅は `w:tblLayout` に従い、`fixed` は `tcW` と `tblGrid` のジオメトリを使い、`auto` はセル内容の最小・推奨幅、`tcW`、`tblW`、`tblGrid` および結合セルを考慮して配分します。 セル内の文字は、セル幅から `max(左余白, 左枠線の半分)`・`max(右余白, 右枠線の半分)` と段落の左右インデントを差し引いた幅で折り返され、両端揃えのセル行では空白幅を自然幅の 75% 以上に保ちます。 |
@@ -179,7 +179,7 @@ fn main() {
 
 | 項目 | 実測値 | 測定条件 |
 |---|---|---|
-| ストリップ済みリリースバイナリ | 941,056 B (919.0 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| ストリップ済みリリースバイナリ | 942,592 B (920.5 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接依存 / 外部クレート数（通常依存） | 4 / 16 | `cargo tree -p ream-core --edges normal`（`ream-core` 自身を除く） |
 | ピーク常駐メモリ（`zh-10p`） | 143.5 MB | `zh-10p` で 4 回のウォームアップと 10 回の測定における最大 `PeakWorkingSetSize`（既定フォント、事前読込した太字・斜体バリアント含む） |
 | プロセスの壁時計時間（手作り 18 サンプル） | 180.8–285.8 ms | 各サンプルについて 4 回のウォームアップ後 10 回実行したプロセスの実時間中央値（起動と終了を含む） |

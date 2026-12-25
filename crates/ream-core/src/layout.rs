@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::font::{FontSet, Metrics};
 use crate::model::{
-    Align, Block, Cell, Doc, Format, Leader, LineRule, PageSetup, Section, TabAlign, TabStop,
-    Table, VAlign, Vert,
+    Align, Block, Cell, Doc, Format, Leader, LineRule, PageSetup, SectBreak, Section, TabAlign,
+    TabStop, Table, VAlign, Vert,
 };
 
 /// Marker for `Glyph::note` on glyphs that carry no footnote reference.
@@ -170,6 +170,10 @@ pub struct Page {
     pub setup: PageSetup,
     /// Section index, used to pick its header and footer slots.
     pub sec: usize,
+    /// Odd/even section-break filler page: blank body and no header or footer, as in Word's PDF export.
+    pub no_hf: bool,
+    /// Printed page number shown by the `PAGE` field on this page.
+    pub page_num: i32,
 }
 
 pub struct Layout {
@@ -1207,11 +1211,12 @@ fn justify_line(line: &mut RawLine, avail: f32) {
     line.width = avail;
 }
 
-/// Header/footer slot index: 1 first page (`titlePg` and document page 0), 2 even pages, 0 default.
-fn hf_slot(title_pg: bool, even_odd: bool, page_idx: usize) -> usize {
+/// Header/footer slot index: 1 first page (`titlePg` and document page 0), 2 even printed page
+/// numbers, 0 default. Word selects odd/even headers and footers by the printed `PAGE` value.
+fn hf_slot(title_pg: bool, even_odd: bool, page_idx: usize, page_num: i32) -> usize {
     if title_pg && page_idx == 0 {
         1
-    } else if even_odd && (page_idx + 1).is_multiple_of(2) {
+    } else if even_odd && page_num % 2 == 0 {
         2
     } else {
         0
@@ -1295,6 +1300,8 @@ struct Ctx {
     sec_title_pg: bool,
     /// Document `w:evenAndOddHeaders` setting.
     even_odd: bool,
+    /// Shift from physical page index to printed page number when section 0 starts on `evenPage`.
+    num_offset: i32,
     /// Page geometry of the current section.
     setup: PageSetup,
     /// Current section index.
@@ -1387,7 +1394,12 @@ impl Ctx {
             .get(self.sec)
             .copied()
             .unwrap_or([f32::INFINITY; 3]);
-        let slot = hf_slot(self.sec_title_pg, self.even_odd, self.pages.len());
+        let slot = hf_slot(
+            self.sec_title_pg,
+            self.even_odd,
+            self.pages.len(),
+            self.pages.len() as i32 + 1 + self.num_offset,
+        );
         self.top = base.min(slots[slot]);
     }
 
@@ -1409,6 +1421,15 @@ impl Ctx {
     }
 
     fn end_page(&mut self) {
+        self.end_page_inner(false);
+    }
+
+    /// Close the current (empty) page as a parity filler page that receives neither header nor footer.
+    fn end_blank_page(&mut self) {
+        self.end_page_inner(true);
+    }
+
+    fn end_page_inner(&mut self, no_hf: bool) {
         if self.fn_trial && self.pages.len() + 1 == self.trial_stop_pages {
             self.trial_page_notes = self.fn_page.clone();
         }
@@ -1419,6 +1440,8 @@ impl Ctx {
             images: std::mem::take(&mut self.images),
             setup: self.setup,
             sec: self.sec,
+            no_hf,
+            page_num: self.pages.len() as i32 + 1 + self.num_offset,
         });
         self.stats.pages += 1;
         self.recalc_top();
@@ -1992,6 +2015,8 @@ impl Ctx {
                     images: std::mem::take(&mut self.images),
                     setup: self.setup,
                     sec: self.sec,
+                    no_hf: false,
+                    page_num: self.pages.len() as i32 + 1 + self.num_offset,
                 });
                 self.stats.pages += 1;
             }
@@ -2007,6 +2032,8 @@ impl Ctx {
                 images: Vec::new(),
                 setup: self.setup,
                 sec: self.sec,
+                no_hf: false,
+                page_num: self.pages.len() as i32 + 1 + self.num_offset,
             });
             self.stats.pages = 1;
         }
@@ -4239,6 +4266,7 @@ fn layout_blocks(
             // next section on a new page. Word ends the page after section-end notes even for `continuous`.
             Block::SectionBreak(k) => {
                 let Some(sec) = secs.get(*k) else { continue };
+                let mut notes_flushed_page = false;
                 let prev_notes = sect_end.and_then(|se| se.notes.get(k.saturating_sub(1)));
                 if let (Some(se), Some(sn)) = (sect_end, prev_notes) {
                     if !sn.is_empty() {
@@ -4250,17 +4278,54 @@ fn layout_blocks(
                         {
                             ctx.end_page();
                         }
-                        ctx.enter_section(sec, *k, true);
-                        continue;
+                        notes_flushed_page = true;
                     }
                 }
                 ctx.pending_after = 0.0;
-                let has_content = !ctx.lines.is_empty() || !ctx.rects.is_empty();
-                if !sec.continuous && has_content {
-                    ctx.end_page();
+                // Two adjacent section breaks mean the section in between had only an invisible
+                // section-break paragraph. A non-continuous break already gave that section a fresh
+                // page, which belongs to it even though it carries no body glyphs.
+                let prev_break_fresh = bi > 0
+                    && matches!(
+                        blocks.get(bi - 1),
+                        Some(Block::SectionBreak(pk))
+                            if secs.get(*pk).is_some_and(|s| s.break_type != SectBreak::Continuous)
+                    );
+                let body_empty =
+                    ctx.lines.is_empty() && ctx.rects.is_empty() && ctx.images.is_empty();
+                let must_close = !notes_flushed_page && (prev_break_fresh || !body_empty);
+                match sec.break_type {
+                    SectBreak::Continuous if !notes_flushed_page => {
+                        ctx.enter_section(sec, *k, body_empty);
+                    }
+                    SectBreak::NextPage | SectBreak::Continuous => {
+                        if must_close {
+                            ctx.end_page();
+                        }
+                        ctx.enter_section(sec, *k, true);
+                    }
+                    SectBreak::OddPage | SectBreak::EvenPage => {
+                        if must_close {
+                            ctx.end_page();
+                        }
+                        ctx.enter_section(sec, *k, true);
+                        // With w:pgNumType/@w:start Word shifts the starting page number's parity rather
+                        // than inserting a physical filler page; numbering restart itself is not modelled yet.
+                        if sec.pg_num_start.is_none() {
+                            let want_odd = sec.break_type == SectBreak::OddPage;
+                            let next_no = ctx.pages.len() as i32 + 1 + ctx.num_offset;
+                            let on_parity = if want_odd {
+                                next_no % 2 == 1
+                            } else {
+                                next_no % 2 == 0
+                            };
+                            if !on_parity {
+                                // Filler page uses the new section's page geometry (set by enter_section above).
+                                ctx.end_blank_page();
+                            }
+                        }
+                    }
                 }
-                let fresh = !sec.continuous || !has_content;
-                ctx.enter_section(sec, *k, fresh);
             }
         }
     }
@@ -4523,6 +4588,7 @@ pub fn layout(
             hdr_bottom: Vec::new(),
             sec_title_pg: false,
             even_odd: false,
+            num_offset: 0,
             setup: *setup,
             sec: 0,
             prev_style: None,
@@ -4768,6 +4834,12 @@ pub fn layout(
         &ascent,
         &descent,
     );
+    // Section 0 starting on `evenPage` takes printed page number 2 on physical page 1 without
+    // adding a PDF page, so its printed numbers run one ahead of physical page indices.
+    let first_num_offset: i32 = match doc.sections.first() {
+        Some(s) if s.pg_num_start.is_none() && s.break_type == SectBreak::EvenPage => 1,
+        _ => 0,
+    };
     let mut ctx = Ctx {
         pages: Vec::new(),
         lines: Vec::new(),
@@ -4802,13 +4874,17 @@ pub fn layout(
         hdr_bottom,
         sec_title_pg: doc.sections.first().map(|s| s.title_pg).unwrap_or(false),
         even_odd: doc.even_odd,
+        num_offset: first_num_offset,
         setup: first,
         sec: 0,
         prev_style: None,
         pending_after: 0.0,
         links: Links::default(),
         anchors: Vec::new(),
-        page_refs: page_refs.clone(),
+        page_refs: page_refs
+            .iter()
+            .map(|(k, v)| (k.clone(), v.wrapping_add(first_num_offset as u32)))
+            .collect(),
         fn_cache: HashMap::new(),
         fn_page: Vec::new(),
         fn_carry: Vec::new(),
@@ -4903,6 +4979,19 @@ pub fn layout(
     let links = std::mem::take(&mut ctx.links);
     let anchors = std::mem::take(&mut ctx.anchors);
     ctx.keep_trailing_break_page = matches!(doc.blocks.last(), Some(Block::PageBreak));
+    // A trailing non-continuous section break whose last section holds no body blocks still
+    // emits that section's own page with its header and footer (as Word does).
+    let trailing_empty_sect = matches!(
+        doc.blocks.last(),
+        Some(Block::SectionBreak(k))
+            if doc.sections.get(*k).is_some_and(|s| s.break_type != SectBreak::Continuous)
+    ) && !ctx.pages.is_empty()
+        && ctx.lines.is_empty()
+        && ctx.rects.is_empty()
+        && ctx.images.is_empty();
+    if trailing_empty_sect && doc.endnote_order.is_empty() {
+        ctx.keep_trailing_break_page = true;
+    }
     let (mut pages, mut stats) = ctx.finish();
 
     // Lay out the header and footer once at the section body width, then copy to every page of the section.
@@ -4910,15 +4999,19 @@ pub fn layout(
     // Header lines keep the spacing produced inside the header box; the last footer line box
     // bottom sits at footer_dist above the page edge.
     // First uses first only with `titlePg`; even pages use even only with document-level `evenAndOddHeaders`.
-    let pick = |slots: [Option<usize>; 3], title_pg: bool, i: usize| -> Option<usize> {
-        slots[hf_slot(title_pg, doc.even_odd, i)]
-    };
+    let pick =
+        |slots: [Option<usize>; 3], title_pg: bool, i: usize, page_num: i32| -> Option<usize> {
+            slots[hf_slot(title_pg, doc.even_odd, i, page_num)]
+        };
     for (i, p) in pages.iter_mut().enumerate() {
-        let nums = (i + 1, total);
+        if p.no_hf {
+            continue;
+        }
+        let nums = (p.page_num.max(1) as usize, total);
         let setup = p.setup;
         let pw = setup.body_width();
         let sec = doc.sections.get(p.sec);
-        if let Some(k) = sec.and_then(|s| pick(s.header_slot, s.title_pg, i)) {
+        if let Some(k) = sec.and_then(|s| pick(s.header_slot, s.title_pg, i, p.page_num)) {
             let (ls, im, _) = region(
                 doc.headers[k].blocks.as_slice(),
                 setup.height - setup.header_dist,
@@ -4930,7 +5023,7 @@ pub fn layout(
             p.lines.extend(ls);
             p.images.extend(im);
         }
-        if let Some(k) = sec.and_then(|s| pick(s.footer_slot, s.title_pg, i)) {
+        if let Some(k) = sec.and_then(|s| pick(s.footer_slot, s.title_pg, i, p.page_num)) {
             let (mut ls, im, end_y) =
                 region(doc.footers[k].blocks.as_slice(), 0.0, nums, pw, &setup);
             if !ls.is_empty() {

@@ -414,6 +414,20 @@ impl Default for EndnoteSecPr {
     }
 }
 
+/// How a section starts, from `w:sectPr/w:type/@w:val`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SectBreak {
+    /// `nextPage` (also used for absent or unmodelled values such as `nextColumn`).
+    #[default]
+    NextPage,
+    /// `continuous`: continues on the current page when it holds body content.
+    Continuous,
+    /// `oddPage`: starts on an odd-numbered page.
+    OddPage,
+    /// `evenPage`: starts on an even-numbered page.
+    EvenPage,
+}
+
 /// One layout section: page geometry and header/footer references from a single `sectPr`.
 #[derive(Debug, Clone, Default)]
 pub struct Section {
@@ -425,8 +439,10 @@ pub struct Section {
     pub header_slot: [Option<usize>; 3],
     pub footer_slot: [Option<usize>; 3],
     pub title_pg: bool,
-    /// `w:type[@w:val="continuous"]`: continue on the current page.
-    pub continuous: bool,
+    /// `sectPr/w:type` section start behaviour (`nextPage`, `continuous`, `oddPage`, `evenPage`).
+    pub break_type: SectBreak,
+    /// `sectPr/w:pgNumType/@w:start`: explicit starting page number for this section.
+    pub pg_num_start: Option<i32>,
     /// `sectPr/w:endnotePr` numbering properties of this section.
     pub endnote_pr: EndnoteSecPr,
 }

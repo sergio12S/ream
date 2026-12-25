@@ -8,7 +8,7 @@
 
 纯 Rust 排版引擎、TrueType/CFF 子集化器与 PDF 1.7 写出器，不依赖 Office、LibreOffice 或浏览器运行时。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速开始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-919.0%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速开始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-920.5%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream 以 **941,056 B（919.0 KiB）** 的单个精简二进制将 `.docx` 转换为 PDF 1.7。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
+Ream 以 **942,592 B（920.5 KiB）** 的单个精简二进制将 `.docx` 转换为 PDF 1.7。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -29,7 +29,7 @@ Ream 以 **941,056 B（919.0 KiB）** 的单个精简二进制将 `.docx` 转换
 
 | 范围 | 支持内容 |
 |---|---|
-| 文档结构 | 多节文档，每节独立的页面尺寸、页边距与方向（`sectPr`）；`docDefaults` 以及沿 `basedOn` 继承的段落、字符与表格样式。 `keepNext` 链在未开始链首于当前页排不下整链时整体移至次页，并保持与末行带 `keepNext` 表格的链连接。 段落内部的强制分页符（`w:br` 分页类型）会精确在分页符位置拆分文本，`w:contextualSpacing` 同样适用于使用默认样式的段落之间。 |
+| 文档结构 | 多节文档，每节独立的页面尺寸、页边距与方向（`sectPr`）；`docDefaults` 以及沿 `basedOn` 继承的段落、字符与表格样式。 `keepNext` 链在未开始链首于当前页排不下整链时整体移至次页，并保持与末行带 `keepNext` 表格的链连接。 段落内部的强制分页符（`w:br` 分页类型）会精确在分页符位置拆分文本，`w:contextualSpacing` 同样适用于使用默认样式的段落之间。 `w:type` 支持 `nextPage`、`continuous`、`oddPage` 与 `evenPage` 分节起始方式：`oddPage`/`evenPage` 总是另起新页，当下一页页码奇偶不符时插入一张完全空白、无页眉页脚的过渡页（页面几何采用新节尺寸）；`evenAndOddHeaders` 按印刷页码奇偶选择页眉页脚槽位；首节从 `evenPage` 起排时印刷页码平移为 2 而不增加 PDF 页；末尾非连续分节符后的最后一节若为空节（无正文块），仍输出该节带页眉页脚的自身页面。36 组不涉及页码重启的 Word 导出奇偶分节、奇偶页眉、首节平移、空节链与末尾空节探针中，36/36 页数与页面尺寸和 Word 一致，95/95 页逐页非空白字符 Dice 均为 100.00%。设置 `w:pgNumType/@w:start` 时不插入物理过渡空白页（4/4 重启探针物理页数一致），但 `PAGE` 域本身的重启编号尚未建模。 |
 | 字符样式 | 字号、`w:color`（`auto` 截断样式颜色继承）、粗体、斜体、`w:caps`、下划线与删除线，覆盖拉丁、CJK 与多文字 run。颜色输出到字形填充、合成粗体描边和装饰线；有真粗/斜体字形文件时优先使用，缺失时回退 PDF 描边与斜切。`w:vertAlign` 上下标按实际绘制的字面孔槽缩放：Latin 槽位取 65% 半磅取整、上标升幅为 `base - size`；CJK 槽位（含 `'中'` 字形覆盖的等线、宋体等字体）取整数字号一半的半磅字号（下限 2 pt），上标升幅等于缩放后字号、下标降幅为 `(round(base / 8) × 0.5).max(0.5)`，纯 `vertAlign` 不撑大行盒。`w:position`（半磅单位，正值上移）按 `val/2` pt 平移基线且字号不变（与 `vertAlign` 升幅叠加，支持直接 `rPr`、段落标记 `rPr`、字符样式与 `0` 覆盖）。正文与表格单元格中含位移 run 的行统一按普通字形半行距盒与位移字形平移盒的包络建行高：非网格 `auto` 增加 `(up + down - font_lh).max(0)`，`atLeast` 取 `max(spaced_min, up + down)`，`multiple` 在倍乘行高上只加一次包络增量，吸网格行将 `up + down` 向上取整到网格行距整数倍，分页容纳判定使用文字实际占据底部。`lineRule="exact"` 保持固定行盒高 `H`、不吸 `docGrid` 网格（与 `w:snapToGrid` 无关），正文、页眉、页脚与表格单元格的普通基线均位于行盒顶下方 `0.8 × H` 处，位移字形在此基础上按 `rise` 平移。 |
 | 文字排印与文字系统 | 按字符分槽选择中西文字体、`rFonts` 与 `theme1.xml` `fontScheme`（含 `themeFontLang` 脚本字体）、东亚避头尾禁则、`autoSpaceDE`/`autoSpaceDN` 的 1/4 em 中西文间距。 字偶距调整（kerning）在设置 `<w:kern w:val="..."/>` 且 run 半磅字号不小于 `w:val` 时启用水平 TrueType `kern` format 0 子表（未设置 `w:kern` 或 `w:val` 为 0 时不启用）。 正文两端对齐行在相对行宽超出不超过 2.0% 的带宽内将词间空格压缩至自然宽度的 75% 以上（表格单元格保持 1.8% 相对带宽）。 |
 | 表格 | 表格样式 `pPr` 间距级联、按 `tblLook` 选取的 `tblStylePr` 条件字符格式与单元格底纹（`wholeTable`、行/列条带、首末行与首末列、四角单元格），以及 `gridSpan`、`vMerge`、含 `nil` 的逐边 `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit` 与 `tblHeader` 跨页重复表头。表格 `tblInd` 定位按 `settings.xml` 的 `compatibilityMode` 区分基准（15 及以后相对外框，14 及更早相对首格文字），并支持 `w:tblPr/w:jc` 水平对齐（`left`、`center`、`right`）。 列宽遵循 `w:tblLayout`：`fixed` 采用 `tcW` 与 `tblGrid` 几何，`auto` 综合单元格内容最小宽与首选宽、`tcW`、`tblW`、`tblGrid` 及跨列单元格平衡分配。 单元格文字按格宽扣除 `max(左内边距, 左半边框宽)`、`max(右内边距, 右半边框宽)` 及段落左右缩进后的内宽折行，两端对齐的单元格行空格压缩下限为自然宽度的 75%。 |
@@ -179,7 +179,7 @@ fn main() {
 
 | 指标 | 实测值 | 测量口径 |
 |---|---|---|
-| 剥离后的发布二进制 | 941,056 B (919.0 KiB) | Windows x86_64 上 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| 剥离后的发布二进制 | 942,592 B (920.5 KiB) | Windows x86_64 上 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接 / 外部常规依赖 crate 数 | 4 / 16 | `cargo tree -p ream-core --edges normal`（不含 `ream-core` 自身） |
 | 峰值常驻内存（`zh-10p`） | 143.5 MB | `zh-10p` 经 4 次预热与 10 次实测的最大 `PeakWorkingSetSize`（默认字体，含预加载粗斜体变体字形面） |
 | 进程墙钟耗时（18 份手工样本） | 180.8–285.8 ms | 每个样本 4 次预热后 10 次运行的进程墙钟时间中位数（含进程创建与退出） |
