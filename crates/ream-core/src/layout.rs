@@ -3955,6 +3955,15 @@ fn decide_page_fn_mode(
     ctx.fn_mode_decided = true;
 }
 
+/// Record a paragraph's bookmarks on the page holding its first placed line. Called after
+/// `push_line` returns so page moves from `keepNext` chains, `keepLines`, widow control or
+/// footnote area fitting are reflected in both `PAGEREF` fields and internal link targets.
+fn record_para_bookmarks(ctx: &mut Ctx, names: &[Box<str>]) {
+    for name in names {
+        ctx.anchors.push((name.clone(), ctx.pages.len() as u32));
+    }
+}
+
 fn layout_blocks(
     ctx: &mut Ctx,
     blocks: &[Block],
@@ -3999,10 +4008,6 @@ fn layout_blocks(
                 if broke_for_pbb {
                     ctx.end_page();
                     ctx.prev_style = None;
-                }
-                // The page here is where the paragraph starts, which is what a link to it should open.
-                for name in &p.bookmarks {
-                    ctx.anchors.push((name.clone(), ctx.pages.len() as u32));
                 }
                 let body_w = ctx.body_w;
                 let size = p
@@ -4093,6 +4098,7 @@ fn layout_blocks(
                         left,
                         mark_slot,
                     );
+                    record_para_bookmarks(ctx, &p.bookmarks);
                 } else {
                     let tab = TabCfg {
                         stops: &p.tabs,
@@ -4120,6 +4126,7 @@ fn layout_blocks(
                     // Widow and orphan control: Word keeps two lines of a paragraph together
                     // across a page break, so a lone line at either edge moves to the next page.
                     // `keepLines` moves the whole paragraph when it fits on one page.
+                    let mut bm_recorded = p.bookmarks.is_empty();
                     while !pending.is_empty() {
                         let total = pending.len();
                         let fit = ctx.count_fit(&pending);
@@ -4168,7 +4175,14 @@ fn layout_blocks(
                                 left,
                                 0,
                             );
+                            if !bm_recorded {
+                                record_para_bookmarks(ctx, &p.bookmarks);
+                                bm_recorded = true;
+                            }
                         }
+                    }
+                    if !bm_recorded {
+                        record_para_bookmarks(ctx, &p.bookmarks);
                     }
                 }
                 ctx.pending_after = p.after.max(0.0);
