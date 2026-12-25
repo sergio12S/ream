@@ -272,7 +272,8 @@ pub struct Table {
     pub cell_pad_l: f32,
     pub cell_pad_r: f32,
     pub cell_pad_tb: f32,
-    /// `tblInd` in pt: border offset under Word 2013+ compatibility, first-cell text offset otherwise.
+    /// `tblInd` in pt (`None` when omitted): border offset under Word 2013+ compatibility;
+    /// under earlier modes explicit values are first-cell text offsets and `None` keeps the border at the margin.
     pub indent: Option<f32>,
     /// Horizontal alignment from `w:tblPr/w:jc` (`left`, `center`, `right`); `None` is left.
     pub jc: Option<String>,

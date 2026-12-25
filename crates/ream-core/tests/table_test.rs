@@ -169,9 +169,16 @@ fn layout_places_table_rows_and_borders() {
     assert_eq!(g, vec!['甲', '乙']);
     let g2: Vec<char> = page.lines[1].glyphs.iter().map(|x| x.ch).collect();
     assert_eq!(g2, vec!['丙', '丁']);
-    // The second column starts at its grid offset: cell padding hangs outside the border.
+    // Column 0 is 4000 twips (200 pt) wide; text in column 1 starts one left cell margin inside its border.
     let third = page.lines[1].glyphs.first().unwrap();
-    assert!((third.x - 200.0).abs() < 1.0, "x {}", third.x);
+    let col_pitch = page.rects[1].x - page.rects[0].x;
+    assert!((col_pitch - 200.0).abs() < 0.5, "col pitch {col_pitch}");
+    assert!(
+        (third.x - page.rects[1].x - 5.4).abs() < 0.6,
+        "x {} relative to border {}",
+        third.x,
+        page.rects[1].x
+    );
 }
 
 #[test]

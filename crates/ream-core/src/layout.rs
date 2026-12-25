@@ -2320,6 +2320,7 @@ fn resolve_cols(
     default_pt: f32,
     refs: &HashMap<Box<str>, PageRef>,
     default_tab: f32,
+    compat_mode: u32,
 ) -> Vec<f32> {
     let mut ncols = tbl.cols.len().max(1);
     for r in &tbl.row_items {
@@ -2332,7 +2333,8 @@ fn resolve_cols(
     let mut is_dxa = vec![false; ncols];
     let mut is_pct = vec![false; ncols];
     let mut pct_frac = vec![0.0f64; ncols];
-    let mut spans: Vec<(usize, usize, f64, f64, bool, bool)> = Vec::new();
+    // (grid start, span, content preferred max twips, explicit dxa tcW twips, is percentage tcW)
+    let mut spans: Vec<(usize, usize, f64, Option<f64>, bool)> = Vec::new();
 
     for r in &tbl.row_items {
         let mut ci = 0usize;
@@ -2342,7 +2344,6 @@ fn resolve_cols(
                 cell_content_bounds_tw(cell, tbl, fonts, default_pt, refs, default_tab);
             let dxa_tw = cell.width.filter(|w| *w > 0.0).map(|w| w as f64 * 20.0);
             let pct = cell.width_pct.filter(|p| *p > 0.0).map(|p| p as f64);
-            let is_dx = dxa_tw.is_some();
             let is_pc = pct.is_some();
             if sp == 1 && ci < ncols {
                 col_min_c[ci] = col_min_c[ci].max(cmin_c);
@@ -2361,20 +2362,20 @@ fn resolve_cols(
                 }
             }
             if sp > 1 && ci < ncols {
-                let gmin = match dxa_tw {
-                    Some(tw) => cmin_c.min(tw),
-                    None => cmin_c,
-                };
-                spans.push((ci, sp, gmin, cmax_c, is_dx, is_pc));
+                spans.push((ci, sp, cmax_c, dxa_tw, is_pc));
             }
             ci += sp;
         }
     }
 
     let auto_w = !(tbl.width.is_some_and(|w| w > 0.0) || tbl.pct.is_some_and(|p| p > 0.0));
-    let outer_tw = (tbl.border.outer.max(0.0) as f64) * 20.0;
-    let cap_tw = (body_w.max(1.0) as f64) * 20.0 + outer_tw;
     let base_tw = ((body_w - tbl.border.outer).max(1.0) as f64) * 20.0;
+    // Word's autofit table width cap excludes the outer border; legacy compatibility adds left padding.
+    let cap_tw = if compat_mode >= 15 {
+        base_tw
+    } else {
+        base_tw + tbl.cell_pad_l as f64 * 20.0
+    };
     let target: f64 = if let Some(w) = tbl.width.filter(|w| *w > 0.0) {
         w as f64 * 20.0
     } else if let Some(p) = tbl.pct.filter(|p| *p > 0.0) {
@@ -2469,11 +2470,42 @@ fn resolve_cols(
         }
     }
 
+    // Propagate spanned-cell constraints into preferred maxima before column interpolation:
+    // a dxa spanned cell raises only the last covered column by any unmet excess over the others,
+    // while an auto spanned cell scales its covered columns proportionally to its content bound.
+    for (c0, sp, gmax, dxa_tw, is_pc) in &spans {
+        let end = (*c0 + *sp).min(ncols);
+        if *c0 >= end {
+            continue;
+        }
+        if let Some(g) = dxa_tw {
+            let last = end - 1;
+            let others_sum: f64 = col_max[*c0..last].iter().sum();
+            col_max[last] = col_max[last].max(*g - others_sum);
+        } else if !*is_pc {
+            let tg = *gmax;
+            let cur: f64 = col_max[*c0..end].iter().sum();
+            if cur < tg && cur > 0.0 {
+                let fac = tg / cur;
+                for v in &mut col_max[*c0..end] {
+                    *v *= fac;
+                }
+            }
+        }
+    }
+
+    let has_pct = is_pct.iter().any(|&b| b);
+    let pct_all = ncols > 0 && is_pct.iter().all(|&b| b);
+    let pct_sf: f64 = (0..ncols).filter(|&j| is_pct[j]).map(|j| pct_frac[j]).sum();
+    let pct_min_frac = (0..ncols)
+        .filter(|&j| is_pct[j])
+        .map(|j| pct_frac[j])
+        .fold(f64::INFINITY, f64::min);
+
     let t_eff = if auto_w {
-        let raw = if is_pct.iter().any(|&b| b) {
-            let sf: f64 = (0..ncols).filter(|&j| is_pct[j]).map(|j| pct_frac[j]).sum();
+        let raw = if has_pct && !pct_all {
             let npm: f64 = (0..ncols).filter(|&j| !is_pct[j]).map(|j| col_max[j]).sum();
-            npm / (1.0 - sf).max(0.05)
+            npm / (1.0 - pct_sf).max(0.05)
         } else {
             col_max.iter().sum()
         };
@@ -2483,16 +2515,18 @@ fn resolve_cols(
     };
 
     let sum_min_c: f64 = col_min_c.iter().sum();
-    let sum_min: f64 = col_min.iter().sum();
+    let wm: &Vec<f64> = if spans.is_empty() {
+        &col_min
+    } else {
+        &col_min_c
+    };
+    let sum_min: f64 = wm.iter().sum();
     let sum_max: f64 = col_max.iter().sum();
 
-    let (w, tot_target): (Vec<f64>, f64) = if t_eff < sum_min_c {
-        let tot = col_min_c.iter().sum();
-        (col_min_c.clone(), tot)
-    } else if t_eff < sum_min {
-        (interp(&col_min_c, &col_max, t_eff), t_eff)
-    } else if t_eff >= sum_max - 1e-6 {
-        if auto_w && is_pct.iter().any(|&b| b) {
+    let (w, tot_target): (Vec<f64>, f64) =
+        if auto_w && has_pct && !pct_all && pct_sf <= 1.0 && t_eff >= sum_min_c - 1e-6 {
+            // Mixed percentage and non-percentage columns on an auto-width table: percentage columns
+            // take their fraction of the table budget and the remaining columns share the remainder.
             let mut ws: Vec<f64> = (0..ncols)
                 .map(|j| if is_pct[j] { pct_frac[j] * t_eff } else { 0.0 })
                 .collect();
@@ -2509,9 +2543,27 @@ fn resolve_cols(
                 };
             }
             (ws, t_eff)
-        } else {
+        } else if auto_w && pct_all && pct_sf <= 1.0 && pct_min_frac > 1e-6 {
+            // Auto-width table whose columns are all percentages summing to at most 100%: each column's
+            // share is proportional to its percentage, with table width expanded so the smallest
+            // percentage share also accommodates preferred content, capped at the page budget.
+            let cm_ref = (0..ncols)
+                .filter(|&j| is_pct[j])
+                .map(|j| (col_max[j] - 4.0).max(0.0))
+                .fold(0.0f64, f64::max);
+            let t_pct = (cm_ref / (pct_min_frac * pct_sf)).min(cap_tw / pct_sf);
+            let ws: Vec<f64> = (0..ncols)
+                .map(|j| (pct_frac[j] * t_pct).max(col_min_c[j]))
+                .collect();
+            let tot = ws.iter().sum();
+            (ws, tot)
+        } else if t_eff < sum_min_c {
+            (col_min_c.clone(), sum_min_c)
+        } else if t_eff < sum_min {
+            (interp(&col_min_c, &col_max, t_eff), t_eff)
+        } else if t_eff >= sum_max - 1e-6 {
             let auto_cols: Vec<usize> = (0..ncols).filter(|&j| !is_dxa[j] && !is_pct[j]).collect();
-            if !auto_cols.is_empty() {
+            if !auto_cols.is_empty() && spans.is_empty() {
                 let pinned_sum: f64 = (0..ncols)
                     .filter(|j| !auto_cols.contains(j))
                     .map(|j| col_max[j])
@@ -2530,7 +2582,7 @@ fn resolve_cols(
                     })
                     .collect();
                 (ws, t_eff)
-            } else if is_pct.iter().any(|&b| b) && is_dxa.iter().any(|&b| b) {
+            } else if has_pct && is_dxa.iter().any(|&b| b) && spans.is_empty() {
                 let ps: f64 = (0..ncols).filter(|&j| is_pct[j]).map(|j| col_max[j]).sum();
                 let r = (t_eff - ps).max(0.0);
                 let dms: f64 = (0..ncols).filter(|&j| is_dxa[j]).map(|j| col_max[j]).sum();
@@ -2547,71 +2599,17 @@ fn resolve_cols(
                     .collect();
                 (ws, t_eff)
             } else {
-                (interp(&col_min, &col_max, t_eff), t_eff)
+                (interp(wm, &col_max, t_eff), t_eff)
             }
-        }
-    } else {
-        (interp(&col_min, &col_max, t_eff), t_eff)
-    };
+        } else {
+            (interp(wm, &col_max, t_eff), t_eff)
+        };
 
     let mut ri: Vec<i64> = w.iter().map(|x| (x.round() as i64).max(1)).collect();
     if !ri.is_empty() {
         ri[0] = (ri[0] + tot_target.round() as i64 - ri.iter().sum::<i64>()).max(1);
     }
-
-    let mut wf: Vec<f64> = ri.iter().map(|&x| x as f64).collect();
-    for pass in 0..2 {
-        for (c0, sp, gmin, gmax, isdx, ispc) in &spans {
-            let end = (*c0 + *sp).min(ncols);
-            if *c0 >= end {
-                continue;
-            }
-            if pass == 0 && !auto_w && *ispc {
-                continue;
-            }
-            let tg = if pass == 0 {
-                *gmin
-            } else if auto_w && !*isdx && !*ispc {
-                *gmax
-            } else {
-                0.0
-            };
-            if tg <= 0.0 {
-                continue;
-            }
-            let cur: f64 = wf[*c0..end].iter().sum();
-            if cur >= tg || cur <= 0.0 {
-                continue;
-            }
-            if pass == 1 {
-                let fac = tg / cur;
-                for x in &mut wf[*c0..end] {
-                    *x *= fac;
-                }
-            } else {
-                let outside: Vec<usize> = (0..ncols).filter(|k| *k < *c0 || *k >= end).collect();
-                let out_sum: f64 = outside.iter().map(|&k| wf[k]).sum();
-                let need = tg - cur;
-                if out_sum > need && need > 0.0 {
-                    let sin = (cur + need) / cur;
-                    let sout = (out_sum - need) / out_sum;
-                    for x in &mut wf[*c0..end] {
-                        *x *= sin;
-                    }
-                    for &k in &outside {
-                        wf[k] *= sout;
-                    }
-                }
-            }
-        }
-    }
-
-    let mut out: Vec<i64> = wf.iter().map(|x| x.round() as i64).collect();
-    if !out.is_empty() {
-        let sum_wf = wf.iter().sum::<f64>().round() as i64;
-        out[0] = (out[0] + sum_wf - out.iter().sum::<i64>()).max(1);
-    }
-    out.into_iter().map(|t| (t as f64 / 20.0) as f32).collect()
+    ri.into_iter().map(|t| (t as f64 / 20.0) as f32).collect()
 }
 
 fn row_top_rule(boxes: &[CellBox]) -> f32 {
@@ -2687,6 +2685,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
         default_pt,
         &ctx.page_refs,
         ctx.default_tab,
+        ctx.compat_mode,
     );
     let pad_l = tbl.cell_pad_l;
     let pad_r = tbl.cell_pad_r;
@@ -3473,18 +3472,21 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
 }
 
 /// Left border offset from the left text margin.
-/// `compatibilityMode >= 15` measures `tblInd` from the border; earlier modes measure it
-/// from first-cell text, placing the border one left cell margin further out.
+/// `compatibilityMode >= 15` measures `tblInd` (defaulting to 0 when omitted) from the border.
+/// Earlier modes measure an explicit `tblInd` from first-cell text (placing the border one left
+/// cell margin further out), while an omitted `tblInd` keeps the border on the left margin.
 fn table_offset(tbl: &Table, body_w: f32, cols_total: f32, compat_mode: u32) -> f32 {
     match tbl.jc.as_deref() {
         Some("center") => return (body_w - cols_total) * 0.5,
         Some("right" | "end") => return body_w - cols_total,
         _ => {}
     }
-    let ind = tbl.indent.unwrap_or(0.0);
     if compat_mode >= 15 {
-        return ind;
+        return tbl.indent.unwrap_or(0.0);
     }
+    let Some(ind) = tbl.indent else {
+        return 0.0;
+    };
     let pad = tbl
         .row_items
         .first()
@@ -3738,6 +3740,7 @@ fn first_table_row_h(
         default_pt,
         &ctx.page_refs,
         ctx.default_tab,
+        ctx.compat_mode,
     );
     let mut col = 0usize;
     let mut max_cell_h = 0.0f32;
