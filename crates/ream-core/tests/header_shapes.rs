@@ -72,6 +72,265 @@ fn page_text(lay: &Layout) -> (usize, usize) {
     (headerbox, fallback)
 }
 
+fn multi_shape(id: usize, x_pt: u32, color: &str, align: Option<&str>) -> String {
+    let vertical = align.map_or_else(
+        || "<wp:posOffset>0</wp:posOffset>".to_string(),
+        |a| format!("<wp:align>{a}</wp:align>"),
+    );
+    let x = x_pt * 12700;
+    format!(
+        r#"<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>{x}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph">{vertical}</wp:positionV><wp:extent cx="381000" cy="127000"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="{id}" name="Paragraph rect {id}"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{color}"/></a:solidFill><a:ln><a:noFill/></a:ln></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"#
+    )
+}
+
+fn multi_para(text: &str, before: u32, after: u32, line: u32, shape: String) -> String {
+    format!(
+        r#"<w:p><w:pPr><w:spacing w:before="{before}" w:after="{after}" w:line="{line}" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>{text}</w:t></w:r>{shape}</w:p>"#
+    )
+}
+
+fn multi_part(root: &str, paras: Vec<String>) -> String {
+    format!(
+        r#"<w:{root} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">{}</w:{root}>"#,
+        paras.concat()
+    )
+}
+
+fn multi_header(after_last: u32, aligned: bool) -> String {
+    let align = |i: usize| {
+        if aligned {
+            Some(match i {
+                0 => "top",
+                1 => "center",
+                _ => "bottom",
+            })
+        } else {
+            None
+        }
+    };
+    multi_part(
+        "hdr",
+        vec![
+            multi_para("H1", 0, 120, 240, multi_shape(1, 20, "C00000", align(0))),
+            multi_para("H2", 80, 200, 360, multi_shape(2, 70, "00A000", align(1))),
+            multi_para(
+                "H3",
+                40,
+                after_last,
+                240,
+                multi_shape(3, 120, "0000C0", align(2)),
+            ),
+        ],
+    )
+}
+
+fn multi_footer(aligned: bool) -> String {
+    let align = |i: usize| {
+        if aligned {
+            Some(if i == 0 { "center" } else { "bottom" })
+        } else {
+            None
+        }
+    };
+    multi_part(
+        "ftr",
+        vec![
+            multi_para("F1", 0, 140, 240, multi_shape(11, 20, "C00000", align(0))),
+            multi_para("F2", 60, 0, 240, multi_shape(12, 70, "00A000", align(1))),
+        ],
+    )
+}
+
+fn assert_multi_rect(lay: &Layout, color: u32, expected_top: f32) {
+    let p = &lay.pages[0];
+    let top = p.graphics.iter().find_map(|g| match g {
+        PageGraphic::Rect { y, h, fill, .. } if fill.as_ref().is_some_and(|c| c.0 == color) => {
+            Some(p.setup.height - *y - *h)
+        }
+        _ => None,
+    });
+    let top = top.unwrap_or_else(|| panic!("missing rectangle #{color:06X}"));
+    assert!(
+        (top - expected_top).abs() < 0.05,
+        "rectangle #{color:06X} top {top} expected {expected_top}"
+    );
+}
+
+fn body_baseline(lay: &Layout) -> f32 {
+    lay.pages[0]
+        .lines
+        .iter()
+        .find(|l| l.glyphs.iter().map(|g| g.ch).collect::<String>() == "Body")
+        .map(|l| l.baseline)
+        .expect("body line")
+}
+
+#[test]
+fn resolves_each_header_footer_paragraph_anchor() {
+    let h_xml = multi_header(160, false);
+    let f_xml = multi_footer(false);
+    let styles = StyleTable::default();
+    let theme = Theme::default();
+    let mut h = Box::new(parse_hf_part_with_links(
+        &h_xml,
+        &styles,
+        &theme,
+        &HashMap::new(),
+        &HashMap::new(),
+    ));
+    h.shapes = parse_header_shapes(&h_xml, &styles, &theme, &HashMap::new(), &HashMap::new());
+    let mut f = Box::new(parse_hf_part_with_links(
+        &f_xml,
+        &styles,
+        &theme,
+        &HashMap::new(),
+        &HashMap::new(),
+    ));
+    f.shapes = parse_header_shapes(&f_xml, &styles, &theme, &HashMap::new(), &HashMap::new());
+    assert_eq!(
+        h.shapes.iter().map(|s| s.anchor_para).collect::<Vec<_>>(),
+        vec![0, 1, 2]
+    );
+    assert_eq!(
+        f.shapes.iter().map(|s| s.anchor_para).collect::<Vec<_>>(),
+        vec![0, 1]
+    );
+
+    let Some(font) = common::font_path() else {
+        return;
+    };
+    let set = FontSet::new(&font).expect("font set");
+    let make_layout = |header_xml: &str| {
+        let mut h = Box::new(parse_hf_part_with_links(
+            header_xml,
+            &styles,
+            &theme,
+            &HashMap::new(),
+            &HashMap::new(),
+        ));
+        h.shapes = parse_header_shapes(
+            header_xml,
+            &styles,
+            &theme,
+            &HashMap::new(),
+            &HashMap::new(),
+        );
+        let mut doc = parse_document_full(
+            BODY,
+            &styles,
+            &theme,
+            &HashMap::new(),
+            &HashMap::new(),
+            None,
+        );
+        doc.headers.push(h);
+        doc.footers.push(f.clone());
+        doc.sections[0].header_slot[0] = Some(0);
+        doc.sections[0].footer_slot[0] = Some(0);
+        layout(&doc, &set, &HashMap::new(), 10.5, &HashMap::new()).0
+    };
+    let lay = make_layout(&h_xml);
+    let setup = lay.pages[0].setup;
+    let h0 = setup.header_dist;
+    assert_multi_rect(&lay, 0xC00000, h0);
+    assert_multi_rect(&lay, 0x00A000, h0 + 12.0 + 6.0);
+    assert_multi_rect(&lay, 0x0000C0, h0 + 12.0 + 6.0 + 18.0 + 10.0);
+    let footer_top = setup.height - setup.footer_dist - 31.0;
+    // Both header and footer contain C00000/00A000; check footer by page position
+    // directly as well as through the common colour-based assertions below.
+    let footer_tops: Vec<f32> = lay.pages[0]
+        .graphics
+        .iter()
+        .filter_map(|g| match g {
+            PageGraphic::Rect { y, h, fill, .. }
+                if fill
+                    .as_ref()
+                    .is_some_and(|c| c.0 == 0xC00000 || c.0 == 0x00A000) =>
+            {
+                Some(setup.height - *y - *h)
+            }
+            _ => None,
+        })
+        .filter(|top| *top > setup.height * 0.75)
+        .collect();
+    assert_eq!(footer_tops.len(), 2);
+    assert!((footer_tops[0] - footer_top).abs() < 0.05);
+    assert!((footer_tops[1] - (footer_top + 19.0)).abs() < 0.05);
+
+    let with_after = body_baseline(&lay);
+    let without_after = body_baseline(&make_layout(&multi_header(0, false)));
+    assert!(
+        (without_after - with_after - 8.0).abs() < 0.05,
+        "header trailing after changes body baseline: {without_after} vs {with_after}"
+    );
+}
+
+#[test]
+fn paragraph_alignment_uses_word_top_semantics() {
+    let h_xml = multi_header(160, true);
+    let f_xml = multi_footer(true);
+    let styles = StyleTable::default();
+    let theme = Theme::default();
+    let Some(font) = common::font_path() else {
+        return;
+    };
+    let set = FontSet::new(&font).expect("font set");
+    let mut doc = parse_document_full(
+        BODY,
+        &styles,
+        &theme,
+        &HashMap::new(),
+        &HashMap::new(),
+        None,
+    );
+    let mut h = Box::new(parse_hf_part_with_links(
+        &h_xml,
+        &styles,
+        &theme,
+        &HashMap::new(),
+        &HashMap::new(),
+    ));
+    h.shapes = parse_header_shapes(&h_xml, &styles, &theme, &HashMap::new(), &HashMap::new());
+    let mut f = Box::new(parse_hf_part_with_links(
+        &f_xml,
+        &styles,
+        &theme,
+        &HashMap::new(),
+        &HashMap::new(),
+    ));
+    f.shapes = parse_header_shapes(&f_xml, &styles, &theme, &HashMap::new(), &HashMap::new());
+    doc.headers.push(h);
+    doc.footers.push(f);
+    doc.sections[0].header_slot[0] = Some(0);
+    doc.sections[0].footer_slot[0] = Some(0);
+    let lay = layout(&doc, &set, &HashMap::new(), 10.5, &HashMap::new()).0;
+    let setup = lay.pages[0].setup;
+    let h0 = setup.header_dist;
+    // Word's paragraph-relative center/bottom alignment remains at the paragraph top.
+    assert_multi_rect(&lay, 0xC00000, h0);
+    assert_multi_rect(&lay, 0x00A000, h0 + 12.0 + 6.0);
+    assert_multi_rect(&lay, 0x0000C0, h0 + 12.0 + 6.0 + 18.0 + 10.0);
+    let footer_top = setup.height - setup.footer_dist - 31.0;
+    let footer_tops: Vec<f32> = lay.pages[0]
+        .graphics
+        .iter()
+        .filter_map(|g| match g {
+            PageGraphic::Rect { y, h, fill, .. }
+                if fill
+                    .as_ref()
+                    .is_some_and(|c| c.0 == 0xC00000 || c.0 == 0x00A000) =>
+            {
+                Some(setup.height - *y - *h)
+            }
+            _ => None,
+        })
+        .filter(|top| *top > setup.height * 0.75)
+        .collect();
+    assert_eq!(footer_tops.len(), 2);
+    assert!((footer_tops[0] - footer_top).abs() < 0.05);
+    assert!((footer_tops[1] - (footer_top + 19.0)).abs() < 0.05);
+}
+
 #[test]
 fn parses_anchored_shapes_and_skips_alternate_fallbacks() {
     let styles = StyleTable::default();

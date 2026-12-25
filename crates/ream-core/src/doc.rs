@@ -2217,14 +2217,29 @@ pub fn parse_header_shapes(
     let mut out = Vec::new();
     let mut cur: Option<Build> = None;
     let mut path: Vec<Vec<u8>> = Vec::new();
+    // Shapes are anchored to the paragraph that contains their run. Keep the same
+    // top-level paragraph numbering as the header/footer block parser; paragraphs in
+    // tables and text-box contents are not standalone region blocks.
+    let mut para_count = 0usize;
+    let mut current_para = 0usize;
+    let mut table_depth = 0u32;
     let mut r = reader(xml);
     while let Ok(ev) = r.read_event() {
         match ev {
             Event::Start(e) => {
                 let name = e.local_name().as_ref().to_vec();
                 if cur.is_none() {
+                    match name.as_slice() {
+                        b"tbl" => table_depth = table_depth.saturating_add(1),
+                        b"p" if table_depth == 0 => {
+                            current_para = para_count;
+                            para_count += 1;
+                        }
+                        _ => {}
+                    }
                     if name == b"anchor" {
                         let mut b = Build::default();
+                        b.shape.anchor_para = current_para;
                         b.shape.insets = [7.2, 3.6, 7.2, 3.6];
                         b.color_alpha = 1.0;
                         b.shape.behind = truthy(attr(&e, b"behindDoc"));
@@ -2365,6 +2380,13 @@ pub fn parse_header_shapes(
             }
             Event::Empty(e) => {
                 let name = e.local_name().as_ref().to_vec();
+                if cur.is_none() {
+                    if name == b"p" && table_depth == 0 {
+                        current_para = para_count;
+                        para_count += 1;
+                    }
+                    continue;
+                }
                 let Some(b) = cur.as_mut() else { continue };
                 let parent = path.last().map(Vec::as_slice).unwrap_or(b"");
                 apply_color(b, &name, &e);
@@ -2440,6 +2462,9 @@ pub fn parse_header_shapes(
             Event::Text(_) | Event::CData(_) => {}
             Event::End(e) => {
                 if cur.is_none() {
+                    if local_end(e.name().as_ref()) == b"tbl" {
+                        table_depth = table_depth.saturating_sub(1);
+                    }
                     continue;
                 }
                 let name = local_end(e.name().as_ref());

@@ -565,6 +565,8 @@ pub struct HeaderShape {
     pub kind: HeaderShapeKind,
     pub from_h: AnchorFrom,
     pub from_v: AnchorFrom,
+    /// Zero-based index of the containing top-level header/footer paragraph.
+    pub anchor_para: usize,
     /// `wp:posOffset` in pt when `align_h` / `align_v` is absent.
     pub off_h: f32,
     pub off_v: f32,

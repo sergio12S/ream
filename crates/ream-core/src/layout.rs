@@ -1403,6 +1403,8 @@ struct FnLine {
     widow: bool,
 }
 
+type RegionResult = (Vec<Line>, Vec<PlacedImage>, f32, Vec<(f32, f32)>);
+
 struct Ctx {
     pages: Vec<Page>,
     lines: Vec<Line>,
@@ -1445,6 +1447,10 @@ struct Ctx {
     prev_style: Option<String>,
     /// Space-after of the previous paragraph, settled against the next paragraph's space-before.
     pending_after: f32,
+    /// Paragraph line-box extents in the current region, in bottom-origin coordinates.
+    /// Only populated for header/footer regions and text boxes.
+    para_boxes: Vec<(f32, f32)>,
+    track_para_boxes: bool,
     links: Links,
     anchors: Vec<(Box<str>, u32)>,
     /// Page index of every bookmark, so a `PAGEREF` field can print the page it points at.
@@ -4265,6 +4271,9 @@ fn layout_blocks(
                     pending_after.max(before)
                 };
                 ctx.pending_after = 0.0;
+                // `relativeFrom="paragraph"` uses this first line-box top, after
+                // resolving the preceding after/before gap.
+                let para_top = ctx.y;
                 let left = p.left_indent;
                 let avail = (body_w - left - p.right_indent).max(1.0);
                 if p.runs
@@ -4376,6 +4385,9 @@ fn layout_blocks(
                     if !bm_recorded {
                         record_para_bookmarks(ctx, &p.bookmarks);
                     }
+                }
+                if ctx.track_para_boxes {
+                    ctx.para_boxes.push((para_top, ctx.y));
                 }
                 ctx.pending_after = p.after.max(0.0);
                 ctx.prev_style = Some(p.style_id.clone().unwrap_or_default());
@@ -4852,77 +4864,76 @@ pub fn layout(
     let base_lh = fonts.base_lh.clone();
 
     // Lay out blocks at the given top cursor y; used for header/footer regions outside body margins.
-    let region = |blocks: &[Block],
-                  y0: f32,
-                  nums: PageNums,
-                  pw: f32,
-                  setup: &PageSetup|
-     -> (Vec<Line>, Vec<PlacedImage>, f32) {
-        let mut c = Ctx {
-            pages: Vec::new(),
-            lines: Vec::new(),
-            rects: Vec::new(),
-            images: Vec::new(),
-            y: y0,
-            top: y0,
-            // Header and footer boxes flow without page breaks; the caller anchors the result.
-            bottom: f32::NEG_INFINITY,
-            ascent: ascent.clone(),
-            descent: descent.clone(),
-            body_w: pw,
-            base_lh: base_lh.clone(),
-            spacing: Spacing::Auto,
-            para_pt: default_pt,
-            stats: Stats::default(),
-            default_tab: doc.default_tab,
-            compat_mode: doc.compat_mode,
-            hdr_bottom: Vec::new(),
-            sec_title_pg: false,
-            even_odd: false,
-            num_offset: 0,
-            hf_sec: 0,
-            page_is_sec_start: true,
-            setup: *setup,
-            sec: 0,
-            prev_style: None,
-            pending_after: 0.0,
-            links: Links::default(),
-            anchors: Vec::new(),
-            page_refs: page_refs.clone(),
-            fn_cache: HashMap::new(),
-            fn_page: Vec::new(),
-            fn_carry: Vec::new(),
-            fn_size: 0.0,
-            fn_sep_base_x: 0.0,
-            en_cont_lines: Vec::new(),
-            en_cont_bottom: 0.0,
-            en_cont_after: 0.0,
-            en_flow: false,
-            en_cont_pages_len: usize::MAX,
-            keep_trailing_break_page: false,
-            fn_area_body: false,
-            fn_mode_decided: false,
-            fn_trial: false,
-            trial_stop_pages: 0,
-            trial_page_notes: Vec::new(),
-        };
-        layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[], None);
-        let end_y = c.y;
-        let (p, _) = c.finish();
-        let mut lines = Vec::new();
-        let mut images = Vec::new();
-        for x in p {
-            lines.extend(x.lines);
-            images.extend(x.images);
-        }
-        // Header and footer links would index into the body table; drop them instead of mapping wrongly.
-        for l in &mut lines {
-            for g in &mut l.glyphs {
-                g.link = u16::MAX;
+    let region =
+        |blocks: &[Block], y0: f32, nums: PageNums, pw: f32, setup: &PageSetup| -> RegionResult {
+            let mut c = Ctx {
+                pages: Vec::new(),
+                lines: Vec::new(),
+                rects: Vec::new(),
+                images: Vec::new(),
+                y: y0,
+                top: y0,
+                // Header and footer boxes flow without page breaks; the caller anchors the result.
+                bottom: f32::NEG_INFINITY,
+                ascent: ascent.clone(),
+                descent: descent.clone(),
+                body_w: pw,
+                base_lh: base_lh.clone(),
+                spacing: Spacing::Auto,
+                para_pt: default_pt,
+                stats: Stats::default(),
+                default_tab: doc.default_tab,
+                compat_mode: doc.compat_mode,
+                hdr_bottom: Vec::new(),
+                sec_title_pg: false,
+                even_odd: false,
+                num_offset: 0,
+                hf_sec: 0,
+                page_is_sec_start: true,
+                setup: *setup,
+                sec: 0,
+                prev_style: None,
+                pending_after: 0.0,
+                para_boxes: Vec::new(),
+                track_para_boxes: true,
+                links: Links::default(),
+                anchors: Vec::new(),
+                page_refs: page_refs.clone(),
+                fn_cache: HashMap::new(),
+                fn_page: Vec::new(),
+                fn_carry: Vec::new(),
+                fn_size: 0.0,
+                fn_sep_base_x: 0.0,
+                en_cont_lines: Vec::new(),
+                en_cont_bottom: 0.0,
+                en_cont_after: 0.0,
+                en_flow: false,
+                en_cont_pages_len: usize::MAX,
+                keep_trailing_break_page: false,
+                fn_area_body: false,
+                fn_mode_decided: false,
+                fn_trial: false,
+                trial_stop_pages: 0,
+                trial_page_notes: Vec::new(),
+            };
+            layout_blocks(&mut c, blocks, &fonts, default_pt, nums, &[], None);
+            let end_y = c.y;
+            let para_boxes = std::mem::take(&mut c.para_boxes);
+            let (p, _) = c.finish();
+            let mut lines = Vec::new();
+            let mut images = Vec::new();
+            for x in p {
+                lines.extend(x.lines);
+                images.extend(x.images);
             }
-        }
-        (lines, images, end_y)
-    };
+            // Header and footer links would index into the body table; drop them instead of mapping wrongly.
+            for l in &mut lines {
+                for g in &mut l.glyphs {
+                    g.link = u16::MAX;
+                }
+            }
+            (lines, images, end_y, para_boxes)
+        };
 
     // Floating header/footer shapes: resolve anchor coordinates against the section page box,
     // paint rectangles/rules below page text, and flow text box paragraphs through `region`.
@@ -4930,7 +4941,8 @@ pub fn layout(
                         setup: &PageSetup,
                         nums: PageNums,
                         is_footer: bool,
-                        footer_top_page: f32|
+                        footer_top_page: f32,
+                        para_boxes: &[(f32, f32)]|
      -> (Vec<Line>, Vec<PlacedImage>, Vec<PageGraphic>) {
         let mut lines = Vec::new();
         let mut images = Vec::new();
@@ -4947,12 +4959,15 @@ pub fn layout(
                 _ => (marg_l, marg_r),
             }
         };
-        let v_region = |from: AnchorFrom| -> (f32, f32) {
+        let para_v_box = |idx: usize| para_boxes.get(idx).copied();
+        let v_region = |from: AnchorFrom, para_idx: usize| -> (f32, f32) {
             match from {
                 AnchorFrom::Page => (0.0, page_h),
                 AnchorFrom::Margin => (marg_t, marg_b),
                 AnchorFrom::Paragraph | AnchorFrom::Line | AnchorFrom::Character => {
-                    if is_footer {
+                    if let Some((top, bottom)) = para_v_box(para_idx) {
+                        (top, bottom)
+                    } else if is_footer {
                         (
                             footer_top_page,
                             footer_top_page + (marg_b - marg_t).max(0.0),
@@ -4972,12 +4987,14 @@ pub fn layout(
                 _ => marg_l,
             }
         };
-        let v_origin = |from: AnchorFrom| -> f32 {
+        let v_origin = |from: AnchorFrom, para_idx: usize| -> f32 {
             match from {
                 AnchorFrom::Page => 0.0,
                 AnchorFrom::Margin => marg_t,
                 AnchorFrom::Paragraph | AnchorFrom::Line | AnchorFrom::Character => {
-                    if is_footer {
+                    if let Some((top, _)) = para_v_box(para_idx) {
+                        top
+                    } else if is_footer {
                         footer_top_page
                     } else {
                         setup.header_dist
@@ -5006,17 +5023,26 @@ pub fn layout(
                 ) => hl + sh.effect[0],
                 None => h_origin(sh.from_h) + sh.off_h,
             };
-            let (vt, vb) = v_region(sh.from_v);
-            let y_top = match sh.align_v {
-                Some(AnchorAlign::Center) => {
-                    let vis = sh.h + sh.effect[1] + sh.effect[3];
-                    vt + (vb - vt - vis) * 0.5 + sh.effect[1]
+            let (vt, vb) = v_region(sh.from_v, sh.anchor_para);
+            // Word treats vertical `align` on a paragraph-relative header/footer
+            // anchor as top alignment; only margin/page regions use the full box.
+            let y_top = if sh.from_v == AnchorFrom::Paragraph && sh.align_v.is_some() {
+                v_origin(sh.from_v, sh.anchor_para) + sh.effect[1]
+            } else {
+                match sh.align_v {
+                    Some(AnchorAlign::Center) => {
+                        let vis = sh.h + sh.effect[1] + sh.effect[3];
+                        vt + (vb - vt - vis) * 0.5 + sh.effect[1]
+                    }
+                    Some(AnchorAlign::Bottom | AnchorAlign::Outside) => vb - sh.h - sh.effect[3],
+                    Some(
+                        AnchorAlign::Top
+                        | AnchorAlign::Inside
+                        | AnchorAlign::Left
+                        | AnchorAlign::Right,
+                    ) => vt + sh.effect[1],
+                    None => v_origin(sh.from_v, sh.anchor_para) + sh.off_v,
                 }
-                Some(AnchorAlign::Bottom | AnchorAlign::Outside) => vb - sh.h - sh.effect[3],
-                Some(
-                    AnchorAlign::Top | AnchorAlign::Inside | AnchorAlign::Left | AnchorAlign::Right,
-                ) => vt + sh.effect[1],
-                None => v_origin(sh.from_v) + sh.off_v,
             };
             match sh.kind {
                 HeaderShapeKind::Picture => {
@@ -5086,7 +5112,7 @@ pub fn layout(
                         let inner_w = (sh.w - l_ins - r_ins).max(1.0);
                         let inner_h = (sh.h - t_ins - b_ins).max(0.0);
                         let inner_top = page_h - y_top - t_ins;
-                        let (mut ls, mut im, end_y) =
+                        let (mut ls, mut im, end_y, _) =
                             region(&sh.text, inner_top, nums, inner_w, setup);
                         let tail_after = match sh.text.last() {
                             Some(Block::Para(p)) => p.after.max(0.0),
@@ -5128,7 +5154,7 @@ pub fn layout(
         let mut slots = [f32::INFINITY; 3];
         for (slot_i, part) in sec.header_slot.iter().enumerate() {
             if let Some(k) = part.and_then(|k| doc.headers.get(k)) {
-                let (_, _, end_y) = region(
+                let (_, _, end_y, _) = region(
                     k.blocks.as_slice(),
                     setup.height - setup.header_dist,
                     PageNums {
@@ -5141,7 +5167,13 @@ pub fn layout(
                     setup.body_width(),
                     &setup,
                 );
-                slots[slot_i] = end_y;
+                // Word places body text below the header's trailing paragraph
+                // space-after as well as below its last line box.
+                let tail_after = match k.blocks.last() {
+                    Some(Block::Para(p)) => p.after.max(0.0),
+                    _ => 0.0,
+                };
+                slots[slot_i] = end_y - tail_after;
             }
         }
         hdr_bottom.push(slots);
@@ -5172,7 +5204,7 @@ pub fn layout(
             // Like the leading separator, Word keeps the continuation separator off the docGrid.
             p.snap_to_grid = false;
         }
-        let (ls, _, end_y) = region(&cs, 0.0, PageNums::DISABLED, first.body_width(), &first);
+        let (ls, _, end_y, _) = region(&cs, 0.0, PageNums::DISABLED, first.body_width(), &first);
         let base_bottom = (-end_y).max(0.0);
         let first_dy = ls.first().map(|l| -l.baseline).unwrap_or(0.0);
         // `w:continuationSeparator` acts as a default-size mark on the line box.
@@ -5387,6 +5419,8 @@ pub fn layout(
         sec: 0,
         prev_style: None,
         pending_after: 0.0,
+        para_boxes: Vec::new(),
+        track_para_boxes: false,
         links: Links::default(),
         anchors: Vec::new(),
         page_refs: page_refs.clone(),
@@ -5536,7 +5570,7 @@ pub fn layout(
         if let Some(k) =
             sec.and_then(|s| pick(s.header_slot, s.title_pg, p.first_of_sec, p.page_num))
         {
-            let (ls, im, _) = region(
+            let (ls, im, _, para_boxes) = region(
                 doc.headers[k].blocks.as_slice(),
                 setup.height - setup.header_dist,
                 nums,
@@ -5551,7 +5585,18 @@ pub fn layout(
                     p.marks.push(m);
                 }
             }
-            let (sls, sims, sgs) = place_shapes(&doc.headers[k].shapes, &setup, nums, false, 0.0);
+            let para_boxes_page: Vec<(f32, f32)> = para_boxes
+                .iter()
+                .map(|(top, bottom)| (setup.height - *top, setup.height - *bottom))
+                .collect();
+            let (sls, sims, sgs) = place_shapes(
+                &doc.headers[k].shapes,
+                &setup,
+                nums,
+                false,
+                0.0,
+                &para_boxes_page,
+            );
             stats.images += sims.len();
             p.lines.extend(sls);
             p.images.extend(sims);
@@ -5560,7 +5605,7 @@ pub fn layout(
         if let Some(k) =
             sec.and_then(|s| pick(s.footer_slot, s.title_pg, p.first_of_sec, p.page_num))
         {
-            let (mut ls, im, end_y) =
+            let (mut ls, im, end_y, para_boxes) =
                 region(doc.footers[k].blocks.as_slice(), 0.0, nums, pw, &setup);
             // Word anchors the footer paragraph box including its trailing space-after at the
             // footer distance, so that spacing sits below the last line box.
@@ -5583,8 +5628,18 @@ pub fn layout(
                     p.marks.push(m);
                 }
             }
-            let (sls, sims, sgs) =
-                place_shapes(&doc.footers[k].shapes, &setup, nums, true, footer_top_page);
+            let para_boxes_page: Vec<(f32, f32)> = para_boxes
+                .iter()
+                .map(|(top, bottom)| (footer_top_page - *top, footer_top_page - *bottom))
+                .collect();
+            let (sls, sims, sgs) = place_shapes(
+                &doc.footers[k].shapes,
+                &setup,
+                nums,
+                true,
+                footer_top_page,
+                &para_boxes_page,
+            );
             stats.images += sims.len();
             p.lines.extend(sls);
             p.images.extend(sims);
