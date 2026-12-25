@@ -8,7 +8,7 @@
 
 순수 Rust 레이아웃 엔진, TrueType/CFF 서브셋터, PDF 1.7 라이터 — Office, LibreOffice, 브라우저 런타임이 필요 없다.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#빠른-시작) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-915.0%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#빠른-시작) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-916.0%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어**<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream은 **936,960 B(915.0 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
+Ream은 **937,984 B(916.0 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ fn main() {
 
 | 항목 | 실측값 | 측정 기준 |
 |---|---|---|
-| 스트립된 릴리스 바이너리 | 936,960 B (915.0 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
+| 스트립된 릴리스 바이너리 | 937,984 B (916.0 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
 | 직접 / 외부 일반 의존성 크레이트 수 | 4 / 16 | `cargo tree -p ream-core --edges normal`(`ream-core` 자체 제외) |
 | 최대 상주 메모리(`zh-10p`) | 143.5 MB | `zh-10p`에서 예열 4회와 실측 10회 동안의 최대 `PeakWorkingSetSize`(기본 글꼴, 미리 로드한 굵기·기울임 글꼴 포함) |
 | 프로세스 실제 경과 시간(수기 18개 샘플) | 180.8–285.8 ms | 샘플별로 예열 4회 후 실측 10회 실행한 프로세스 실시간 중앙값(프로세스 생성과 종료 포함) |
@@ -284,7 +284,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 | 영역 | 현황 |
 |---|---|
-| 미주(Endnote) | 문서 끝(`docEnd`)과 섹션 끝(`sectEnd`) 배치를 모두 모델링합니다(배치는 `settings.xml`의 `endnotePr/pos`에서, `sectEnd`의 `numFmt`/`numStart`/`numRestart`는 각 섹션의 `sectPr/endnotePr`에서 가져옴). 구분 문단, 넘침 페이지의 `continuationSeparator` 계속 구분 문단, 무관한 기본 문단 스타일이 아닌 미주 문단 스타일 체인을 따르는 `widowControl`을 지원합니다. 미주 표시(`endnoteReference`, `endnoteRef`)의 `w:vertAlign`은 run과 문자 스타일 캐스케이드에서 가져오며, CJK 슬롯의 위 첨자 표시는 반 포인트 단위 50%로 축소됩니다(DengXian 표시는 5.0/5.5 pt로 Word의 5.04/5.52 pt에 대응하고 `c8_contsep_custom` 상대 상승량 차이는 0.05 pt 이내). `endnotes.docx`에서는 Word와 Ream 모두 1페이지이며 단어 Dice는 100%입니다. 마지막 본문 줄 기준선에 대한 미주 첫 줄 오프셋 차이는 0.09 pt, 선 위치 차이는 0.00 pt입니다. 배치·번호·넘침 대상 프로브 21개에서 21/21의 페이지 수가 Word와 일치하고 총 58페이지 모두 페이지별 문자 다중집합 Dice 100.00%를 기록합니다. 남은 차이는 위치 잔차뿐입니다. 사용자 지정 `continuationSeparator`에서 `<w:continuationSeparator/>` 바로 앞의 후행 공백은 선 시작 위치를 최대 2.25 pt 어긋나게 하며(DengXian 공백 진폭 특례), 그리드 스냅 구분 문단 바로 다음의 첫 `w:snapToGrid="0"` 미주는 반줄 간격 결합으로 Word 기준선과 약 1.1 pt 차이가 납니다(인접 미주 간 행 간격 차이는 0.01 pt). |
+| 미주(Endnote) | 문서 끝(`docEnd`)과 섹션 끝(`sectEnd`) 배치를 모두 모델링합니다(배치는 `settings.xml`의 `endnotePr/pos`에서, `sectEnd`의 `numFmt`/`numStart`/`numRestart`는 각 섹션의 `sectPr/endnotePr`에서 가져옴). 구분 문단, 넘침 페이지의 `continuationSeparator` 계속 구분 문단, 무관한 기본 문단 스타일이 아닌 미주 문단 스타일 체인을 따르는 `widowControl`을 지원합니다. 미주 표시(`endnoteReference`, `endnoteRef`)의 `w:vertAlign`은 run과 문자 스타일 캐스케이드에서 가져오며, CJK 슬롯의 위 첨자 표시는 반 포인트 단위 50%로 축소됩니다(DengXian 표시는 5.0/5.5 pt로 Word의 5.04/5.52 pt에 대응하고 `c8_contsep_custom` 상대 상승량 차이는 0.05 pt 이내). `endnotes.docx`에서는 Word와 Ream 모두 1페이지이며 단어 Dice는 100%입니다. 마지막 본문 줄 기준선에 대한 미주 첫 줄 오프셋 차이는 0.07 pt, 선 위치 차이는 0.00 pt입니다. 배치·번호·넘침 대상 프로브 21개에서 21/21의 페이지 수가 Word와 일치하고 총 58페이지 모두 페이지별 문자 다중집합 Dice 100.00%를 기록합니다. 남은 차이는 위치 잔차뿐입니다. 사용자 지정 `continuationSeparator`에서 `<w:continuationSeparator/>` 바로 앞의 후행 공백은 선 시작 위치를 최대 2.25 pt 어긋나게 하며(DengXian 공백 진폭 특례), 그리드 스냅 구분 문단 바로 다음의 첫 `w:snapToGrid="0"` 미주는 반줄 간격 결합으로 Word 기준선과 약 1.1 pt 차이가 납니다(인접 미주 간 행 간격 차이는 0.01 pt). |
 | 자리 표시자 콘텐츠 컨트롤(`w:sdt`) | `w:showingPlcHdr`가 지정된 컨트롤은 저장된 `sdtContent` run을 그대로 그립니다. `55966`에서 Word GUI로 PDF를 저장하면 `<w:br/>`를 포함하고 `PlaceholderText` 스타일이 없는 두 번째 컨트롤 안에 이전 컨트롤의 텍스트가 반복되고 줄 바꿈이 빠집니다(1/1쪽 일치, 문자 일치율 90.98%). |
 | 표 열 너비 | 고정 너비 수기 표(`zh-table`, `zh-table2`)의 세로 테두리는 Word와 0.15 pt 이내로 일치합니다. 호환 모드별 `tblInd`와 `w:jc` 배치로 `bug65649` 100쪽 테두리 편차는 0.18–0.33 pt, 중앙 정렬 표의 바깥 테두리 편차는 0.12 pt 이하입니다. 콘텐츠 기반 자동 맞춤(`tblLayout="auto"`)은 셀 콘텐츠 최소·선호 너비와 `tcW`(`dxa`/`pct`), `tblW`, `tblGrid` 비율을 함께 고려해 열 너비를 계산합니다. 셀 여백이 일치하는 조건에서 73개 자동 레이아웃 프로브 중 67개는 열 테두리 위치가 Word와 1 pt 이내, 70개는 3 pt 이내로 일치하지만 불규칙한 비대칭 병합 그리드나 백분율·자동 너비 충돌이 있는 경우 편차가 더 커질 수 있습니다. |
 | 바닥글 기준선 | 바닥글의 마지막 줄 상자 바닥은 `pgMar.footer`에 정렬됩니다. Word와의 기준선 차이(페이지 상단에서 아래로 y 차이, Ream 빼기 Word)는 `zh-header`와 `zh-header-logo` −0.19 pt, `zh-sections` −0.13~−0.15 pt, `zh-first-even` −0.09 pt입니다. |

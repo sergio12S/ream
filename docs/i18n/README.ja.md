@@ -8,7 +8,7 @@
 
 純 Rust のレイアウトエンジン、TrueType/CFF サブセット化、PDF 1.7 ライター。Office、LibreOffice、ブラウザ実行環境は不要。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#クイックスタート) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-915.0%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#クイックスタート) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-916.0%20KiB-blue)](#計測値) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream は **936,960 B（915.0 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
+Ream は **937,984 B（916.0 KiB）** の単一ストリップ済みバイナリで `.docx` を PDF 1.7 に変換します。コンテナ解析、スタイルカスケード、フォント解決、レイアウト、サブセット化、PDF 出力はすべて `ream-core` にあり、直接依存は **4 クレート**（`zip` は `deflate` のみ有効、`quick-xml`、`ttf-parser`、`miniz_oxide`。通常依存ツリーは外部 16 クレート）です。ワークスペース全体で `unsafe_code = "forbid"` とし、`BTreeSet`/`BTreeMap` の順序付き走査により、同じ入力と同じフォントで繰り返し変換した PDF はバイト単位で一致します。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ fn main() {
 
 | 項目 | 実測値 | 測定条件 |
 |---|---|---|
-| ストリップ済みリリースバイナリ | 936,960 B (915.0 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| ストリップ済みリリースバイナリ | 937,984 B (916.0 KiB) | Windows x86_64 での `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接依存 / 外部クレート数（通常依存） | 4 / 16 | `cargo tree -p ream-core --edges normal`（`ream-core` 自身を除く） |
 | ピーク常駐メモリ（`zh-10p`） | 143.5 MB | `zh-10p` で 4 回のウォームアップと 10 回の測定における最大 `PeakWorkingSetSize`（既定フォント、事前読込した太字・斜体バリアント含む） |
 | プロセスの壁時計時間（手作り 18 サンプル） | 180.8–285.8 ms | 各サンプルについて 4 回のウォームアップ後 10 回実行したプロセスの実時間中央値（起動と終了を含む） |
@@ -284,7 +284,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 | 項目 | 状況 |
 |---|---|
-| 末尾脚注（エンドノート） | 文書末尾（`docEnd`）とセクション末尾（`sectEnd`）の両方に対応します（配置は `settings.xml` の `endnotePr/pos` から、`sectEnd` 時の `numFmt`/`numStart`/`numRestart` は各セクションの `sectPr/endnotePr` から取得）。区切り段落、オーバーフローページの `continuationSeparator` 継続区切り段落、および無関係な既定スタイルではなく末尾脚注段落のスタイル系統に従う `widowControl` を備えます。末尾脚注マーク（`endnoteReference`、`endnoteRef`）の `w:vertAlign` は run と文字スタイルのカスケードから取られ、CJK スロットの上付きマークは半ポイント単位の 50% に縮小されます（DengXian のマークは 5.0/5.5 pt で Word の 5.04/5.52 pt に対応し、`c8_contsep_custom` の相対昇高差は 0.05 pt 以内）。`endnotes.docx` では Word と Ream がともに 1 ページで単語 Dice 100% です。最後の本文行ベースラインからの相対位置は、末尾脚注の先頭行が 0.09 pt、罫線が 0.00 pt ずれています。位置・番号・オーバーフローの対象プローブ 21 件では 21/21 でページ数が Word と一致し、全 58 ページのページ単位の文字多重集合 Dice がすべて 100.00% です。残りは位置のわずかな差のみです。カスタム `continuationSeparator` で `<w:continuationSeparator/>` 直前の末尾スペースがあると罫線開始位置が最大 2.25 pt ずれます（DengXian のスペース送り幅の特例）。グリッド吸着の区切り段落直後の最初の `w:snapToGrid="0"` ノートは半行距結合によりベースラインが約 1.1 pt ずれます（隣接する注記どうしの行ピッチ差は 0.01 pt 以下です）。 |
+| 末尾脚注（エンドノート） | 文書末尾（`docEnd`）とセクション末尾（`sectEnd`）の両方に対応します（配置は `settings.xml` の `endnotePr/pos` から、`sectEnd` 時の `numFmt`/`numStart`/`numRestart` は各セクションの `sectPr/endnotePr` から取得）。区切り段落、オーバーフローページの `continuationSeparator` 継続区切り段落、および無関係な既定スタイルではなく末尾脚注段落のスタイル系統に従う `widowControl` を備えます。末尾脚注マーク（`endnoteReference`、`endnoteRef`）の `w:vertAlign` は run と文字スタイルのカスケードから取られ、CJK スロットの上付きマークは半ポイント単位の 50% に縮小されます（DengXian のマークは 5.0/5.5 pt で Word の 5.04/5.52 pt に対応し、`c8_contsep_custom` の相対昇高差は 0.05 pt 以内）。`endnotes.docx` では Word と Ream がともに 1 ページで単語 Dice 100% です。最後の本文行ベースラインからの相対位置は、末尾脚注の先頭行が 0.07 pt、罫線が 0.00 pt ずれています。位置・番号・オーバーフローの対象プローブ 21 件では 21/21 でページ数が Word と一致し、全 58 ページのページ単位の文字多重集合 Dice がすべて 100.00% です。残りは位置のわずかな差のみです。カスタム `continuationSeparator` で `<w:continuationSeparator/>` 直前の末尾スペースがあると罫線開始位置が最大 2.25 pt ずれます（DengXian のスペース送り幅の特例）。グリッド吸着の区切り段落直後の最初の `w:snapToGrid="0"` ノートは半行距結合によりベースラインが約 1.1 pt ずれます（隣接する注記どうしの行ピッチ差は 0.01 pt 以下です）。 |
 | プレースホルダーコンテンツコントロール（`w:sdt`） | `w:showingPlcHdr` が付いたコントロールは保存された `sdtContent` の run を描画します。`55966` では、Word の GUI からの PDF エクスポート時に、`<w:br/>` を含み `PlaceholderText` スタイルを持たない 2 つ目のコントロール内で直前のコントロールの文字列が繰り返され、改行が省略されます（1/1 ページ一致、文字重複率 90.98%）。 |
 | 表の列幅 | 固コンテンツベースの自動調整（`tblLayout="auto"`）は、セル内容の最小幅・推奨幅に加えて `tcW`（`dxa`/`pct`）、`tblW` と `tblGrid` の比率から列幅を求めます。セル余白が一致する条件では 73 組の自動レイアウトプローブのうち 67 組で列罫線位置が Word と 1 pt 以内、70 組で 3 pt 以内に収まりますが、不規則な非対称の結合セル格子やパーセント指定と自動幅の混在ではさらに差が出る場合があります。 |
 | フッターのベースライン | フッターの最終行ボックス下端は `pgMar.footer` に配置されます。Word との基線差（ページ上端から下向きの y 差、Ream 引く Word）は、`zh-header` と `zh-header-logo` が −0.19 pt、`zh-sections` が −0.13～−0.15 pt、`zh-first-even` が −0.09 pt です。 |

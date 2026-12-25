@@ -1280,6 +1280,8 @@ struct Ctx {
     base_lh: Vec<f32>,
     /// Line spacing of the current paragraph, resolved per line against that line's font metrics.
     spacing: Spacing,
+    /// Paragraph-mark font size used to size a line that contains only whitespace glyphs.
+    para_pt: f32,
     images: Vec<PlacedImage>,
     stats: Stats,
     /// Default tab interval from `settings.xml`.
@@ -1685,13 +1687,16 @@ impl Ctx {
     /// `baseline + g.rise`, so each positioned glyph's half-leading font box shifts by its
     /// visual rise `g.rise` there while plain font boxes stay centered on `baseline`.
     fn pos_envelope(&self, glyphs: &[Glyph]) -> Option<(f32, f32, f32)> {
-        if !glyphs.iter().any(|g| g.pos_rise != 0.0) {
+        if !glyphs
+            .iter()
+            .any(|g| !g.ch.is_whitespace() && g.pos_rise != 0.0)
+        {
             return None;
         }
         let mut font_lh = 0.0f32;
         let mut up = 0.0f32;
         let mut down = 0.0f32;
-        for g in glyphs {
+        for g in glyphs.iter().filter(|g| !g.ch.is_whitespace()) {
             let s = g.slot as usize;
             let rlh = g.size * self.base_lh.get(s).copied().unwrap_or(1.0);
             let rasc = g.size * self.ascent.get(s).copied().unwrap_or(0.75);
@@ -1723,21 +1728,24 @@ impl Ctx {
         let mut font_lh = 0.0f32;
         let mut ascent = 0.0f32;
         let mut descent = 0.0f32;
-        for g in &line.glyphs {
+        // Word sizes a line box from non-whitespace runs: a space in a larger font does not
+        // stretch the line height or push the baseline off the surrounding text.
+        for g in line.glyphs.iter().filter(|g| !g.ch.is_whitespace()) {
             let s = g.slot as usize;
             font_lh = font_lh.max(g.size * self.base_lh.get(s).copied().unwrap_or(1.0));
             ascent = ascent.max(g.size * self.ascent.get(s).copied().unwrap_or(0.75));
             descent = descent.max(g.size * self.descent.get(s).copied().unwrap_or(0.2));
         }
-        let fallback_slot = line
-            .glyphs
-            .first()
-            .map(|g| g.slot as usize)
-            .unwrap_or(slot_hint);
+        let fallback_slot = slot_hint;
         if font_lh <= 0.0 {
-            font_lh = size * self.base_lh.get(fallback_slot).copied().unwrap_or(1.0);
-            ascent = size * self.ascent.get(fallback_slot).copied().unwrap_or(0.75);
-            descent = size * self.descent.get(fallback_slot).copied().unwrap_or(0.2);
+            let (fsz, fslot) = if line.glyphs.is_empty() {
+                (size, fallback_slot)
+            } else {
+                (self.para_pt, line.glyphs[0].slot as usize)
+            };
+            font_lh = fsz * self.base_lh.get(fslot).copied().unwrap_or(1.0);
+            ascent = fsz * self.ascent.get(fslot).copied().unwrap_or(0.75);
+            descent = fsz * self.descent.get(fslot).copied().unwrap_or(0.2);
         }
         let on_grid = self.setup.grid.is_some() && !matches!(self.spacing, Spacing::Ungridded(_));
         let pos_env = if img_h > 0.0 || matches!(self.spacing, Spacing::Fixed(_)) {
@@ -3987,6 +3995,12 @@ fn layout_blocks(
                     .fold(default_pt, f32::max);
                 // Line height depends only on font metrics and `w:spacing`; docGrid linePitch stays out.
                 ctx.spacing = para_spacing(p);
+                ctx.para_pt = p
+                    .mark
+                    .size_hp
+                    .or(p.para_rpr.size_hp)
+                    .map(|v| v as f32 / 2.0)
+                    .unwrap_or(default_pt);
                 // `w:contextualSpacing` suppresses space-before only between same-style paragraphs; space-after still applies.
                 // Word keeps space-before at the top of the document and after page or section breaks; a paragraph
                 // pushed to a fresh page by flow loses it, which `take == 0` below already does.
@@ -4466,6 +4480,7 @@ pub fn layout(
             body_w: pw,
             base_lh: base_lh.clone(),
             spacing: Spacing::Auto,
+            para_pt: default_pt,
             stats: Stats::default(),
             default_tab: doc.default_tab,
             compat_mode: doc.compat_mode,
@@ -4636,6 +4651,7 @@ pub fn layout(
         body_w: first.body_width(),
         base_lh: base_lh.clone(),
         spacing: Spacing::Auto,
+        para_pt: default_pt,
         images: Vec::new(),
         stats: Stats {
             pages: 0,

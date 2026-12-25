@@ -475,11 +475,45 @@ fn collect_fonts(doc: &Doc, defaults: &Format, out: &mut BTreeSet<String>) {
         }
     }
     for blocks in doc.footnotes.values() {
-        for b in blocks {
-            let Block::Para(p) = b else { continue };
+        visit_block_paras(blocks, &mut |p| {
             for r in &p.runs {
                 take(&r.format);
             }
+        });
+    }
+    visit_block_paras(&doc.endnote_sep, &mut |p| {
+        for r in &p.runs {
+            take(&r.format);
+        }
+    });
+    visit_block_paras(&doc.endnote_cont_sep, &mut |p| {
+        for r in &p.runs {
+            take(&r.format);
+        }
+    });
+    for blocks in doc.endnotes.values() {
+        visit_block_paras(blocks, &mut |p| {
+            for r in &p.runs {
+                take(&r.format);
+            }
+        });
+    }
+}
+
+fn visit_block_paras(blocks: &[Block], f: &mut dyn FnMut(&Paragraph)) {
+    for b in blocks {
+        match b {
+            Block::Para(p) => f(p),
+            Block::Table(t) => {
+                for row in &t.row_items {
+                    for cell in &row.cells {
+                        for p in &cell.paras {
+                            f(p);
+                        }
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -508,11 +542,12 @@ fn collect_chars(doc: &Doc, out: &mut BTreeSet<char>) {
         }
     }
     for blocks in doc.footnotes.values() {
-        for b in blocks {
-            if let Block::Para(p) = b {
-                take(p);
-            }
-        }
+        visit_block_paras(blocks, &mut take);
+    }
+    visit_block_paras(&doc.endnote_sep, &mut take);
+    visit_block_paras(&doc.endnote_cont_sep, &mut take);
+    for blocks in doc.endnotes.values() {
+        visit_block_paras(blocks, &mut take);
     }
 }
 
@@ -697,5 +732,70 @@ impl Stats {
         self.sizes.extend(o.sizes.iter().copied());
         self.colors.extend(o.colors.iter().copied());
         self.styles_used.extend(o.styles_used.iter().cloned());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{collect_chars, collect_fonts};
+    use crate::doc::{parse_document_full, parse_endnotes};
+    use crate::model::Format;
+    use crate::styles::parse_styles;
+    use crate::theme::Theme;
+    use std::collections::{BTreeSet, HashMap};
+
+    #[test]
+    fn endnote_parts_contribute_fonts_and_characters() {
+        let theme = Theme::default();
+        let styles = parse_styles(
+            r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>"#,
+            &theme,
+        );
+        let doc_xml = r#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:endnoteReference w:id="5"/></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>"#;
+        let mut doc = parse_document_full(
+            doc_xml,
+            &styles,
+            &theme,
+            &HashMap::new(),
+            &HashMap::new(),
+            None,
+        );
+        assert!(doc.endnote_marks.contains_key(&5));
+        let en_xml = r#"<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:endnote w:type="separator" w:id="-1"><w:p><w:r><w:rPr><w:rFonts w:ascii="EndSepLatin"/></w:rPr><w:t>sepmark</w:t></w:r></w:p></w:endnote>
+<w:endnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:rPr><w:rFonts w:ascii="EndContLatin"/></w:rPr><w:t>contmark</w:t></w:r></w:p></w:endnote>
+<w:endnote w:id="5"><w:p><w:r><w:rPr><w:rFonts w:ascii="EndMarkLatin" w:hAnsi="EndMarkLatin"/><w:sz w:val="20"/><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteRef/></w:r><w:r><w:rPr><w:rFonts w:ascii="EndBodyLatin" w:eastAsia="EndHanEA"/></w:rPr><w:t xml:space="preserve"> Zebra尾注</w:t></w:r></w:p></w:endnote>
+</w:endnotes>"#;
+        let (sep, cont, notes) = parse_endnotes(
+            en_xml,
+            &styles,
+            &theme,
+            &HashMap::new(),
+            &HashMap::new(),
+            &doc.endnote_marks,
+        );
+        doc.endnote_sep = sep;
+        doc.endnote_cont_sep = cont;
+        doc.endnotes = notes;
+
+        let mut names = BTreeSet::new();
+        collect_fonts(&doc, &Format::default(), &mut names);
+        for expected in [
+            "EndSepLatin",
+            "EndContLatin",
+            "EndMarkLatin",
+            "EndBodyLatin",
+            "EndHanEA",
+        ] {
+            assert!(
+                names.contains(expected),
+                "missing font {expected}: {names:?}"
+            );
+        }
+        let mut chars = BTreeSet::new();
+        collect_chars(&doc, &mut chars);
+        for c in ['尾', '注', 'Z', 's', 'm'] {
+            assert!(chars.contains(&c), "missing character {c}");
+        }
     }
 }

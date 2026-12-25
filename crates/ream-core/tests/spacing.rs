@@ -365,3 +365,65 @@ fn contextual_spacing_between_default_style_paragraphs_clears_after_and_before()
         "without contextualSpacing max(12pt after, 6pt before) = 12pt on top of 20pt line: pitch {plain}"
     );
 }
+
+#[test]
+fn larger_whitespace_runs_do_not_stretch_line_boxes() {
+    let Some(font) = common::font_path() else {
+        return;
+    };
+    let dir = std::env::temp_dir().join("ream-spacing-ws-linebox");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let r10 = |t: &str| {
+        format!(
+            r#"<w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">{t}</w:t></w:r>"#
+        )
+    };
+    let sp18 = r#"<w:r><w:rPr><w:sz w:val="36"/></w:rPr><w:t xml:space="preserve"> </w:t></w:r>"#;
+    let p = |inner: String| {
+        format!(
+            r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>{inner}</w:p>"#
+        )
+    };
+    let body = format!(
+        "{}{}{}{}{}{}{}{}",
+        p(r10("alpha")),
+        p(r10("beta")),
+        p(r10("A") + sp18 + &r10("B")),
+        p(r10("gamma")),
+        p(r10("tail") + sp18),
+        p(r10("end")),
+        p(sp18.to_string()),
+        p(r10("last")),
+    );
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>"#
+    );
+    let docx = dir.join("ws_linebox.docx");
+    write_fixture(&docx, &xml).expect("fixture");
+    let parsed = ream_core::parse_file(&docx).expect("parse");
+    let set = ream_core::font::FontSet::new(&font).expect("font");
+    let (lay, _) =
+        ream_core::layout::layout(&parsed.doc, &set, &HashMap::new(), 10.5, &HashMap::new());
+    let _ = std::fs::remove_file(&docx);
+    assert_eq!(lay.pages.len(), 1);
+    let b: Vec<f32> = lay.pages[0].lines.iter().map(|l| l.baseline).collect();
+    assert_eq!(b.len(), 8, "each paragraph fits on one line");
+
+    let base_pitch = b[0] - b[1];
+    for (label, pitch) in [
+        ("before inner space", b[1] - b[2]),
+        ("after inner 18pt space", b[2] - b[3]),
+        ("after trailing 18pt space", b[4] - b[5]),
+    ] {
+        assert!(
+            (pitch - base_pitch).abs() < 0.03,
+            "{label}: pitch {pitch} differs from plain 10pt pitch {base_pitch}"
+        );
+    }
+    // A line holding only an 18pt space falls back to paragraph size rather than 18pt metrics.
+    let two_spans = b[5] - b[7];
+    assert!(
+        (two_spans - 2.0 * base_pitch).abs() < 3.0,
+        "space-only line inflated across two baselines: {two_spans} vs base {base_pitch}"
+    );
+}

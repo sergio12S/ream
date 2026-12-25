@@ -8,7 +8,7 @@
 
 纯 Rust 排版引擎、TrueType/CFF 子集化器与 PDF 1.7 写出器，不依赖 Office、LibreOffice 或浏览器运行时。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速开始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-915.0%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速开始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-916.0%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream 以 **936,960 B（915.0 KiB）** 的单个精简二进制将 `.docx` 转换为 PDF 1.7。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
+Ream 以 **937,984 B（916.0 KiB）** 的单个精简二进制将 `.docx` 转换为 PDF 1.7。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -179,7 +179,7 @@ fn main() {
 
 | 指标 | 实测值 | 测量口径 |
 |---|---|---|
-| 剥离后的发布二进制 | 936,960 B (915.0 KiB) | Windows x86_64 上 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| 剥离后的发布二进制 | 937,984 B (916.0 KiB) | Windows x86_64 上 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接 / 外部常规依赖 crate 数 | 4 / 16 | `cargo tree -p ream-core --edges normal`（不含 `ream-core` 自身） |
 | 峰值常驻内存（`zh-10p`） | 143.5 MB | `zh-10p` 经 4 次预热与 10 次实测的最大 `PeakWorkingSetSize`（默认字体，含预加载粗斜体变体字形面） |
 | 进程墙钟耗时（18 份手工样本） | 180.8–285.8 ms | 每个样本 4 次预热后 10 次运行的进程墙钟时间中位数（含进程创建与退出） |
@@ -284,7 +284,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 | 范围 | 现状 |
 |---|---|
-| 尾注 | 已建模文档末（`docEnd`）与节末（`sectEnd`）两种位置（位置取自 `settings.xml` 的 `endnotePr/pos`；`sectEnd` 时编号 `numFmt`/`numStart`/`numRestart` 取各节 `sectPr/endnotePr`），支持分隔段、跨页溢出页的 `continuationSeparator` 续排分隔段，尾注孤行控制取尾注段落自身样式链而非无关的默认段落样式。尾注标号（`endnoteReference`、`endnoteRef`）的 `w:vertAlign` 取自 run 与字符样式级联，CJK 字面孔槽上的上标标号按半整磅 50% 缩放（等线标号实测 5.0/5.5 pt，Word 为 5.04/5.52 pt，`c8_contsep_custom` 上相对升幅差在 0.05 pt 内）。`endnotes.docx` 实测 Word 与 Ream 均输出 1 页且词级 Dice 为 100%；相对最后正文行基线的尾注首行偏移差 0.09 pt，分隔线位置差 0.00 pt。21 组针对性位置、编号与溢出探针的页数 21/21 与 Word 一致，共 58 页的逐页字符多重集 Dice 全部为 100.00%。剩余差距均为位置类残差：自定义 `continuationSeparator` 中紧跟 `<w:continuationSeparator/>` 前的尾随空格使横线起点与 Word 最多相差 2.25 pt（等线字体空格步进特例）；紧邻吸网格分隔段的第一个 `w:snapToGrid="0"` 尾注因半行距耦合与 Word 基线相差约 1.1 pt（相邻尾注之间的行距差仅 0.01 pt）。 |
+| 尾注 | 已建模文档末（`docEnd`）与节末（`sectEnd`）两种位置（位置取自 `settings.xml` 的 `endnotePr/pos`；`sectEnd` 时编号 `numFmt`/`numStart`/`numRestart` 取各节 `sectPr/endnotePr`），支持分隔段、跨页溢出页的 `continuationSeparator` 续排分隔段，尾注孤行控制取尾注段落自身样式链而非无关的默认段落样式。尾注标号（`endnoteReference`、`endnoteRef`）的 `w:vertAlign` 取自 run 与字符样式级联，CJK 字面孔槽上的上标标号按半整磅 50% 缩放（等线标号实测 5.0/5.5 pt，Word 为 5.04/5.52 pt，`c8_contsep_custom` 上相对升幅差在 0.05 pt 内）。`endnotes.docx` 实测 Word 与 Ream 均输出 1 页且词级 Dice 为 100%；相对最后正文行基线的尾注首行偏移差 0.07 pt，分隔线位置差 0.00 pt。21 组针对性位置、编号与溢出探针的页数 21/21 与 Word 一致，共 58 页的逐页字符多重集 Dice 全部为 100.00%。剩余差距均为位置类残差：自定义 `continuationSeparator` 中紧跟 `<w:continuationSeparator/>` 前的尾随空格使横线起点与 Word 最多相差 2.25 pt（等线字体空格步进特例）；紧邻吸网格分隔段的第一个 `w:snapToGrid="0"` 尾注因半行距耦合与 Word 基线相差约 1.1 pt（相邻尾注之间的行距差仅 0.01 pt）。 |
 | 占位内容控件（`w:sdt`） | 带 `w:showingPlcHdr` 的控件按存储的 `sdtContent` run 渲染。在 `55966` 上，Word GUI 导出 PDF 时会在第二个控件（含 `<w:br/>` 且无 `PlaceholderText` 字符样式）内重复前一个控件的文本并丢掉换行，而不是绘制存储的第二行文本（1/1 页数一致，字符重合率 90.98%）。 |
 | 表格列宽 | 固基于内容的自动适应（`tblLayout="auto"`）综合单元格内容最小宽与首选宽、`tcW`（`dxa`/`pct`）、`tblW` 及 `tblGrid` 比例解析列宽；在单元格内边距一致的探针上，73 组自动布局探针中有 67 组列边框位置与 Word 相差不超过 1 pt、70 组不超过 3 pt，不规则非对称跨列网格或百分比与自动宽度混合冲突时仍可能存在更大偏差。 |
 | 页脚基线 | 页脚末行线盒底对齐 `pgMar.footer`；与 Word 的页脚基线差（页顶向下 y 差，Ream 减 Word）为：`zh-header` 与 `zh-header-logo` −0.19 pt，`zh-sections` −0.13 至 −0.15 pt，`zh-first-even` −0.09 pt。 |
