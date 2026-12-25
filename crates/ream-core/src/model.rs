@@ -49,6 +49,8 @@ pub struct Format {
     pub vert: Option<Vert>,
     /// w:position in half-points: positive raises text off the baseline, size unchanged.
     pub position: Option<i32>,
+    /// `w:kern` minimum font size for pair kerning in half-points. Absent or `0` disables kerning.
+    pub kern_hp: Option<u16>,
 }
 
 impl Format {
@@ -76,6 +78,16 @@ impl Format {
         ov!(color);
         ov!(vert);
         ov!(position);
+        ov!(kern_hp);
+    }
+
+    /// Whether pair kerning applies at `size_pt` under `w:kern`: a positive `w:val` sets the
+    /// minimum font size in half-points, while unset `w:kern` and `w:val="0"` leave it off.
+    pub fn kern_enabled(&self, size_pt: f32) -> bool {
+        match self.kern_hp {
+            Some(k) if k > 0 => size_pt * 2.0 + 1e-3 >= k as f32,
+            _ => false,
+        }
     }
 }
 

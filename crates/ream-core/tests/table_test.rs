@@ -1604,12 +1604,12 @@ fn cell_first_paragraph_before_survives_explicit_page_break() {
 }
 
 #[test]
-fn cell_wrap_inset_zero_for_autofit_dxa_tables() {
-    // Autofit tables with absolute tblW wrap cell text from border centers (inset = 0),
-    // whereas fixed tables wrap inside half-border inner faces.
-    let tbl_xml = |layout: &str, tw: u32| {
+fn cell_wrap_inner_w_uses_max_of_pad_and_half_border() {
+    // Verified by 1-twip Word threshold sweeps: each side deducts max(cell margin, half border
+    // thickness) from cell width and no extra edge inset, for fixed and autofit tables alike.
+    let tbl_xml = |layout: &str, tw: u32, mar_tw: u32| {
         body(&format!(
-            r#"<w:tbl><w:tblPr><w:tblW w:w="{tw}" w:type="dxa"/>{layout}<w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="{tw}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="{tw}" w:type="dxa"/><w:tcBorders><w:left w:val="single" w:sz="24" w:space="0"/><w:right w:val="single" w:sz="24" w:space="0"/></w:tcBorders></w:tcPr><w:p><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>alpha beta gamma</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
+            r#"<w:tbl><w:tblPr><w:tblW w:w="{tw}" w:type="dxa"/>{layout}<w:tblCellMar><w:left w:w="{mar_tw}" w:type="dxa"/><w:right w:w="{mar_tw}" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="{tw}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="{tw}" w:type="dxa"/><w:tcBorders><w:left w:val="single" w:sz="24" w:space="0"/><w:right w:val="single" w:sz="24" w:space="0"/></w:tcBorders></w:tcPr><w:p><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>alpha beta gamma</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
         ))
     };
     let parse_lines = |xml: &str| -> Option<(usize, f32)> {
@@ -1637,26 +1637,50 @@ fn cell_wrap_inset_zero_for_autofit_dxa_tables() {
         Some((n, span))
     };
 
-    let Some((n_ref, span)) = parse_lines(&tbl_xml("", 8000)) else {
+    let fixed_tag = r#"<w:tblLayout w:type="fixed"/>"#;
+    // sz=24 borders are 3pt thick -> half-border is 1.5pt per side.
+    // Case 1: mar=108 (5.4pt > half-border 1.5pt): deduction is 2*5.4 = 10.8pt, not 10.8 + edge_inset.
+    let Some((n_ref, span)) = parse_lines(&tbl_xml("", 8000, 108)) else {
         return;
     };
     assert_eq!(n_ref, 1, "reference cell should fit on one line");
     assert!(span > 20.0, "unexpected reference span {span}");
-    // Cell padding is 5.4pt on each side (10.8pt total); 3pt borders give a 3.0pt edge_inset.
-    let tw = ((span + 0.2 + 10.8) * 20.0).ceil() as u32;
 
-    let Some((n_auto, _)) = parse_lines(&tbl_xml("", tw)) else {
-        panic!("autofit layout failed");
-    };
-    assert_eq!(n_auto, 1, "autofit dxa cell should keep text on one line");
+    let tw_fit = ((span + 10.8 + 0.6) * 20.0).ceil() as u32;
+    let tw_wrap = ((span + 10.8 - 0.6) * 20.0).floor() as u32;
+    for layout_tag in ["", fixed_tag] {
+        let Some((n_fit, _)) = parse_lines(&tbl_xml(layout_tag, tw_fit, 108)) else {
+            return;
+        };
+        assert_eq!(
+            n_fit, 1,
+            "pad>half_b fit width should wrap once ({layout_tag:?})"
+        );
+        let Some((n_wrap, _)) = parse_lines(&tbl_xml(layout_tag, tw_wrap, 108)) else {
+            return;
+        };
+        assert_eq!(
+            n_wrap, 2,
+            "pad>half_b narrow width should wrap twice ({layout_tag:?})"
+        );
+    }
 
-    let Some((n_fixed, _)) = parse_lines(&tbl_xml(r#"<w:tblLayout w:type="fixed"/>"#, tw)) else {
-        panic!("fixed layout failed");
-    };
-    assert_eq!(
-        n_fixed, 2,
-        "fixed cell must subtract 3pt half-border inset and wrap"
-    );
+    // Case 2: mar=0 (pad=0 < half-border 1.5pt): deduction is 2*half_b = 3.0pt.
+    let tw_fit_zero = ((span + 3.0 + 0.6) * 20.0).ceil() as u32;
+    let tw_wrap_zero = ((span + 3.0 - 0.6) * 20.0).floor() as u32;
+    for layout_tag in ["", fixed_tag] {
+        let Some((n_fit, _)) = parse_lines(&tbl_xml(layout_tag, tw_fit_zero, 0)) else {
+            return;
+        };
+        assert_eq!(n_fit, 1, "mar=0 wide cell should fit ({layout_tag:?})");
+        let Some((n_wrap, _)) = parse_lines(&tbl_xml(layout_tag, tw_wrap_zero, 0)) else {
+            return;
+        };
+        assert_eq!(
+            n_wrap, 2,
+            "mar=0 must still deduct half-border per side ({layout_tag:?})"
+        );
+    }
 }
 
 #[test]

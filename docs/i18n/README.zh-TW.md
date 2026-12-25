@@ -8,7 +8,7 @@
 
 純 Rust 排版引擎、TrueType/CFF 子集化器與 PDF 1.7 寫出器，不依賴 Office、LibreOffice 或瀏覽器執行環境。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速開始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-856.5%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速開始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-915.0%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream 以 **877,056 B（856.5 KiB）** 的單一精簡二進位檔將 `.docx` 轉換為 PDF 1.7。容器解析、樣式層疊、字型解析、排版、子集化與 PDF 寫出皆位於 `ream-core`，僅連結 **4 個直接依賴**（`zip` 僅啟用 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依賴樹共 16 個外部 crate）。全工作區 `unsafe_code = "forbid"`，搭配 `BTreeSet`/`BTreeMap` 有序迭代，相同輸入與相同字型檔重複轉換會產生逐位元組相同的 PDF。
+Ream 以 **936,960 B（915.0 KiB）** 的單一精簡二進位檔將 `.docx` 轉換為 PDF 1.7。容器解析、樣式層疊、字型解析、排版、子集化與 PDF 寫出皆位於 `ream-core`，僅連結 **4 個直接依賴**（`zip` 僅啟用 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依賴樹共 16 個外部 crate）。全工作區 `unsafe_code = "forbid"`，搭配 `BTreeSet`/`BTreeMap` 有序迭代，相同輸入與相同字型檔重複轉換會產生逐位元組相同的 PDF。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -31,8 +31,8 @@ Ream 以 **877,056 B（856.5 KiB）** 的單一精簡二進位檔將 `.docx` 轉
 |---|---|
 | 文件結構 | 多節文件，每節獨立的頁面尺寸、頁邊界與方向（`sectPr`）；`docDefaults` 以及沿 `basedOn` 繼承的段落、字元與表格樣式。 `keepNext` 鏈在未開始鏈首於目前頁排不下整鏈時整體移至次頁，並保持與末列帶 `keepNext` 表格的鏈連接。 段落內部的強制分頁符號（`w:br` 分頁類型）會精確在分頁符號位置拆分文字，`w:contextualSpacing` 同樣適用於使用預設樣式的段落之間。 |
 | 字元樣式 | 字級、`w:color`（`auto` 截斷樣式顏色繼承）、粗體、斜體、`w:caps`、底線與刪除線，涵蓋拉丁、CJK 與多文字 run。顏色套用至字形填滿、合成粗體描邊與裝飾線；有真粗/斜體字型檔時優先使用，缺少時回退 PDF 描邊與斜切。`w:vertAlign` 上下標按實際繪製的字面孔槽縮放：Latin 槽位取 65% 半磅取整、上標升幅為 `base - size`；CJK 槽位（含 `'中'` 字形覆蓋的等線、宋體等字體）取整數字號一半的半磅字號（下限 2 pt），上標升幅等於縮放後字號、下標降幅為 `(round(base / 8) × 0.5).max(0.5)`，純 `vertAlign` 不撐大行盒。`w:position`（半磅單位，正值上移）按 `val/2` pt 平移基線且字號不變（與 `vertAlign` 升幅疊加，支援直接 `rPr`、段落標記 `rPr`、字元樣式與 `0` 覆蓋）。正文與表格儲存格中含位移 run 的行統一按普通字形半行距盒與位移字形平移盒的包絡建行高：非網格 `auto` 增加 `(up + down - font_lh).max(0)`，`atLeast` 取 `max(spaced_min, up + down)`，`multiple` 在倍乘行高上只加一次包絡增量，吸格線行將 `up + down` 向上取整到格線行距整數倍，分頁容納判定使用文字實際佔據底部。`lineRule="exact"` 保持固定行盒高 `H`、不吸 `docGrid` 格線（與 `w:snapToGrid` 無關），正文、頁首、頁尾與表格儲存格的普通基線均位於行盒頂下方 `0.8 × H` 處，位移字形在此基礎上按 `rise` 平移。 |
-| 文字排印與文字系統 | 按字元分槽選擇中西文字型、`rFonts` 與 `theme1.xml` `fontScheme`（含 `themeFontLang` 腳本字型）、東亞避頭點禁則、`autoSpaceDE`/`autoSpaceDN` 的 1/4 em 中西文間距。 |
-| 表格 | 表格樣式 `pPr` 間距級聯、依 `tblLook` 選取的 `tblStylePr` 條件字元格式與儲存格底紋（`wholeTable`、列/欄條帶、首尾列與首尾欄、四角儲存格），以及 `gridSpan`、`vMerge`、含 `nil` 的逐邊 `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit` 與 `tblHeader` 跨頁重複標題列。表格 `tblInd` 定位依 `settings.xml` 的 `compatibilityMode` 區分基準（15 及以後相對外框，14 及更早相對首格文字），並支援 `w:tblPr/w:jc` 水平對齊（`left`、`center`、`right`）。 欄寬遵循 `w:tblLayout`：`fixed` 採用 `tcW` 與 `tblGrid` 幾何，`auto` 綜合儲存格內容最小寬與首選寬、`tcW`、`tblW`、`tblGrid` 及跨欄儲存格平衡分配。 |
+| 文字排印與文字系統 | 按字元分槽選擇中西文字型、`rFonts` 與 `theme1.xml` `fontScheme`（含 `themeFontLang` 腳本字型）、東亞避頭點禁則、`autoSpaceDE`/`autoSpaceDN` 的 1/4 em 中西文間距。 字偶距調整（kerning）在設定 `<w:kern w:val="..."/>` 且 run 半磅字級不小於 `w:val` 時啟用水平 TrueType `kern` format 0 子表（未設定 `w:kern` 或 `w:val` 為 0 時不啟用）。 |
+| 表格 | 表格樣式 `pPr` 間距級聯、依 `tblLook` 選取的 `tblStylePr` 條件字元格式與儲存格底紋（`wholeTable`、列/欄條帶、首尾列與首尾欄、四角儲存格），以及 `gridSpan`、`vMerge`、含 `nil` 的逐邊 `tcBorders`、`tcMar`/`tblCellMar`、`trHeight`（`atLeast`/`exact`）、`cantSplit` 與 `tblHeader` 跨頁重複標題列。表格 `tblInd` 定位依 `settings.xml` 的 `compatibilityMode` 區分基準（15 及以後相對外框，14 及更早相對首格文字），並支援 `w:tblPr/w:jc` 水平對齊（`left`、`center`、`right`）。 欄寬遵循 `w:tblLayout`：`fixed` 採用 `tcW` 與 `tblGrid` 幾何，`auto` 綜合儲存格內容最小寬與首選寬、`tcW`、`tblW`、`tblGrid` 及跨欄儲存格平衡分配。 儲存格文字按格寬扣除 `max(左內邊距, 左半框線寬)`、`max(右內邊距, 右半框線寬)` 及段落左右縮排後的內寬折行，兩端對齊的儲存格列空格壓縮下限為自然寬度的 75%。 |
 | 清單與編號 | `word/numbering.xml` 的 `abstractNum`/`num` 層級、`lvlOverride` 合併、`w:numPr` 標籤範本、縮排與 `suff` 分隔符；支援 `decimal`、`decimalZero`、大小寫 `Letter`、大小寫 `Roman` 與 `ordinal` 格式。 |
 | 間距與分頁 | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）格線對齊與段落級 `w:snapToGrid` 開關、寡行控制、`w:keepNext` 與 `w:keepLines` 分頁、同頁相鄰段落 `max(after, before)`、左/中/右/左右對齊、定位點與導前字元。 缺省的 `w:after` 與 `w:line` 在存在 `pPrDefault` 時按其種子預設（段後 0 pt、單倍行距）播種，缺省 `pPrDefault` 時按內建 8 pt 段後與 `line="278"` 自動行距播種；未定義或非段落類型的 `w:pStyle` 回退到預設段落樣式。級聯後仍缺 `w:sz` 或 `w:rFonts` 時，預設值取決於 `w:rPrDefault`：存在 `w:rPrDefault` 時預設字號 10 pt、西文字型 Times New Roman；不存在時預設字號 11 pt、西文字型取佈景主題次要西文字型（無主題時為等線），東亞文字回退到佈景主題東亞字型對應或等線。 兩端對齊列出現輕微整詞超寬時按比例小幅度壓縮空格而非提前折列，跨頁表格列切片在儲存格段落內套用孤行/寡行控制。 |
 | 頁首頁尾與欄位 | 預設、首頁、奇偶頁頁首頁尾（`titlePg`、`evenAndOddHeaders`），正文或表格儲存格內引用的註腳排在參照頁底部，尾註區（`endnotes.xml`）支援文件末或節末位置（`docEnd`/`sectEnd`）、節級 `endnotePr` 的 `numFmt`/`numStart`/`numRestart` 以及跨頁續排分隔段，以及 `PAGE`、`NUMPAGES`、`PAGEREF` 欄位。腳註與尾註標號（`footnoteReference`、`footnoteRef`、`endnoteReference`、`endnoteRef`）的 `w:vertAlign` 取自 run 與字元樣式級聯而非強制上標，未透過 `rStyle`（如 `FootnoteReference`/`EndnoteReference`）或直接 `vertAlign` 宣告上標的標號按 run 自身字號排在註文同一基線上。 相鄰註腳之間按前一則註腳末段的 `after` 與後一則註腳首段的 `before` 取 `max(after, before)` 分隔，且末則註腳的段後 `after` 計入底對齊註腳區塊高度。 當 `endnotes.xml` 缺少分隔段時，合成的預設分隔段行盒按級聯預設字號（`defaults.size_hp`：有 `rPrDefault` 時 10 pt、無 `rPrDefault` 時 11 pt）定高，而非正文預設段落字號。 |
@@ -179,7 +179,7 @@ fn main() {
 
 | 指標 | 實測值 | 測量口徑 |
 |---|---|---|
-| 精簡後的發布二進位檔 | 877,056 B (856.5 KiB) | Windows x86_64 上的 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| 精簡後的發布二進位檔 | 936,960 B (915.0 KiB) | Windows x86_64 上的 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
 | 直接 / 外部常規依賴 crate 數 | 4 / 16 | `cargo tree -p ream-core --edges normal`（不含 `ream-core` 本身） |
 | 峰值常駐記憶體（`zh-10p`） | 143.5 MB | `zh-10p` 在 4 次預熱與 10 次實測間的最大 `PeakWorkingSetSize`（預設字型，含預先載入的粗斜體變體字型面） |
 | 程序牆鐘耗時（18 份手工樣本） | 180.8–285.8 ms | 各樣本在 4 次預熱後 10 次執行的行程牆鐘時間中位數（含行程建立與結束） |
@@ -231,7 +231,7 @@ CLI 資料夾批次（`ream convert <dir> --out-dir <dir>`）：
 | 手工回歸集（18 份附 Word 參照 PDF 的樣本） | 18/18 頁數與 Word 一致；逐頁非空白字元重合率均值 **100.00%**（18/18 份樣本每一頁皆達 100.00%） |
 | 公開語料集（128 份 Apache POI / ClusterFuzz 檔案） | **115** 份轉出有效 PDF（`pdf-fail=0`，0 次 panic）；**13** 個 ClusterFuzz 畸形封存檔在 ZIP EOCD/CDFH 解析階段被拒絕；單檔平均引擎耗時 **156.1 ms** |
 | 附 Word 參照 PDF 的語料子集（15 份） | **15/15** 頁數與 Word 一致；文件字元重合率均值 **99.32%**（`55966` 為 90.98%，源於 Word GUI 對第二個 `w:showingPlcHdr` 控制項的呈現方式，見已知差異） |
-| `bug65649` (15 個 `sectPr`、21 張表) | **177/177** 頁；全部 6 個分節標題（`ЛОКАЛЬНАЯ СМЕТА № 1–6`）均落在 Word 的精確起始頁（22、35、53、70、78、88）；平均逐頁字元重合率 **99.98%**（172/177 頁達 100.00%）；全部 6 條註腳（含 1 條表格內註腳）均落在 Word 對應頁 |
+| `bug65649` (15 個 `sectPr`、21 張表) | **177/177** 頁；全部 6 個分節標題（`ЛОКАЛЬНАЯ СМЕТА № 1–6`）均落在 Word 的精確起始頁（22、35、53、70、78、88）；平均逐頁字元重合率 **99.98%**（174/177 頁達 100.00%）；全部 6 條註腳（含 1 條表格內註腳）均落在 Word 對應頁 |
 | 輸出確定性（PDF 的 SHA-256） | 預設字型下連續兩次產生的 SHA-256 逐位元組一致：**18/18** |
 
 ![Detail crops](../assets/detail-crops.png)
@@ -284,7 +284,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 | 範圍 | 現狀 |
 |---|---|
-| `bug65649` 其餘折行與分頁殘差 | 全部 6 個分節標題均從 Word 的精確頁碼（22、35、53、70、78、88）開始，177 頁中有 172 頁與 Word 的逐頁文字 100% 一致（平均逐頁字元重合率 99.98%）。其餘 5 頁上，微小的折行或連續段鏈流排差異會使少量文字列或表格列在相鄰頁邊界處前後移動。 |
+| `bug65649` 其餘折行與分頁殘差 | 全部 6 個分節標題均從 Word 的精確頁碼（22、35、53、70、78、88）開始，177 頁中有 174 頁與 Word 的逐頁文字 100% 一致（平均逐頁字元重合率 99.98%）。其餘 3 頁上，微小的折行或連續段鏈流排差異會使少量文字列或表格列在相鄰頁邊界處前後移動。 |
 | 尾註 | 已建模文件末（`docEnd`）與節末（`sectEnd`）兩種位置（位置取自 `settings.xml` 的 `endnotePr/pos`；`sectEnd` 時編號 `numFmt`/`numStart`/`numRestart` 取各節 `sectPr/endnotePr`），支援分隔段、跨頁溢位頁的 `continuationSeparator` 續排分隔段，尾註孤行控制取尾註段落自身樣式鏈而非無關的預設段落樣式。尾註標號（`endnoteReference`、`endnoteRef`）的 `w:vertAlign` 取自 run 與字元樣式級聯，CJK 字面孔槽上的上標標號按半整磅 50% 縮放（等線標號實測 5.0/5.5 pt，Word 為 5.04/5.52 pt，`c8_contsep_custom` 上相對升幅差在 0.05 pt 內）。`endnotes.docx` 實測 Word 與 Ream 均輸出 1 頁且詞級 Dice 為 100%；相對最後正文行基線的尾註首行偏移差 0.09 pt，分隔線位置差 0.00 pt。21 組針對性位置、編號與溢位探針的頁數 21/21 與 Word 一致，共 58 頁的逐頁字元多重集 Dice 全部為 100.00%。剩餘差距均為位置類殘差：自訂 `continuationSeparator` 中緊跟 `<w:continuationSeparator/>` 前的尾隨空格使橫線起點與 Word 最多相差 2.25 pt（等線字型空格步進特例）；緊鄰吸格線分隔段的第一個 `w:snapToGrid="0"` 尾註因半行距耦合與 Word 基線相差約 1.1 pt（相鄰尾註之間的行距差僅 0.01 pt）。 |
 | 佔位內容控制項（`w:sdt`） | 帶 `w:showingPlcHdr` 的控制項依儲存的 `sdtContent` run 呈現。在 `55966` 上，Word GUI 匯出 PDF 時會在第二個控制項（含 `<w:br/>` 且無 `PlaceholderText` 字元樣式）內重複前一個控制項的文字並略去換行，而不繪製儲存的第二行文字（1/1 頁數一致，字元重合率 90.98%）。 |
 | 表格欄寬 | 固基於內容的自動適應（`tblLayout="auto"`）綜合儲存格內容最小寬與首選寬、`tcW`（`dxa`/`pct`）、`tblW` 及 `tblGrid` 比例解析欄寬；在儲存格內邊距一致的探針上，73 組自動佈局探針中有 67 組欄框線位置與 Word 相差不超過 1 pt、70 組不超過 3 pt，不規則非對稱跨欄格線或百分比與自動寬度混合衝突時仍可能存在較大偏差。 |

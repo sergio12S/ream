@@ -570,6 +570,13 @@ pub fn apply_rpr(fmt: &mut Format, name: &[u8], e: &BytesStart<'_>, theme: &Them
         b"position" => {
             fmt.position = attr(e, b"val").and_then(|v| v.parse::<i32>().ok());
         }
+        b"kern" => {
+            fmt.kern_hp = Some(
+                attr(e, b"val")
+                    .and_then(|v| v.parse::<u16>().ok())
+                    .unwrap_or(0),
+            );
+        }
         b"sz" => {
             if let Some(v) = attr(e, b"val").and_then(|s| s.parse::<u16>().ok()) {
                 fmt.size_hp = Some(v);

@@ -63,6 +63,8 @@ pub const WORD_LINE_HEADROOM: f32 = 1.298;
 
 /// Minimum word-space ratio a justified line may squeeze to so that one more word fits on it.
 const JUSTIFY_MIN_SPACE: f32 = 0.70;
+/// Minimum word-space ratio for justified lines inside table cells, which wrap earlier than body text.
+const CELL_JUSTIFY_MIN_SPACE: f32 = 0.75;
 /// Largest line-width overrun fraction that slight space compression may absorb before wrapping.
 const JUSTIFY_MAX_SQUEEZE_REL: f32 = 0.018;
 
@@ -227,6 +229,8 @@ struct Fonts<'a> {
     faces: Vec<Option<ttf_parser::Face<'a>>>,
     metrics: Vec<Metrics>,
     base_lh: Vec<f32>,
+    /// Horizontal non-cross-stream `kern` subtables per slot, borrowed from the font data.
+    kern_subs: Vec<Vec<ttf_parser::kern::Subtable<'a>>>,
     /// True when the face has Han coverage; script scaling follows the drawing face slot.
     cjk_face: Vec<bool>,
     names: &'a HashMap<String, usize>,
@@ -279,10 +283,30 @@ impl<'a> Fonts<'a> {
                 }
             })
             .collect();
+        let kern_subs: Vec<Vec<ttf_parser::kern::Subtable<'a>>> = faces
+            .iter()
+            .map(|f| {
+                f.as_ref()
+                    .and_then(|x| x.tables().kern)
+                    .map(|t| {
+                        t.subtables
+                            .into_iter()
+                            .filter(|s| {
+                                s.horizontal
+                                    && !s.has_cross_stream
+                                    && !s.variable
+                                    && !s.has_state_machine
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            })
+            .collect();
         Fonts {
             faces,
             metrics,
             base_lh,
+            kern_subs,
             cjk_face,
             names,
             variants: set.variants(),
@@ -382,6 +406,23 @@ impl<'a> Fonts<'a> {
             None => size * 0.5,
         }
     }
+
+    /// Sum of horizontal pair adjustments in points from this face's `kern` subtables, scaled to `size`.
+    fn kern_adj(&self, slot: usize, left: u16, right: u16, size: f32) -> f32 {
+        let subs = &self.kern_subs[slot];
+        if subs.is_empty() || left == 0 || right == 0 {
+            return 0.0;
+        }
+        let mut units = 0i32;
+        for sub in subs {
+            if let Some(v) =
+                sub.glyphs_kerning(ttf_parser::GlyphId(left), ttf_parser::GlyphId(right))
+            {
+                units += v as i32;
+            }
+        }
+        units as f32 * size / self.metrics[slot].upem
+    }
 }
 
 /// Tab stop context. Empty `stops` uses the default interval only.
@@ -433,9 +474,11 @@ fn width_ahead(
     refs: &HashMap<Box<str>, u32>,
 ) -> f32 {
     let mut w = 0.0f32;
+    let mut last_g: Option<(usize, u16, f32)> = None;
     for (ri, run) in runs.iter().enumerate().skip(from.0) {
         if let Some(img) = &run.image {
             w += img.w;
+            last_g = None;
             continue;
         }
         let skip = if ri == from.0 { from.1 } else { 0 };
@@ -458,7 +501,16 @@ fn width_ahead(
                 .and_then(|f| f.as_ref())
                 .and_then(|f| f.glyph_index(ch))
             {
-                w += fonts.advance(slot, gid.0, size);
+                let mut adv = fonts.advance(slot, gid.0, size);
+                if run.format.kern_enabled(size) {
+                    if let Some((ps, pg, psize)) = last_g {
+                        if ps == slot && (psize - size).abs() < 1e-4 {
+                            adv += fonts.kern_adj(slot, pg, gid.0, size);
+                        }
+                    }
+                }
+                w += adv;
+                last_g = Some((slot, gid.0, size));
             }
         }
     }
@@ -474,6 +526,7 @@ fn decimal_ahead(
     refs: &HashMap<Box<str>, u32>,
 ) -> f32 {
     let mut w = 0.0f32;
+    let mut last_g: Option<(usize, u16, f32)> = None;
     for (ri, run) in runs.iter().enumerate().skip(from.0) {
         if run.image.is_some() {
             continue;
@@ -492,20 +545,29 @@ fn decimal_ahead(
                 continue;
             }
             let slot = fonts.resolve_char(&run.format, ch, false).0;
-            let adv = fonts
+            let gid_opt = fonts
                 .faces
                 .get(slot)
                 .and_then(|f| f.as_ref())
-                .and_then(|f| f.glyph_index(ch))
-                .map(|g| fonts.advance(slot, g.0, size))
-                .unwrap_or(0.0);
+                .and_then(|f| f.glyph_index(ch));
             if ch == '.' || ch == '\u{ff0e}' {
                 return w;
             }
             if !ch.is_ascii_digit() {
                 return w;
             }
-            w += adv;
+            if let Some(g) = gid_opt {
+                let mut adv = fonts.advance(slot, g.0, size);
+                if run.format.kern_enabled(size) {
+                    if let Some((ps, pg, psize)) = last_g {
+                        if ps == slot && (psize - size).abs() < 1e-4 {
+                            adv += fonts.kern_adj(slot, pg, g.0, size);
+                        }
+                    }
+                }
+                w += adv;
+                last_g = Some((slot, g.0, size));
+            }
         }
     }
     w
@@ -520,6 +582,7 @@ fn wrap_runs(
     default_pt: f32,
     max_w: f32,
     compress_spaces: bool,
+    squeeze_min_space: f32,
     first_indent: f32,
     nums: (usize, usize),
     tab: &TabCfg<'_>,
@@ -803,7 +866,7 @@ fn wrap_runs(
             let lh = size * fonts.base_lh[slot];
 
             // Word separates Han text from Latin letters and digits by a quarter em on either side.
-            let gap = match glyphs.last().map(|g| g.ch) {
+            let mut gap = match glyphs.last().map(|g| g.ch) {
                 Some(prev)
                     if auto_space
                         && (is_cjk(prev) != is_cjk(ch))
@@ -822,6 +885,19 @@ fn wrap_runs(
                 }
                 _ => 0.0,
             };
+            // Pair kerning rides in the inter-glyph gap so glyph advances and PDF widths stay natural.
+            if run.format.kern_enabled(size) && ch != '\u{ad}' {
+                if let Some(prev) = glyphs.last() {
+                    if prev.slot as usize == slot
+                        && prev.size == size
+                        && prev.rise == rise
+                        && prev.ch != '\u{ad}'
+                        && (x - (prev.x + prev.adv)).abs() < 0.6
+                    {
+                        gap += fonts.kern_adj(slot, prev.gid, gid, size);
+                    }
+                }
+            }
             let tolerance = if compress_spaces { 0.25 } else { 0.0 };
             // At a word start, squeeze this line's spaces once toward their floor to fit the word.
             // Trigger on the whole upcoming word overflowing (up to a small relative overrun), not
@@ -829,14 +905,23 @@ fn wrap_runs(
             let at_word_start = glyphs.last().map(|g| g.ch == ' ').unwrap_or(true);
             if compress_spaces && ch != ' ' && at_word_start && !glyphs.is_empty() {
                 let mut word_w = 0.0f32;
+                let mut wprev: Option<(usize, u16)> = None;
                 for c in text.chars().skip(ci) {
-                    if matches!(c, ' ' | '\t' | '\n') {
+                    if matches!(c, ' ' | '\t' | '\n' | '\u{ad}') {
                         break;
                     }
                     let s = fonts.pick_ctx(&run.format, c, ea_space);
                     if let Some(f) = fonts.faces.get(s).and_then(|f| f.as_ref()) {
                         if let Some(gid2) = f.glyph_index(c) {
+                            if run.format.kern_enabled(size) {
+                                if let Some((ps, pg)) = wprev {
+                                    if ps == s {
+                                        word_w += fonts.kern_adj(s, pg, gid2.0, size);
+                                    }
+                                }
+                            }
                             word_w += fonts.advance(s, gid2.0, size);
+                            wprev = Some((s, gid2.0));
                         }
                     }
                 }
@@ -855,10 +940,10 @@ fn wrap_runs(
                         if space_base > 0.0 {
                             let need = (x + gap + word_w - cur_max).max(0.0);
                             let rel = if cur_max > 0.0 { need / cur_max } else { 1.0 };
-                            if need <= space_base * (1.0 - JUSTIFY_MIN_SPACE) + 1e-3
+                            if need <= space_base * (1.0 - squeeze_min_space) + 1e-3
                                 && rel <= JUSTIFY_MAX_SQUEEZE_REL
                             {
-                                let ratio = (1.0 - need / space_base).clamp(JUSTIFY_MIN_SPACE, 1.0);
+                                let ratio = (1.0 - need / space_base).clamp(squeeze_min_space, 1.0);
                                 let mut shift = 0.0f32;
                                 let mut moved: Vec<(f32, f32)> = Vec::new();
                                 for g in &mut glyphs {
@@ -1965,11 +2050,13 @@ fn para_content_min_max(
     let ea_space = p.runs.iter().any(|r| r.text.chars().any(is_cjk));
     // Flatten into (ch, advance, size, is_image); skip characters without a drawable glyph like wrap_runs.
     let mut atoms: Vec<(char, f32, f32, bool)> = Vec::new();
+    let mut prev_tok: Option<(usize, u16, f32)> = None;
     for run in &p.runs {
         if let Some(img) = &run.image {
             if img.w > 0.0 {
                 atoms.push(('\u{fffc}', img.w, 0.0, true));
             }
+            prev_tok = None;
             continue;
         }
         let base = run
@@ -1986,6 +2073,7 @@ fn para_content_min_max(
         for ch in text.chars() {
             if ch == '\n' || ch == '\t' {
                 atoms.push((ch, 0.0, 0.0, false));
+                prev_tok = None;
                 continue;
             }
             let slot = fonts.resolve_char(&run.format, ch, ea_space).0;
@@ -2005,11 +2093,20 @@ fn para_content_min_max(
                     .and_then(|f| f.as_ref())
                     .and_then(|f| f.glyph_index(ch))
                     .map(|g| {
-                        if ea_space && ch == ' ' {
+                        let mut a = if ea_space && ch == ' ' {
                             size * 0.5
                         } else {
                             fonts.advance(slot, g.0, size)
+                        };
+                        if ch != '\u{ad}' && run.format.kern_enabled(size) {
+                            if let Some((ps, pg, psize)) = prev_tok {
+                                if ps == slot && (psize - size).abs() < 1e-4 {
+                                    a += fonts.kern_adj(slot, pg, g.0, size);
+                                }
+                            }
                         }
+                        prev_tok = Some((slot, g.0, size));
+                        a
                     })
             };
             if let Some(a) = adv {
@@ -2591,9 +2688,10 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     tbl.border.inner
                 }),
             ];
-            // Cell widths span border centers. Fixed and percentage-width tables wrap text inside
-            // half-border inner faces; absolute-width autofit tables wrap from border centers.
-            let edge_inset = (edges[1] + edges[3]) * 0.5;
+            // Each side's horizontal inset from its border center is at least half the border
+            // thickness and at least the cell margin; Word deducts no extra border width.
+            let pad_l_w = c_l.max(edges[1] * 0.5);
+            let pad_r_w = c_r.max(edges[3] * 0.5);
             let mut lines: Vec<CellLine> = Vec::new();
             for (pi, p) in cell.paras.iter().enumerate() {
                 // Inside a cell Word keeps paragraph space-before above the first line, and
@@ -2612,12 +2710,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                         prev.after.max(0.0).max(p.before.max(0.0))
                     }
                 };
-                let inset = if !tbl.fixed_layout && tbl.pct.is_none() {
-                    0.0
-                } else {
-                    edge_inset
-                };
-                let inner_w = (w - c_l - c_r - inset - p.left_indent - p.right_indent).max(1.0);
+                let inner_w = (w - pad_l_w - pad_r_w - p.left_indent - p.right_indent).max(1.0);
                 let tab = TabCfg {
                     stops: &p.tabs,
                     step: ctx.default_tab,
@@ -2630,6 +2723,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     default_pt,
                     inner_w,
                     p.align == Align::Justify,
+                    CELL_JUSTIFY_MIN_SPACE,
                     p.first_indent,
                     (0, 0),
                     &tab,
@@ -2708,15 +2802,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     gap_before: 0.0,
                     rule: LineRule::Auto,
                     left: 0.0,
-                    width: (w
-                        - c_l
-                        - c_r
-                        - if tbl.fixed_layout || tbl.pct.is_some() {
-                            edge_inset
-                        } else {
-                            0.0
-                        })
-                    .max(1.0),
+                    width: (w - pad_l_w - pad_r_w).max(1.0),
                     para_start: true,
                     widow: false,
                 });
@@ -3519,6 +3605,7 @@ fn wrap_para_avail(
         default_pt,
         max_w,
         p.align == Align::Justify,
+        JUSTIFY_MIN_SPACE,
         p.first_indent,
         nums,
         &tab,
@@ -3561,18 +3648,17 @@ fn first_table_row_h(
             w = cell.width.unwrap_or(ctx.body_w);
         }
         col += span;
-        let inset = if !tbl.fixed_layout && tbl.pct.is_none() {
-            0.0
-        } else {
-            tbl.border.inner
-        };
-        let inner_w = (w
-            - cell.pad_l.unwrap_or(tbl.cell_pad_l)
-            - cell.pad_r.unwrap_or(tbl.cell_pad_r)
-            - inset)
-            .max(1.0);
+        let pad_l_w = cell
+            .pad_l
+            .unwrap_or(tbl.cell_pad_l)
+            .max(cell.borders[1].unwrap_or(tbl.border.inner) * 0.5);
+        let pad_r_w = cell
+            .pad_r
+            .unwrap_or(tbl.cell_pad_r)
+            .max(cell.borders[3].unwrap_or(tbl.border.inner) * 0.5);
         let mut cell_h = 0.0f32;
         for p in &cell.paras {
+            let inner_w = (w - pad_l_w - pad_r_w - p.left_indent - p.right_indent).max(1.0);
             ctx.spacing = para_spacing(p);
             let lines = wrap_para_avail(ctx, p, fonts, default_pt, nums, inner_w);
             for l in &lines {
@@ -3984,6 +4070,7 @@ fn layout_blocks(
                         default_pt,
                         avail,
                         p.align == Align::Justify,
+                        JUSTIFY_MIN_SPACE,
                         p.first_indent,
                         nums,
                         &tab,
@@ -4271,6 +4358,7 @@ fn wrap_footnotes(
                 default_pt,
                 avail,
                 p.align == Align::Justify,
+                JUSTIFY_MIN_SPACE,
                 p.first_indent,
                 (0, 0),
                 &tab,
@@ -4481,6 +4569,7 @@ pub fn layout(
                     default_pt,
                     avail,
                     p.align == Align::Justify,
+                    JUSTIFY_MIN_SPACE,
                     p.first_indent,
                     (0, 0),
                     &tab,

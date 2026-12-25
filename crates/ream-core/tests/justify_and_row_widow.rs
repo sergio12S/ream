@@ -144,6 +144,70 @@ fn justified_wraps_word_when_overhang_exceeds_squeeze_band() {
 }
 
 #[test]
+fn table_cell_justified_squeeze_keeps_stricter_space_floor_than_body() {
+    // Multiple spaces so (0.25..0.30)*space_base exceeds twip quantization on every font.
+    let text = "alpha beta gamma delta epsilon zeta eta theta iota";
+    let line_count_body = |width_tw: u32| -> Option<usize> {
+        let right_mar = 22000u32 - 1440 - width_tw;
+        let xml = format!(
+            r#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="both"/><w:rPr><w:sz w:val="24"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>{text}</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="22000" w:h="16838"/><w:pgMar w:top="1440" w:right="{right_mar}" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#
+        );
+        let l = lay(&xml)?;
+        Some(
+            l.pages[0]
+                .lines
+                .iter()
+                .filter(|l| !l.glyphs.is_empty())
+                .count(),
+        )
+    };
+    // Zero margins and nil borders -> cell inner measure equals width_tw/20 exactly.
+    let line_count_cell = |width_tw: u32| -> Option<usize> {
+        let xml = body_with_sect(&format!(
+            r#"<w:tbl><w:tblPr><w:tblW w:w="{width_tw}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="{width_tw}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="{width_tw}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="both"/><w:rPr><w:sz w:val="24"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>{text}</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
+        ));
+        let l = lay(&xml)?;
+        Some(
+            l.pages[0]
+                .lines
+                .iter()
+                .filter(|l| !l.glyphs.is_empty())
+                .count(),
+        )
+    };
+    let min_one_line = |f: &dyn Fn(u32) -> Option<usize>| -> Option<u32> {
+        if f(500)? != 1 || f(30000)? != 1 {
+            return None;
+        }
+        let (mut lo, mut hi) = (500u32, 30000u32);
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2;
+            if f(mid)? == 1 {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        Some(hi)
+    };
+
+    let Some(body_min) = min_one_line(&line_count_body) else {
+        return;
+    };
+    let Some(cell_min) = min_one_line(&line_count_cell) else {
+        return;
+    };
+    assert!(
+        body_min < cell_min,
+        "body (0.70 floor) must reach a single line at a narrower budget than cell (0.75 floor): \
+         body_min={body_min} cell_min={cell_min}"
+    );
+    let mid = (body_min + cell_min) / 2;
+    assert_eq!(line_count_body(mid), Some(1));
+    assert_eq!(line_count_cell(mid), Some(2));
+}
+
+#[test]
 fn table_row_split_honors_widow_control_for_cell_paragraph() {
     // Fixed page height 16838/20 = 841.9 pt, top/bottom margins 72 pt -> 697.9 pt text area.
     // Leading exact-height paragraph leaves 36 pt of page 1: room for one 24 pt exact line, never two.

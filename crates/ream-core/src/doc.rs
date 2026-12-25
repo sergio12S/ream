@@ -650,7 +650,7 @@ impl State {
                 }
             }
             b"b" | b"i" | b"u" | b"strike" | b"caps" | b"sz" | b"color" | b"rFonts"
-            | b"vertAlign" | b"position" => {
+            | b"vertAlign" | b"position" | b"kern" => {
                 if self.rpr_para {
                     if let Some(pb) = self.para.as_mut() {
                         apply_rpr(&mut pb.fmt, name, e, &self.theme);
