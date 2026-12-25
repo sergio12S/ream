@@ -508,6 +508,76 @@ fn continuation_pages_draw_continuation_rule_above_notes() {
 }
 
 #[test]
+fn grid_snapped_endnote_separators_and_ungridded_notes_keep_natural_line_height() {
+    let styles = StyleTable::default();
+    let build = |grid: bool| -> Layout {
+        let mut body = String::new();
+        let mut body_refs = String::new();
+        let mut notes_xml = String::from(
+            r#"<w:endnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:endnote>"#,
+        );
+        for i in 1..=60u32 {
+            body_refs.push_str(&ref_run(i));
+            if i % 5 == 0 {
+                body.push_str(&format!(
+                    r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>{body_refs}</w:p>"#
+                ));
+                body_refs.clear();
+            }
+            notes_xml.push_str(&note_xml(
+                i,
+                &format!(
+                    "Note{i} grid snapped separator baseline probe with enough words to wrap across several lines. Note{i} grid probe repeats here for width. Note{i} tail."
+                ),
+                r#"<w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>"#,
+            ));
+        }
+        let en = en_wrap(&format!(
+            "{notes_xml}<w:endnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr>{EN_SPACING}</w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>"
+        ));
+        let mut sect = sect_xml("decimal", 1, "", "");
+        if grid {
+            sect = sect.replace(
+                "</w:sectPr>",
+                r#"<w:docGrid w:type="lines" w:linePitch="360"/></w:sectPr>"#,
+            );
+        }
+        let mut doc = full_doc(&body, &sect, &styles);
+        attach_endnotes(&mut doc, &en, &styles);
+        run(&doc)
+    };
+    let flat = build(false);
+    let grid = build(true);
+    assert_eq!(grid.pages.len(), flat.pages.len());
+    assert!(grid.pages.len() >= 3, "probe must reach continuation pages");
+    assert!(page_text(&grid.pages[0]).contains("Note1"));
+    let bar_y = |lay: &Layout, pi: usize| -> f32 {
+        lay.pages[pi]
+            .rects
+            .iter()
+            .find(|r| (r.h - 0.72).abs() < 1e-3)
+            .expect("endnote separator rule")
+            .y
+    };
+    let first_note_y_any = |lay: &Layout, pi: usize| -> f32 {
+        lay.pages[pi]
+            .lines
+            .iter()
+            .find(|l| line_text(l).contains("Note"))
+            .expect("first note line on page")
+            .baseline
+    };
+    let flat_gap = bar_y(&flat, 0) - first_note_y_any(&flat, 0);
+    for pi in 0..grid.pages.len() {
+        let g_gap = bar_y(&grid, pi) - first_note_y_any(&grid, pi);
+        assert!(
+            (g_gap - flat_gap).abs() < 0.05,
+            "page {pi}: docGrid must not change the separator-to-note baseline gap ({g_gap:.2} vs {flat_gap:.2})"
+        );
+    }
+}
+
+#[test]
 fn sect_end_section_break_keeps_body_space_after_before_separator() {
     let styles = StyleTable::default();
     let s1 = sect_xml("lowerRoman", 1, r#"<w:pos w:val="sectEnd"/>"#, "");

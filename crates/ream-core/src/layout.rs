@@ -1575,7 +1575,6 @@ impl Ctx {
         self.y = self.top - self.en_cont_bottom - self.en_cont_after;
         self.pending_after = 0.0;
         self.prev_style = None;
-        self.spacing = Spacing::Auto;
         if let Some((_, _, dy, end_x)) = self.en_cont_lines.last() {
             let base = self.top - *dy;
             let x = end_x.clamp(0.0, self.body_w);
@@ -4455,7 +4454,15 @@ fn layout_endnote_stream(
         return;
     }
     if !sep.is_empty() {
-        layout_blocks(ctx, sep, fonts, default_pt, nums, secs, None);
+        // Word lays out the separator pseudo-paragraph outside the docGrid: its line box
+        // keeps the natural font height even when it inherits snap-to-grid.
+        let mut sep_blocks = sep.to_vec();
+        for b in &mut sep_blocks {
+            if let Block::Para(p) = b {
+                p.snap_to_grid = false;
+            }
+        }
+        layout_blocks(ctx, &sep_blocks, fonts, default_pt, nums, secs, None);
         if let Some(base) = ctx.lines.last().map(|l| l.baseline) {
             ctx.rects.push(Rect {
                 x: 0.0,
@@ -4790,6 +4797,8 @@ pub fn layout(
         let mut cs = doc.endnote_cont_sep.clone();
         if let Some(Block::Para(p)) = cs.iter_mut().find(|b| matches!(b, Block::Para(_))) {
             p.before = 0.0;
+            // Like the leading separator, Word keeps the continuation separator off the docGrid.
+            p.snap_to_grid = false;
         }
         let (ls, _, end_y) = region(&cs, 0.0, PageNums::DISABLED, first.body_width(), &first);
         let base_bottom = (-end_y).max(0.0);
