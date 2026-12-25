@@ -6,6 +6,7 @@ pub mod layout;
 pub mod model;
 pub mod numbering;
 pub mod pdf;
+mod plc;
 pub mod styles;
 pub mod subset;
 pub mod theme;
@@ -203,11 +204,16 @@ fn load_media(
 
 pub fn parse_file(path: &Path) -> Result<Parsed, String> {
     let mut c = container::Container::open(path).map_err(|e| e.to_string())?;
-    let dxml = match c.read("word/document.xml") {
+    let mut dxml = match c.read("word/document.xml") {
         Some(Ok(s)) => s,
         Some(Err(e)) => return Err(e.to_string()),
         None => return Err("no word/document.xml".to_string()),
     };
+    if dxml.contains("sdtContent") {
+        if let Some(Ok(gxml)) = c.read("word/glossary/document.xml") {
+            dxml = plc::resolve_placeholders(&dxml, &gxml);
+        }
+    }
     let mut theme = match c.read("word/theme/theme1.xml") {
         Some(Ok(s)) => theme::parse_theme(&s),
         _ => theme::Theme::default(),
