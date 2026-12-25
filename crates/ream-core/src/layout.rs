@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::font::{FontSet, Metrics};
 use crate::model::{
-    Align, Block, Cell, Doc, Format, Leader, LineRule, PageNumFmt, PageSetup, SectBreak, Section,
-    TabAlign, TabStop, Table, VAlign, Vert,
+    Align, Block, Cell, Doc, Format, Leader, LineRule, PageNumFmt, PageSetup, Run, SectBreak,
+    Section, TabAlign, TabStop, Table, TextWatermark, VAlign, Vert,
 };
 use crate::numbering::format_num;
 
@@ -163,10 +163,27 @@ pub struct PlacedImage {
     pub h: f32,
 }
 
+/// Rotated text watermark, drawn behind the page text. `glyphs` sit on a baseline at the origin
+/// with `x` centered on the text ink box; `hscale` stretches glyphs and advances horizontally.
+#[derive(Clone)]
+pub struct PageMark {
+    pub glyphs: Vec<Glyph>,
+    pub size: f32,
+    pub hscale: f32,
+    /// Counter-clockwise rotation in PDF page coordinates, in degrees.
+    pub rotation: f32,
+    /// Baseline origin in PDF page coordinates.
+    pub x: f32,
+    pub y: f32,
+    pub color: u32,
+    pub alpha: f32,
+}
+
 pub struct Page {
     pub lines: Vec<Line>,
     pub rects: Vec<Rect>,
     pub images: Vec<PlacedImage>,
+    pub marks: Vec<PageMark>,
     /// Page geometry of the section this page belongs to.
     pub setup: PageSetup,
     /// Section index owning this page's header and footer slots (first section on the page).
@@ -1530,6 +1547,7 @@ impl Ctx {
             lines: std::mem::take(&mut self.lines),
             rects: std::mem::take(&mut self.rects),
             images: std::mem::take(&mut self.images),
+            marks: Vec::new(),
             setup: self.setup,
             sec: self.hf_sec,
             first_of_sec: self.page_is_sec_start,
@@ -2107,6 +2125,7 @@ impl Ctx {
                     lines: std::mem::take(&mut self.lines),
                     rects: std::mem::take(&mut self.rects),
                     images: std::mem::take(&mut self.images),
+                    marks: Vec::new(),
                     setup: self.setup,
                     sec: self.hf_sec,
                     first_of_sec: self.page_is_sec_start,
@@ -2125,6 +2144,7 @@ impl Ctx {
                 lines: Vec::new(),
                 rects: Vec::new(),
                 images: Vec::new(),
+                marks: Vec::new(),
                 setup: self.setup,
                 sec: self.hf_sec,
                 first_of_sec: self.page_is_sec_start,
@@ -4664,6 +4684,122 @@ fn wrap_footnotes(
     ctx.spacing = Spacing::Auto;
 }
 
+/// Fit a VML text watermark into its shape box. `fitpath` stretches glyph ink to the box in both
+/// axes; older textpath markup fixes the font size to the shape height and the advance to its width.
+fn place_watermark(
+    wm: &TextWatermark,
+    fonts: &Fonts<'_>,
+    setup: &PageSetup,
+    page_refs: &HashMap<Box<str>, PageRef>,
+) -> Option<PageMark> {
+    let fmt = Format {
+        font_ascii: wm.font.clone(),
+        font_ea: wm.font.clone(),
+        size_hp: Some(200),
+        bold: wm.bold.then_some(true),
+        italic: wm.italic.then_some(true),
+        ..Format::default()
+    };
+    let run = Run {
+        text: wm.text.clone(),
+        format: fmt,
+        ..Run::default()
+    };
+    let mut links = Links::default();
+    let tab = TabCfg {
+        stops: &[],
+        step: 36.0,
+        left: 0.0,
+    };
+    let raw = wrap_runs(
+        std::slice::from_ref(&run),
+        false,
+        fonts,
+        100.0,
+        1.0e7,
+        false,
+        false,
+        (1.0, 0.0),
+        0.0,
+        PageNums::DISABLED,
+        &tab,
+        &mut links,
+        page_refs,
+    );
+    let line = raw.first()?;
+    if line.glyphs.is_empty() {
+        return None;
+    }
+    let mut glyphs = line.glyphs.clone();
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for g in &glyphs {
+        let Some(face) = fonts.faces.get(g.slot as usize).and_then(|f| f.as_ref()) else {
+            continue;
+        };
+        let upem = fonts.metrics[g.slot as usize].upem;
+        let Some(b) = face.glyph_bounding_box(ttf_parser::GlyphId(g.gid)) else {
+            continue;
+        };
+        let s = g.size / upem;
+        min_x = min_x.min(g.x + b.x_min as f32 * s);
+        max_x = max_x.max(g.x + b.x_max as f32 * s);
+        min_y = min_y.min(b.y_min as f32 * s);
+        max_y = max_y.max(b.y_max as f32 * s);
+    }
+    if !(min_x.is_finite() && max_x > min_x && max_y > min_y) {
+        return None;
+    }
+    let (size_em, hscale) = if wm.fit_path {
+        let size_em = 100.0 * wm.height / (max_y - min_y);
+        let ink_w = (max_x - min_x) * size_em / 100.0;
+        (size_em, wm.width / ink_w)
+    } else {
+        let size_em = wm.height;
+        let advance_w = line.width * size_em / 100.0;
+        (size_em, wm.width / advance_w)
+    };
+    if !(size_em.is_finite() && hscale.is_finite() && hscale > 0.0) {
+        return None;
+    }
+    let scale = size_em / 100.0;
+    let center_x = (min_x + max_x) * 0.5 * scale;
+    let baseline_offset = -(min_y + max_y) * 0.5 * scale;
+    for g in &mut glyphs {
+        g.x = g.x * scale - center_x;
+        g.adv *= scale;
+        g.size = size_em;
+        g.rise = 0.0;
+        g.pos_rise = 0.0;
+        g.link = u16::MAX;
+    }
+    let cx = if wm.page_x {
+        setup.width * 0.5
+    } else {
+        setup.margin_left + setup.body_width() * 0.5
+    };
+    let cy = if wm.page_y {
+        setup.height * 0.5
+    } else {
+        setup.margin_bottom + setup.body_height() * 0.5
+    };
+    let deg = (360.0 - wm.rotation.rem_euclid(360.0)).rem_euclid(360.0);
+    let rad = deg.to_radians();
+    let (sin, cos) = rad.sin_cos();
+    Some(PageMark {
+        glyphs,
+        size: size_em,
+        hscale,
+        rotation: deg,
+        x: cx - sin * baseline_offset,
+        y: cy + cos * baseline_offset,
+        color: wm.color,
+        alpha: wm.alpha,
+    })
+}
+
 pub fn layout(
     doc: &Doc,
     set: &FontSet,
@@ -5174,6 +5310,11 @@ pub fn layout(
             stats.images += im.len();
             p.lines.extend(ls);
             p.images.extend(im);
+            for wm in &doc.headers[k].watermarks {
+                if let Some(m) = place_watermark(wm, &fonts, &setup, page_refs) {
+                    p.marks.push(m);
+                }
+            }
         }
         if let Some(k) =
             sec.and_then(|s| pick(s.footer_slot, s.title_pg, p.first_of_sec, p.page_num))
@@ -5190,6 +5331,11 @@ pub fn layout(
             stats.images += im.len();
             p.lines.extend(ls);
             p.images.extend(im);
+            for wm in &doc.footers[k].watermarks {
+                if let Some(m) = place_watermark(wm, &fonts, &setup, page_refs) {
+                    p.marks.push(m);
+                }
+            }
         }
     }
 

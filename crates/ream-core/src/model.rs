@@ -490,6 +490,26 @@ pub struct Section {
     pub endnote_pr: EndnoteSecPr,
 }
 
+/// VML text watermark (`v:shape` with `v:textpath`) anchored in a header or footer part.
+#[derive(Debug, Clone, Default)]
+pub struct TextWatermark {
+    pub text: String,
+    pub font: Option<String>,
+    pub color: u32,
+    pub alpha: f32,
+    pub width: f32,
+    pub height: f32,
+    /// VML `rotation` in degrees clockwise.
+    pub rotation: f32,
+    /// Anchor box follows the page instead of the margin box.
+    pub page_x: bool,
+    pub page_y: bool,
+    /// `v:textpath/@fitpath` or `@trim`: glyph ink fills the shape box in both dimensions.
+    pub fit_path: bool,
+    pub bold: bool,
+    pub italic: bool,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Doc {
     pub blocks: Vec<Block>,
@@ -497,6 +517,8 @@ pub struct Doc {
     /// Resolved header and footer parts.
     pub headers: Vec<Box<Doc>>,
     pub footers: Vec<Box<Doc>>,
+    /// Text watermarks anchored in this header/footer part (empty for the body).
+    pub watermarks: Vec<TextWatermark>,
     /// Per-section page geometry and header/footer references; at least one section.
     pub sections: Vec<Section>,
     /// `w:evenAndOddHeaders` from `settings.xml`: even pages take the even header and footer.

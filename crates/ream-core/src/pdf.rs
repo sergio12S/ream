@@ -134,6 +134,10 @@ fn page_annots(
     out
 }
 
+fn alpha_key(a: f32) -> u32 {
+    (a.clamp(0.0, 1.0) * 1000.0).round() as u32
+}
+
 /// Escape a URI for a PDF literal string.
 fn pdf_string(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
@@ -173,37 +177,45 @@ pub fn write_pdf(
 
     let mut widths: Vec<BTreeMap<u16, i32>> = vec![BTreeMap::new(); n_slots];
     let mut to_unicode: Vec<BTreeMap<u16, char>> = vec![BTreeMap::new(); n_slots];
+    let mut record = |g: &crate::layout::Glyph| {
+        let k = g.slot as usize;
+        if k >= subsets.len() {
+            return;
+        }
+        let map = &subsets[k].1;
+        let new = match map.get(&g.gid) {
+            Some(v) => *v,
+            None => return,
+        };
+        if !widths[k].contains_key(&new) {
+            let upem = match set.face(k) {
+                Some(f) => f.units_per_em() as f32,
+                None => 1000.0,
+            };
+            let w = match set.face(k) {
+                Some(f) => {
+                    f.glyph_hor_advance(ttf_parser::GlyphId(g.gid)).unwrap_or(0) as f32 * 1000.0
+                        / upem
+                }
+                None => 0.0,
+            };
+            widths[k].insert(new, w.round() as i32);
+        }
+        to_unicode[k].entry(new).or_insert(g.ch);
+    };
     for page in &layout.pages {
         for line in &page.lines {
             for g in &line.glyphs {
-                let k = g.slot as usize;
-                if k >= subsets.len() {
-                    continue;
-                }
-                let map = &subsets[k].1;
-                let new = match map.get(&g.gid) {
-                    Some(v) => *v,
-                    None => continue,
-                };
-                if !widths[k].contains_key(&new) {
-                    let upem = match set.face(k) {
-                        Some(f) => f.units_per_em() as f32,
-                        None => 1000.0,
-                    };
-                    let w = match set.face(k) {
-                        Some(f) => {
-                            f.glyph_hor_advance(ttf_parser::GlyphId(g.gid)).unwrap_or(0) as f32
-                                * 1000.0
-                                / upem
-                        }
-                        None => 0.0,
-                    };
-                    widths[k].insert(new, w.round() as i32);
-                }
-                to_unicode[k].entry(new).or_insert(g.ch);
+                record(g);
+            }
+        }
+        for mark in &page.marks {
+            for g in &mark.glyphs {
+                record(g);
             }
         }
     }
+    drop(record);
 
     let mut w = Writer::new();
 
@@ -298,6 +310,20 @@ pub fn write_pdf(
         }
     }
 
+    // Page alpha states for watermarks follow the image objects.
+    let mut gs_obj: BTreeMap<u32, usize> = BTreeMap::new();
+    for page in &layout.pages {
+        for mark in &page.marks {
+            if mark.alpha < 0.999 {
+                let key = alpha_key(mark.alpha);
+                if let std::collections::btree_map::Entry::Vacant(e) = gs_obj.entry(key) {
+                    e.insert(next_obj);
+                    next_obj += 1;
+                }
+            }
+        }
+    }
+
     for (i, page) in layout.pages.iter().enumerate() {
         let mut xres = String::new();
         let mut seen = std::collections::BTreeSet::new();
@@ -313,6 +339,23 @@ pub fn write_pdf(
         } else {
             format!("/XObject << {}>> ", xres)
         };
+        let mut gs_res = String::new();
+        let mut seen_gs = std::collections::BTreeSet::new();
+        for mark in &page.marks {
+            if mark.alpha < 0.999 {
+                let key = alpha_key(mark.alpha);
+                if seen_gs.insert(key) {
+                    if let Some(&obj) = gs_obj.get(&key) {
+                        gs_res.push_str(&format!("/GS{} {} 0 R ", key, obj));
+                    }
+                }
+            }
+        }
+        let gst = if gs_res.is_empty() {
+            String::new()
+        } else {
+            format!("/ExtGState << {}>> ", gs_res)
+        };
         let base = first_annot + annots[..i].iter().map(|a| a.len()).sum::<usize>();
         let refs: Vec<String> = (0..annots[i].len())
             .map(|k| format!("{} 0 R", base + k))
@@ -324,11 +367,12 @@ pub fn write_pdf(
         };
         w.begin(first_page + i);
         w.raw(&format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << {}>> {}>> /Contents {} 0 R {}>>\n",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << {}>> {}{}>> /Contents {} 0 R {}>>\n",
             page.setup.width,
             page.setup.height,
             font_res,
             xobj,
+            gst,
             first_content + i,
             ann
         ));
@@ -408,6 +452,84 @@ pub fn write_pdf(
             }
         };
         let mut decos: Vec<(f32, f32, f32, f32, u32)> = Vec::new();
+        // Text watermarks sit behind the page text, rotated and horizontally fitted to their shape.
+        for mark in &page.marks {
+            if mark.glyphs.is_empty() {
+                continue;
+            }
+            let use_gs = mark.alpha < 0.999 && gs_obj.contains_key(&alpha_key(mark.alpha));
+            cs.push_str("q\n");
+            if use_gs {
+                cs.push_str(&format!("/GS{} gs\n", alpha_key(mark.alpha)));
+            }
+            push_fill_stroke(&mut cs, mark.color);
+            let rad = mark.rotation.to_radians();
+            let (sin, cos) = rad.sin_cos();
+            let a = mark.hscale * cos;
+            let b = mark.hscale * sin;
+            cs.push_str("BT\n");
+            let mut i = 0;
+            let g = &mark.glyphs;
+            while i < g.len() {
+                let slot = g[i].slot;
+                let start = i;
+                while i < g.len() && g[i].slot == slot {
+                    i += 1;
+                }
+                let Some(map) = subsets.get(slot as usize).map(|s| &s.1) else {
+                    continue;
+                };
+                let wk = &widths[slot as usize];
+                let mut tj = String::from("[");
+                let g0x = g[start].x;
+                let mut prev: Option<(f32, f32)> = None;
+                let mut n = 0;
+                for gl in &g[start..i] {
+                    let Some(&gid) = map.get(&gl.gid) else {
+                        continue;
+                    };
+                    if let Some((px, padv)) = prev {
+                        let adj = -(gl.x - (px + padv)) * 1000.0 / mark.size;
+                        if adj.abs() >= 0.5 {
+                            tj.push_str(&format!("{:.1} ", adj));
+                        }
+                    }
+                    tj.push_str(&format!("<{:04X}> ", gid));
+                    let adv = wk.get(&gid).copied().unwrap_or(0) as f32 / 1000.0 * mark.size;
+                    prev = Some((gl.x, adv));
+                    n += 1;
+                }
+                if n == 0 {
+                    continue;
+                }
+                tj.push_str("] ");
+                let dec = g[start].dec;
+                let bold = dec & DEC_BOLD != 0;
+                let shear = if dec & DEC_ITALIC != 0 { 0.21 } else { 0.0 };
+                let c = mark.hscale * shear * cos - sin;
+                let d = mark.hscale * shear * sin + cos;
+                cs.push_str(&format!(
+                    "/F{} {:.2} Tf\n{} Tr\n",
+                    slot + 1,
+                    mark.size,
+                    if bold { 2 } else { 0 }
+                ));
+                if bold {
+                    cs.push_str(&format!("{:.4} w\n", (mark.size / 35.0).max(0.2)));
+                }
+                cs.push_str(&format!(
+                    "{:.5} {:.5} {:.5} {:.5} {:.2} {:.2} Tm\n{} TJ\n",
+                    a,
+                    b,
+                    c,
+                    d,
+                    mark.x + a * g0x,
+                    mark.y + b * g0x,
+                    tj
+                ));
+            }
+            cs.push_str("0 Tr\nET\nQ\n");
+        }
         let mut cur_color = 0u32;
         cs.push_str("BT\n");
         for line in &page.lines {
@@ -753,6 +875,16 @@ pub fn write_pdf(
                 }
             }
         }
+    }
+
+    for (key, obj) in &gs_obj {
+        let a = *key as f32 / 1000.0;
+        w.begin(*obj);
+        w.raw(&format!(
+            "<< /Type /ExtGState /ca {:.4} /CA {:.4} >>\n",
+            a, a
+        ));
+        w.end();
     }
 
     let bytes = w.finish();

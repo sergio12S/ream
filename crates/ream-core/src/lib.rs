@@ -372,9 +372,10 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
             };
             let Some(Ok(x)) = c.read(&part) else { continue };
             let pmap = part_media(&mut c, &part, &mut media);
-            let d = Box::new(doc::parse_document_with_links(
+            let mut d = Box::new(doc::parse_document_with_links(
                 &x, &styles, &theme, &pmap, &links,
             ));
+            d.watermarks = doc::parse_text_watermarks(&x);
             let idx = if is_head {
                 doc.headers.len()
             } else {
@@ -449,6 +450,13 @@ pub struct ConvStats {
 }
 
 fn collect_fonts(doc: &Doc, defaults: &Format, out: &mut BTreeSet<String>) {
+    for h in doc.headers.iter().chain(doc.footers.iter()) {
+        for w in &h.watermarks {
+            if let Some(n) = &w.font {
+                out.insert(n.clone());
+            }
+        }
+    }
     let mut take = |f: &Format| {
         if let Some(n) = &f.font_ea {
             out.insert(n.clone());
@@ -526,6 +534,11 @@ fn visit_block_paras(blocks: &[Block], f: &mut dyn FnMut(&Paragraph)) {
 }
 
 fn collect_chars(doc: &Doc, out: &mut BTreeSet<char>) {
+    for h in doc.headers.iter().chain(doc.footers.iter()) {
+        for w in &h.watermarks {
+            out.extend(w.text.chars().filter(|c| !is_layout_mark(*c)));
+        }
+    }
     let mut take = |p: &Paragraph| {
         for r in &p.runs {
             out.extend(r.text.chars().filter(|c| !is_layout_mark(*c)));
@@ -665,6 +678,13 @@ pub fn convert(
     for page in &layout.pages {
         for line in &page.lines {
             for g in &line.glyphs {
+                if let Some(u) = used.get_mut(g.slot as usize) {
+                    u.insert(g.gid);
+                }
+            }
+        }
+        for mark in &page.marks {
+            for g in &mark.glyphs {
                 if let Some(u) = used.get_mut(g.slot as usize) {
                     u.insert(g.gid);
                 }

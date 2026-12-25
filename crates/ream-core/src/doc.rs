@@ -4,7 +4,8 @@ use quick_xml::events::{BytesStart, Event};
 
 use crate::model::{
     Align, Block, Border, Cell, Doc, EndnoteSecPr, Format, Image, Leader, LineRule, PageNumFmt,
-    PageSetup, Paragraph, Row, Run, SectBreak, Section, TabAlign, TabStop, Table, VAlign,
+    PageSetup, Paragraph, Row, Run, SectBreak, Section, TabAlign, TabStop, Table, TextWatermark,
+    VAlign,
 };
 use crate::numbering::{format_num, NumState, Numbering};
 use crate::styles::{apply_rpr, StyleKind, StyleTable};
@@ -1778,6 +1779,198 @@ fn endnote_plan(xml: &str) -> (Vec<u32>, HashMap<u32, String>, Vec<Vec<u32>>) {
     (order, marks, sec_ids)
 }
 
+/// Extract VML text watermarks (`v:shape` carrying `v:textpath/@string`) from a header or footer part.
+/// Shape geometry comes from inline CSS; anchor-relative flags decide page vs margin centering.
+pub fn parse_text_watermarks(xml: &str) -> Vec<TextWatermark> {
+    #[derive(Default)]
+    struct Pending {
+        style: String,
+        fillcolor: Option<String>,
+        fill_color: Option<String>,
+        opacity: Option<f32>,
+        text: Option<String>,
+        tp_style: Option<String>,
+        bold: bool,
+        italic: bool,
+        fit_path: bool,
+    }
+    fn vml_true(v: Option<String>) -> bool {
+        matches!(v.as_deref(), Some("t" | "true" | "1" | "on"))
+    }
+    fn decl<'a>(style: &'a str, key: &str) -> Option<&'a str> {
+        style.split(';').find_map(|part| {
+            let (k, v) = part.split_once(':')?;
+            (k.trim().eq_ignore_ascii_case(key)).then(|| v.trim())
+        })
+    }
+    fn length_pt(v: &str) -> Option<f32> {
+        let v = v.trim();
+        let (num, unit) = if let Some(s) = v.strip_suffix("pt") {
+            (s, 1.0)
+        } else if let Some(s) = v.strip_suffix("in") {
+            (s, 72.0)
+        } else if let Some(s) = v.strip_suffix("cm") {
+            (s, 72.0 / 2.54)
+        } else if let Some(s) = v.strip_suffix("mm") {
+            (s, 72.0 / 25.4)
+        } else if let Some(s) = v.strip_suffix("px") {
+            (s, 0.75)
+        } else {
+            (v, 1.0)
+        };
+        num.trim().parse::<f32>().ok().map(|n| n * unit)
+    }
+    fn opacity(v: &str) -> Option<f32> {
+        let v = v.trim();
+        let n = if let Some(p) = v.strip_suffix('%') {
+            p.trim().parse::<f32>().ok()? / 100.0
+        } else {
+            v.parse::<f32>().ok()?
+        };
+        Some(n.clamp(0.0, 1.0))
+    }
+    fn named_color(v: &str) -> Option<u32> {
+        let s = v.trim().trim_matches('"').trim_matches('\'');
+        if let Some(c) = parse_color(s) {
+            return Some(c);
+        }
+        match s.to_ascii_lowercase().as_str() {
+            "black" => Some(0x000000),
+            "white" => Some(0xFFFFFF),
+            "silver" => Some(0xC0C0C0),
+            "gray" | "grey" => Some(0x808080),
+            "red" => Some(0xFF0000),
+            "maroon" => Some(0x800000),
+            "blue" => Some(0x0000FF),
+            "navy" => Some(0x000080),
+            "green" => Some(0x008000),
+            "lime" => Some(0x00FF00),
+            "yellow" => Some(0xFFFF00),
+            "orange" => Some(0xFFA500),
+            "purple" => Some(0x800080),
+            "fuchsia" | "magenta" => Some(0xFF00FF),
+            "aqua" | "cyan" => Some(0x00FFFF),
+            "teal" => Some(0x008080),
+            "olive" => Some(0x808000),
+            _ => None,
+        }
+    }
+    fn clean_font(v: &str) -> String {
+        let first = v.split(',').next().unwrap_or(v).trim();
+        first.trim_matches('"').trim_matches('\'').to_string()
+    }
+
+    let mut out = Vec::new();
+    let mut pending: Option<Pending> = None;
+    let mut r = reader(xml);
+    let on_open = |e: &BytesStart<'_>, is_start: bool, pending: &mut Option<Pending>| {
+        let name = e.local_name();
+        if name.as_ref() == b"shape" {
+            if is_start {
+                *pending = Some(Pending {
+                    style: attr(e, b"style").unwrap_or_default(),
+                    fillcolor: attr(e, b"fillcolor"),
+                    ..Pending::default()
+                });
+            }
+        } else if let Some(p) = pending.as_mut() {
+            if name.as_ref() == b"fill" {
+                p.fill_color = attr(e, b"color").or_else(|| attr(e, b"fillcolor"));
+                if let Some(v) = attr(e, b"opacity").or_else(|| attr(e, b"fill-opacity")) {
+                    p.opacity = opacity(&v);
+                }
+            } else if name.as_ref() == b"textpath" {
+                if let Some(s) = attr(e, b"string") {
+                    p.text = Some(s);
+                }
+                if let Some(s) = attr(e, b"style") {
+                    p.tp_style = Some(s);
+                }
+                if vml_true(attr(e, b"fitpath")) || vml_true(attr(e, b"trim")) {
+                    p.fit_path = true;
+                }
+                if vml_true(attr(e, b"bold")) {
+                    p.bold = true;
+                }
+                if vml_true(attr(e, b"italic")) {
+                    p.italic = true;
+                }
+            }
+        }
+    };
+    while let Ok(ev) = r.read_event() {
+        match ev {
+            Event::Start(e) => on_open(&e, true, &mut pending),
+            Event::Empty(e) => on_open(&e, false, &mut pending),
+            Event::End(e) => {
+                if e.local_name().as_ref() == b"shape" {
+                    if let Some(p) = pending.take() {
+                        let width = decl(&p.style, "width").and_then(length_pt);
+                        let height = decl(&p.style, "height").and_then(length_pt);
+                        let text = p.text.unwrap_or_default();
+                        if !text.is_empty() {
+                            if let (Some(width), Some(height)) = (width, height) {
+                                if width > 0.0 && height > 0.0 {
+                                    let font = p
+                                        .tp_style
+                                        .as_deref()
+                                        .and_then(|s| decl(s, "font-family"))
+                                        .map(clean_font)
+                                        .filter(|s| !s.is_empty());
+                                    let weight_bold = p
+                                        .tp_style
+                                        .as_deref()
+                                        .and_then(|s| decl(s, "font-weight"))
+                                        .is_some_and(|v| {
+                                            v.eq_ignore_ascii_case("bold") || v == "700"
+                                        });
+                                    let style_italic = p
+                                        .tp_style
+                                        .as_deref()
+                                        .and_then(|s| decl(s, "font-style"))
+                                        .is_some_and(|v| v.eq_ignore_ascii_case("italic"));
+                                    let color = p
+                                        .fillcolor
+                                        .as_deref()
+                                        .or(p.fill_color.as_deref())
+                                        .and_then(named_color)
+                                        .unwrap_or(0xC0C0C0);
+                                    let rotation = decl(&p.style, "rotation")
+                                        .and_then(|v| {
+                                            v.trim_end_matches("deg").trim().parse::<f32>().ok()
+                                        })
+                                        .unwrap_or(0.0);
+                                    let page_x = decl(&p.style, "mso-position-horizontal-relative")
+                                        .is_some_and(|v| v.eq_ignore_ascii_case("page"));
+                                    let page_y = decl(&p.style, "mso-position-vertical-relative")
+                                        .is_some_and(|v| v.eq_ignore_ascii_case("page"));
+                                    out.push(TextWatermark {
+                                        text,
+                                        font,
+                                        color,
+                                        alpha: p.opacity.unwrap_or(1.0),
+                                        width,
+                                        height,
+                                        rotation,
+                                        page_x,
+                                        page_y,
+                                        fit_path: p.fit_path,
+                                        bold: p.bold || weight_bold,
+                                        italic: p.italic || style_italic,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    out
+}
+
 /// Parse with optional list numbering applied once as runs and indents.
 pub fn parse_document_full(
     xml: &str,
@@ -1864,6 +2057,7 @@ pub fn parse_document_full(
         sections: secs,
         headers: Vec::new(),
         footers: Vec::new(),
+        watermarks: Vec::new(),
         even_odd: false,
         dropped_images: st.dropped,
         default_tab: 36.0,
