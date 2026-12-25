@@ -317,3 +317,88 @@ fn table_row_split_honors_widow_control_for_cell_paragraph() {
         }
     }
 }
+
+#[test]
+fn left_aligned_period_hangs_unless_overflow_punct_off() {
+    use ream_core::doc::parse_document_full;
+    use ream_core::styles::parse_styles;
+
+    let text = "alpha beta gamma delta end.";
+    let wide = body_with_sect(&format!(
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="left"/><w:rPr><w:sz w:val="24"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>{text}</w:t></w:r></w:p>"#
+    ));
+    let Some(lw) = lay(&wide) else { return };
+    assert_eq!(lw.pages[0].lines.len(), 1, "wide measure keeps one line");
+    let line = &lw.pages[0].lines[0];
+    let first_x = line.glyphs.first().map(|g| g.x).unwrap_or(0.0);
+    let dot = line
+        .glyphs
+        .iter()
+        .find(|g| g.ch == '.')
+        .expect("period glyph");
+    let before_dot = dot.x - first_x;
+    assert!(before_dot > 50.0 && dot.adv > 0.5);
+    // Place measure slightly past pen-before-dot so only the period itself crosses the margin.
+    let target_budget = before_dot + dot.adv * 0.3;
+    let body_w = 22000.0 / 20.0 - 144.0;
+    let right_twips = ((body_w - target_budget) * 20.0).round() as u32;
+
+    let para_with = |ppr_extra: &str| -> String {
+        format!(
+            r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:ind w:right="{right_twips}"/><w:jc w:val="left"/>{ppr_extra}<w:rPr><w:sz w:val="24"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>{text}</w:t></w:r></w:p>"#
+        )
+    };
+    let default_on = body_with_sect(&para_with(""));
+    let l_on = lay(&default_on).expect("layout");
+    assert_eq!(
+        l_on.pages[0].lines.len(),
+        1,
+        "default w:overflowPunct lets trailing period hang outside measure"
+    );
+    let last_ch = l_on.pages[0].lines[0]
+        .glyphs
+        .iter()
+        .rev()
+        .find(|g| !g.ch.is_whitespace())
+        .map(|g| g.ch);
+    assert_eq!(last_ch, Some('.'));
+
+    let direct_off = body_with_sect(&para_with(r#"<w:overflowPunct w:val="0"/>"#));
+    let l_off = lay(&direct_off).expect("layout");
+    assert_eq!(
+        l_off.pages[0].lines.len(),
+        2,
+        "w:overflowPunct=0 wraps instead of hanging the period"
+    );
+
+    // Style-level w:overflowPunct in a basedOn chain must be inherited as well.
+    let styles_xml = r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="BaseOP"><w:pPr><w:overflowPunct w:val="off"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="ChildOP"><w:basedOn w:val="BaseOP"/></w:style></w:styles>"#;
+    let styles = parse_styles(styles_xml, &Theme::default());
+    let style_doc_xml = format!(
+        r#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{}<w:sectPr><w:pgSz w:w="22000" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#,
+        para_with("").replace("<w:pPr>", r#"<w:pPr><w:pStyle w:val="ChildOP"/>"#)
+    );
+    let doc = parse_document_full(
+        &style_doc_xml,
+        &styles,
+        &Theme::default(),
+        &std::collections::HashMap::new(),
+        &std::collections::HashMap::new(),
+        None,
+    );
+    let path = common::font_path().expect("font");
+    let set = ream_core::font::FontSet::new(&path).expect("font set");
+    let lay_s = layout(
+        &doc,
+        &set,
+        &std::collections::HashMap::new(),
+        10.5,
+        &std::collections::HashMap::new(),
+    )
+    .0;
+    assert_eq!(
+        lay_s.pages[0].lines.len(),
+        2,
+        "inherited style overflowPunct=off disables hanging"
+    );
+}

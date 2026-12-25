@@ -143,6 +143,8 @@ pub struct ParaFormat {
     pub keep_lines: Option<bool>,
     /// `w:snapToGrid`; false disables `docGrid` rounding for this paragraph.
     pub snap_to_grid: Option<bool>,
+    /// `w:overflowPunct`; false disables trailing comma/period hanging at the right margin.
+    pub overflow_punct: Option<bool>,
 }
 
 impl ParaFormat {
@@ -168,6 +170,7 @@ impl ParaFormat {
         ov!(keep_next);
         ov!(keep_lines);
         ov!(snap_to_grid);
+        ov!(overflow_punct);
     }
 }
 
@@ -224,6 +227,8 @@ pub struct Paragraph {
     pub keep_lines: bool,
     /// `w:snapToGrid`, on by default: round auto line heights to `docGrid` linePitch.
     pub snap_to_grid: bool,
+    /// `w:overflowPunct`, on by default: allow trailing `,` or `.` to hang past the right margin.
+    pub overflow_punct: bool,
     /// Paragraph-mark `w:rPr` (`w:pPr/w:rPr` over the style defaults); sizes blank paragraphs.
     pub mark: Format,
     /// Character properties declared by `pStyle`'s `basedOn` chain, excluding `docDefaults` and paragraph-mark `rPr`.

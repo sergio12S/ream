@@ -582,6 +582,7 @@ fn wrap_runs(
     default_pt: f32,
     max_w: f32,
     compress_spaces: bool,
+    hang_punct: bool,
     squeeze_band: (f32, f32),
     first_indent: f32,
     nums: (usize, usize),
@@ -976,8 +977,8 @@ fn wrap_runs(
                     }
                 }
             }
-            // Justified text may hang a comma or full stop after a word that fits at minimum spacing.
-            let hanging = compress_spaces
+            // Left and justified text may hang a comma or full stop after a word that fits at the margin.
+            let hanging = hang_punct
                 && matches!(ch, ',' | '.')
                 && x + gap <= cur_max + 0.25
                 && x + gap + adv > cur_max;
@@ -2732,6 +2733,7 @@ fn layout_table(ctx: &mut Ctx, tbl: &Table, fonts: &Fonts<'_>, default_pt: f32) 
                     default_pt,
                     inner_w,
                     p.align == Align::Justify,
+                    matches!(p.align, Align::Left | Align::Justify) && p.overflow_punct,
                     CELL_SQUEEZE,
                     p.first_indent,
                     (0, 0),
@@ -3615,6 +3617,7 @@ fn wrap_para_avail(
         default_pt,
         max_w,
         p.align == Align::Justify,
+        matches!(p.align, Align::Left | Align::Justify) && p.overflow_punct,
         squeeze_band,
         p.first_indent,
         nums,
@@ -4086,6 +4089,7 @@ fn layout_blocks(
                         default_pt,
                         avail,
                         p.align == Align::Justify,
+                        matches!(p.align, Align::Left | Align::Justify) && p.overflow_punct,
                         BODY_SQUEEZE,
                         p.first_indent,
                         nums,
@@ -4374,6 +4378,7 @@ fn wrap_footnotes(
                 default_pt,
                 avail,
                 p.align == Align::Justify,
+                matches!(p.align, Align::Left | Align::Justify) && p.overflow_punct,
                 FOOTNOTE_SQUEEZE,
                 p.first_indent,
                 (0, 0),
@@ -4660,6 +4665,7 @@ pub fn layout(
                     default_pt,
                     avail,
                     p.align == Align::Justify,
+                    matches!(p.align, Align::Left | Align::Justify) && p.overflow_punct,
                     BODY_SQUEEZE,
                     p.first_indent,
                     (0, 0),

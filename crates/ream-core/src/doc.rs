@@ -19,6 +19,7 @@ struct ParaBuild {
     line_rule: LineRule,
     line_explicit: bool,
     snap_to_grid: bool,
+    overflow_punct: bool,
     before_explicit: bool,
     after_explicit: bool,
     first_indent: f32,
@@ -386,6 +387,7 @@ impl State {
                     line_rule: pd.line_rule.unwrap_or(LineRule::Auto),
                     line_explicit: false,
                     snap_to_grid: pd.snap_to_grid.unwrap_or(true),
+                    overflow_punct: pd.overflow_punct.unwrap_or(true),
                     before_explicit: false,
                     after_explicit: false,
                     first_indent: pd.first_indent.unwrap_or(0.0),
@@ -440,6 +442,9 @@ impl State {
                             }
                             if let Some(x) = pf.snap_to_grid {
                                 pb.snap_to_grid = x;
+                            }
+                            if let Some(x) = pf.overflow_punct {
+                                pb.overflow_punct = x;
                             }
                             if let Some(x) = pf.first_indent {
                                 pb.first_indent = x;
@@ -563,6 +568,14 @@ impl State {
                 if let Some(pb) = self.para.as_mut() {
                     pb.snap_to_grid =
                         !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"));
+                }
+            }
+            b"overflowPunct" if self.in_ppr => {
+                if let Some(pb) = self.para.as_mut() {
+                    pb.overflow_punct = !matches!(
+                        attr(e, b"val").as_deref(),
+                        Some("0") | Some("false") | Some("off")
+                    );
                 }
             }
             b"widowControl" if self.in_ppr => {
@@ -1321,6 +1334,7 @@ impl State {
                         keep_next: pb.keep_next,
                         keep_lines: pb.keep_lines,
                         snap_to_grid: pb.snap_to_grid,
+                        overflow_punct: pb.overflow_punct,
                         auto_space: pb.auto_space,
                         tabs: {
                             let mut t = pb.tabs;

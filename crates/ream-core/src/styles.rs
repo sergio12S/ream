@@ -342,6 +342,12 @@ pub fn apply_ppr(pf: &mut ParaFormat, name: &[u8], e: &BytesStart<'_>) {
                 Some("0") | Some("false")
             ));
         }
+        b"overflowPunct" => {
+            pf.overflow_punct = Some(!matches!(
+                attr(e, b"val").as_deref(),
+                Some("0") | Some("false") | Some("off")
+            ));
+        }
         _ => {}
     }
 }
@@ -456,7 +462,7 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
             }
         }
         b"spacing" | b"ind" | b"jc" | b"contextualSpacing" | b"widowControl" | b"keepNext"
-        | b"keepLines" | b"snapToGrid"
+        | b"keepLines" | b"snapToGrid" | b"overflowPunct"
             if ctx.in_ppr =>
         {
             let tgt = match ctx.cur.as_mut() {
