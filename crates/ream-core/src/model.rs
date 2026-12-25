@@ -510,6 +510,90 @@ pub struct TextWatermark {
     pub italic: bool,
 }
 
+/// Reference box of a floating header/footer shape (`wp:positionH|V/@relativeFrom`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AnchorFrom {
+    #[default]
+    Margin,
+    Page,
+    Column,
+    Paragraph,
+    Line,
+    Character,
+    LeftMargin,
+    RightMargin,
+    TopMargin,
+    BottomMargin,
+    InsideMargin,
+    OutsideMargin,
+    Other,
+}
+
+/// Alignment form of `wp:positionH|V` (`wp:align`); `None` means an explicit offset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnchorAlign {
+    Left,
+    Center,
+    Right,
+    Top,
+    Bottom,
+    Inside,
+    Outside,
+}
+
+/// Solid fill or stroke colour with opacity (`a:srgbClr` + `a:alpha`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShapeColor {
+    pub rgb: u32,
+    pub alpha: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HeaderShapeKind {
+    #[default]
+    Rect,
+    Line,
+    Picture,
+    TextBox,
+    Other,
+}
+
+/// Floating drawing anchored in a header or footer part (`wp:anchor`): picture, rectangle,
+/// straight connector, or text box. Coordinates are relative to a page/margin/header/footer box.
+#[derive(Debug, Clone, Default)]
+pub struct HeaderShape {
+    pub kind: HeaderShapeKind,
+    pub from_h: AnchorFrom,
+    pub from_v: AnchorFrom,
+    /// `wp:posOffset` in pt when `align_h` / `align_v` is absent.
+    pub off_h: f32,
+    pub off_v: f32,
+    pub align_h: Option<AnchorAlign>,
+    pub align_v: Option<AnchorAlign>,
+    /// Shape width and height in pt (`wp:extent`).
+    pub w: f32,
+    pub h: f32,
+    /// `wp:effectExtent` l/t/r/b in pt; alignment centres use the visual extent including effects.
+    pub effect: [f32; 4],
+    /// `a:xfrm/@rot` clockwise degrees.
+    pub rotation: f32,
+    pub flip_h: bool,
+    pub flip_v: bool,
+    /// `behindDoc="1"`: draw below text (all header/footer graphics currently sit below text).
+    pub behind: bool,
+    pub fill: Option<ShapeColor>,
+    pub stroke: Option<ShapeColor>,
+    pub stroke_w: f32,
+    /// Resolved media index for `Picture` shapes.
+    pub image: Option<usize>,
+    /// Text box paragraphs parsed from `w:txbxContent`.
+    pub text: Vec<Block>,
+    /// Text box insets l/t/r/b in pt.
+    pub insets: [f32; 4],
+    /// Text box vertical anchor: 0 top, 1 center, 2 bottom.
+    pub vert_anchor: u8,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Doc {
     pub blocks: Vec<Block>,
@@ -519,6 +603,8 @@ pub struct Doc {
     pub footers: Vec<Box<Doc>>,
     /// Text watermarks anchored in this header/footer part (empty for the body).
     pub watermarks: Vec<TextWatermark>,
+    /// Floating shapes and pictures anchored in this header/footer part (empty for the body).
+    pub shapes: Vec<HeaderShape>,
     /// Per-section page geometry and header/footer references; at least one section.
     pub sections: Vec<Section>,
     /// `w:evenAndOddHeaders` from `settings.xml`: even pages take the even header and footer.

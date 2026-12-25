@@ -3,14 +3,14 @@ use std::collections::{HashMap, HashSet};
 use quick_xml::events::{BytesStart, Event};
 
 use crate::model::{
-    Align, Block, Border, Cell, Doc, EndnoteSecPr, Format, Image, Leader, LineRule, PageNumFmt,
-    PageSetup, Paragraph, Row, Run, SectBreak, Section, TabAlign, TabStop, Table, TextWatermark,
-    VAlign,
+    Align, AnchorAlign, AnchorFrom, Block, Border, Cell, Doc, EndnoteSecPr, Format, HeaderShape,
+    HeaderShapeKind, Image, Leader, LineRule, PageNumFmt, PageSetup, Paragraph, Row, Run,
+    SectBreak, Section, ShapeColor, TabAlign, TabStop, Table, TextWatermark, VAlign,
 };
 use crate::numbering::{format_num, NumState, Numbering};
 use crate::styles::{apply_rpr, StyleKind, StyleTable};
 use crate::theme::Theme;
-use crate::xml::{attr, attr_bool, parse_color, reader, unescape};
+use crate::xml::{attr, attr_bool, next_text, parse_color, reader, unescape};
 
 struct ParaBuild {
     style_id: Option<String>,
@@ -1971,6 +1971,373 @@ pub fn parse_text_watermarks(xml: &str) -> Vec<TextWatermark> {
     out
 }
 
+/// Parse floating drawings (`wp:anchor`) from a header or footer part: pictures, rectangles,
+/// straight connectors, and text boxes. Their `mc:AlternateContent` VML fallbacks and
+/// `w:txbxContent` paragraphs are skipped by the regular part parser so text is not duplicated.
+pub fn parse_header_shapes(
+    xml: &str,
+    styles: &StyleTable,
+    theme: &Theme,
+    media: &HashMap<String, usize>,
+    links: &HashMap<String, String>,
+) -> Vec<HeaderShape> {
+    #[derive(Default)]
+    struct Build {
+        shape: HeaderShape,
+        prst: String,
+        rid: String,
+        has_txbx: bool,
+        ln_w: Option<f32>,
+        color_slot: u8,
+        color_rgb: Option<u32>,
+        color_alpha: f32,
+        pos: u8,
+    }
+    fn from_name(s: Option<String>) -> AnchorFrom {
+        match s.as_deref().map(str::trim) {
+            Some("page") => AnchorFrom::Page,
+            Some("margin") => AnchorFrom::Margin,
+            Some("column") => AnchorFrom::Column,
+            Some("paragraph") => AnchorFrom::Paragraph,
+            Some("line") => AnchorFrom::Line,
+            Some("character") => AnchorFrom::Character,
+            Some("leftMargin") => AnchorFrom::LeftMargin,
+            Some("rightMargin") => AnchorFrom::RightMargin,
+            Some("topMargin") => AnchorFrom::TopMargin,
+            Some("bottomMargin") => AnchorFrom::BottomMargin,
+            Some("insideMargin") => AnchorFrom::InsideMargin,
+            Some("outsideMargin") => AnchorFrom::OutsideMargin,
+            Some("") | None => AnchorFrom::Margin,
+            Some(_) => AnchorFrom::Other,
+        }
+    }
+    fn align_name(v: &str) -> Option<AnchorAlign> {
+        match v.trim() {
+            "left" => Some(AnchorAlign::Left),
+            "center" => Some(AnchorAlign::Center),
+            "right" => Some(AnchorAlign::Right),
+            "top" => Some(AnchorAlign::Top),
+            "bottom" => Some(AnchorAlign::Bottom),
+            "inside" => Some(AnchorAlign::Inside),
+            "outside" => Some(AnchorAlign::Outside),
+            _ => None,
+        }
+    }
+    fn emu(v: Option<String>) -> Option<f32> {
+        v.and_then(|s| s.trim().parse::<f32>().ok())
+            .map(|n| n / 12700.0)
+    }
+    fn truthy(v: Option<String>) -> bool {
+        matches!(v.as_deref(), Some("1" | "true" | "on"))
+    }
+    let mut out = Vec::new();
+    let mut cur: Option<Build> = None;
+    let mut path: Vec<Vec<u8>> = Vec::new();
+    let mut r = reader(xml);
+    while let Ok(ev) = r.read_event() {
+        match ev {
+            Event::Start(e) => {
+                let name = e.local_name().as_ref().to_vec();
+                if cur.is_none() {
+                    if name == b"anchor" {
+                        let mut b = Build::default();
+                        b.shape.insets = [7.2, 3.6, 7.2, 3.6];
+                        b.color_alpha = 1.0;
+                        b.shape.behind = truthy(attr(&e, b"behindDoc"));
+                        cur = Some(b);
+                        path.push(name);
+                    }
+                    continue;
+                }
+                if name == b"txbxContent" {
+                    if let Some(b) = cur.as_mut() {
+                        let raw = r
+                            .read_text(e.name())
+                            .map(|c| c.into_owned())
+                            .unwrap_or_default();
+                        let wrapped = format!("<w:hdr>{raw}</w:hdr>");
+                        let d = parse_document_with_links(&wrapped, styles, theme, media, links);
+                        b.shape.text = d.blocks;
+                        b.has_txbx = true;
+                    }
+                    continue;
+                }
+                let parent = path.last().map(Vec::as_slice).unwrap_or(b"");
+                let b = cur.as_mut().unwrap();
+                match name.as_slice() {
+                    b"positionH" => {
+                        b.pos = 1;
+                        b.shape.from_h = from_name(attr(&e, b"relativeFrom"));
+                        b.shape.align_h = None;
+                        b.shape.off_h = 0.0;
+                    }
+                    b"positionV" => {
+                        b.pos = 2;
+                        b.shape.from_v = from_name(attr(&e, b"relativeFrom"));
+                        b.shape.align_v = None;
+                        b.shape.off_v = 0.0;
+                    }
+                    b"posOffset" => {
+                        let t = next_text(&mut r).unwrap_or_default();
+                        if let Ok(n) = t.trim().parse::<f32>() {
+                            let v = n / 12700.0;
+                            if b.pos == 1 {
+                                b.shape.off_h = v;
+                            } else if b.pos == 2 {
+                                b.shape.off_v = v;
+                            }
+                        }
+                    }
+                    b"align" => {
+                        let t = next_text(&mut r).unwrap_or_default();
+                        if let Some(a) = align_name(&t) {
+                            if b.pos == 1 {
+                                b.shape.align_h = Some(a);
+                            } else if b.pos == 2 {
+                                b.shape.align_v = Some(a);
+                            }
+                        }
+                    }
+                    b"extent" => {
+                        let cx = emu(attr(&e, b"cx"));
+                        let cy = emu(attr(&e, b"cy"));
+                        if let (Some(cx), Some(cy)) = (cx, cy) {
+                            b.shape.w = cx;
+                            b.shape.h = cy;
+                        }
+                    }
+                    b"effectExtent" => {
+                        b.shape.effect = [
+                            emu(attr(&e, b"l")).unwrap_or(0.0),
+                            emu(attr(&e, b"t")).unwrap_or(0.0),
+                            emu(attr(&e, b"r")).unwrap_or(0.0),
+                            emu(attr(&e, b"b")).unwrap_or(0.0),
+                        ];
+                    }
+                    b"xfrm" => {
+                        if let Some(rot) = attr(&e, b"rot").and_then(|v| v.parse::<f32>().ok()) {
+                            b.shape.rotation = rot / 60000.0;
+                        }
+                        if truthy(attr(&e, b"flipH")) {
+                            b.shape.flip_h = true;
+                        }
+                        if truthy(attr(&e, b"flipV")) {
+                            b.shape.flip_v = true;
+                        }
+                    }
+                    b"blip" => {
+                        if let Some(v) = attr(&e, b"embed") {
+                            b.rid = v;
+                        }
+                    }
+                    b"prstGeom" => {
+                        if let Some(v) = attr(&e, b"prst") {
+                            b.prst = v;
+                        }
+                    }
+                    b"bodyPr" => {
+                        for (k, i) in [(b"lIns", 0), (b"tIns", 1), (b"rIns", 2), (b"bIns", 3)] {
+                            if let Some(v) = emu(attr(&e, k)) {
+                                b.shape.insets[i] = v;
+                            }
+                        }
+                        b.shape.vert_anchor = match attr(&e, b"anchor").as_deref() {
+                            Some("ctr" | "center" | "middle") => 1,
+                            Some("b" | "bottom") => 2,
+                            _ => 0,
+                        };
+                    }
+                    b"ln" => {
+                        if let Some(w) = emu(attr(&e, b"w")) {
+                            b.ln_w = Some(w);
+                            b.shape.stroke_w = w;
+                        }
+                    }
+                    b"solidFill" => {
+                        if parent == b"ln" {
+                            b.color_slot = 2;
+                        } else if parent == b"spPr" {
+                            b.color_slot = 1;
+                        } else {
+                            b.color_slot = 0;
+                        }
+                        b.color_rgb = None;
+                        b.color_alpha = 1.0;
+                    }
+                    b"noFill" => {
+                        if parent == b"ln" {
+                            b.shape.stroke = None;
+                        } else if parent == b"spPr" {
+                            b.shape.fill = None;
+                        }
+                    }
+                    b"srgbClr" => {
+                        if b.color_slot != 0 {
+                            b.color_rgb = attr(&e, b"val").and_then(|v| parse_color(&v));
+                            b.color_alpha = 1.0;
+                        }
+                    }
+                    b"alpha" if b.color_slot != 0 => {
+                        if let Some(a) = attr(&e, b"val").and_then(|v| v.parse::<f32>().ok()) {
+                            b.color_alpha = (a / 100000.0).clamp(0.0, 1.0);
+                        }
+                    }
+                    _ => {}
+                }
+                path.push(name);
+            }
+            Event::Empty(e) => {
+                let name = e.local_name().as_ref().to_vec();
+                let Some(b) = cur.as_mut() else { continue };
+                let parent = path.last().map(Vec::as_slice).unwrap_or(b"");
+                match name.as_slice() {
+                    b"extent" => {
+                        let cx = emu(attr(&e, b"cx"));
+                        let cy = emu(attr(&e, b"cy"));
+                        if let (Some(cx), Some(cy)) = (cx, cy) {
+                            b.shape.w = cx;
+                            b.shape.h = cy;
+                        }
+                    }
+                    b"effectExtent" => {
+                        b.shape.effect = [
+                            emu(attr(&e, b"l")).unwrap_or(0.0),
+                            emu(attr(&e, b"t")).unwrap_or(0.0),
+                            emu(attr(&e, b"r")).unwrap_or(0.0),
+                            emu(attr(&e, b"b")).unwrap_or(0.0),
+                        ];
+                    }
+                    b"xfrm" => {
+                        if let Some(rot) = attr(&e, b"rot").and_then(|v| v.parse::<f32>().ok()) {
+                            b.shape.rotation = rot / 60000.0;
+                        }
+                        if truthy(attr(&e, b"flipH")) {
+                            b.shape.flip_h = true;
+                        }
+                        if truthy(attr(&e, b"flipV")) {
+                            b.shape.flip_v = true;
+                        }
+                    }
+                    b"blip" => {
+                        if let Some(v) = attr(&e, b"embed") {
+                            b.rid = v;
+                        }
+                    }
+                    b"prstGeom" => {
+                        if let Some(v) = attr(&e, b"prst") {
+                            b.prst = v;
+                        }
+                    }
+                    b"bodyPr" => {
+                        for (k, i) in [(b"lIns", 0), (b"tIns", 1), (b"rIns", 2), (b"bIns", 3)] {
+                            if let Some(v) = emu(attr(&e, k)) {
+                                b.shape.insets[i] = v;
+                            }
+                        }
+                        b.shape.vert_anchor = match attr(&e, b"anchor").as_deref() {
+                            Some("ctr" | "center" | "middle") => 1,
+                            Some("b" | "bottom") => 2,
+                            _ => 0,
+                        };
+                    }
+                    b"ln" => {
+                        if let Some(w) = emu(attr(&e, b"w")) {
+                            b.ln_w = Some(w);
+                            b.shape.stroke_w = w;
+                        }
+                    }
+                    b"noFill" => {
+                        if parent == b"ln" {
+                            b.shape.stroke = None;
+                        } else if parent == b"spPr" {
+                            b.shape.fill = None;
+                        }
+                    }
+                    b"srgbClr" => {
+                        if b.color_slot != 0 {
+                            b.color_rgb = attr(&e, b"val").and_then(|v| parse_color(&v));
+                            b.color_alpha = 1.0;
+                        }
+                    }
+                    b"alpha" if b.color_slot != 0 => {
+                        if let Some(a) = attr(&e, b"val").and_then(|v| v.parse::<f32>().ok()) {
+                            b.color_alpha = (a / 100000.0).clamp(0.0, 1.0);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Event::Text(_) | Event::CData(_) => {}
+            Event::End(e) => {
+                if cur.is_none() {
+                    continue;
+                }
+                let name = local_end(e.name().as_ref());
+                if name == b"anchor" {
+                    path.pop();
+                    if let Some(b) = cur.take() {
+                        let mut sh = b.shape;
+                        if !b.rid.is_empty() {
+                            if let Some(&id) = media.get(&b.rid) {
+                                if sh.w > 0.0 && sh.h > 0.0 {
+                                    sh.kind = HeaderShapeKind::Picture;
+                                    sh.image = Some(id);
+                                    out.push(sh);
+                                }
+                            }
+                        } else if sh.w <= 0.0 || (sh.h <= 0.0 && b.prst != "line") {
+                            // Degenerate shape; ignore.
+                        } else if b.prst == "line" {
+                            sh.kind = HeaderShapeKind::Line;
+                            out.push(sh);
+                        } else if b.has_txbx || !sh.text.is_empty() {
+                            sh.kind = HeaderShapeKind::TextBox;
+                            out.push(sh);
+                        } else if b.prst.is_empty() || b.prst == "rect" {
+                            sh.kind = HeaderShapeKind::Rect;
+                            out.push(sh);
+                        }
+                    }
+                    continue;
+                }
+                if name == b"solidFill" && path.last().is_some_and(|p| p == b"solidFill") {
+                    path.pop();
+                    let b = cur.as_mut().unwrap();
+                    if b.color_slot != 0 {
+                        if let Some(rgb) = b.color_rgb.take() {
+                            let c = ShapeColor {
+                                rgb,
+                                alpha: b.color_alpha,
+                            };
+                            if b.color_slot == 1 {
+                                b.shape.fill = Some(c);
+                            } else if b.color_slot == 2 {
+                                b.shape.stroke = Some(c);
+                            }
+                        }
+                        b.color_slot = 0;
+                    }
+                    continue;
+                }
+                if name == b"ln" && path.last().is_some_and(|p| p == b"ln") {
+                    path.pop();
+                    let b = cur.as_mut().unwrap();
+                    if let Some(w) = b.ln_w.take() {
+                        b.shape.stroke_w = w;
+                    }
+                    continue;
+                }
+                if path.last().is_some_and(|p| *p == name) {
+                    path.pop();
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    out
+}
+
 /// Parse with optional list numbering applied once as runs and indents.
 pub fn parse_document_full(
     xml: &str,
@@ -1980,16 +2347,70 @@ pub fn parse_document_full(
     links: &HashMap<String, String>,
     numbering: Option<Numbering>,
 ) -> Doc {
+    parse_document_inner(xml, styles, theme, media, links, numbering, false)
+}
+
+/// Header/footer part parse: floating drawings and their fallbacks are left out of the text flow;
+/// `parse_header_shapes` handles them separately.
+pub fn parse_hf_part_with_links(
+    xml: &str,
+    styles: &StyleTable,
+    theme: &Theme,
+    media: &HashMap<String, usize>,
+    links: &HashMap<String, String>,
+) -> Doc {
+    parse_document_inner(xml, styles, theme, media, links, None, true)
+}
+
+fn parse_document_inner(
+    xml: &str,
+    styles: &StyleTable,
+    theme: &Theme,
+    media: &HashMap<String, usize>,
+    links: &HashMap<String, String>,
+    numbering: Option<Numbering>,
+    hf: bool,
+) -> Doc {
     let (endnote_order, endnote_marks, endnote_sec_ids) = endnote_plan(xml);
     let mut st = State::new(theme, media, links);
     st.num_state = numbering.map(NumState::new);
     st.endnote_marks = endnote_marks.clone();
     let mut body_open = false;
+    let mut skip_alt = 0u32;
+    let mut skip_anchor = 0u32;
+    let mut skip_txbx = 0u32;
     let mut r = reader(xml);
     while let Ok(ev) = r.read_event() {
         match ev {
             Event::Start(e) => {
                 let name = e.local_name().as_ref().to_vec();
+                if hf && (skip_alt > 0 || skip_anchor > 0 || skip_txbx > 0) {
+                    match name.as_slice() {
+                        b"AlternateContent" if skip_alt > 0 => skip_alt += 1,
+                        b"anchor" if skip_anchor > 0 => skip_anchor += 1,
+                        b"txbxContent" if skip_txbx > 0 => skip_txbx += 1,
+                        _ => {}
+                    }
+                    continue;
+                }
+                if hf {
+                    match name.as_slice() {
+                        b"AlternateContent" => {
+                            skip_alt = 1;
+                            continue;
+                        }
+                        b"anchor" => {
+                            skip_anchor = 1;
+                            st.img = None;
+                            continue;
+                        }
+                        b"txbxContent" => {
+                            skip_txbx = 1;
+                            continue;
+                        }
+                        _ => {}
+                    }
+                }
                 // Header and footer parts root at hdr/ftr, with no body wrapper.
                 if name == b"body" || name == b"hdr" || name == b"ftr" {
                     body_open = true;
@@ -2001,18 +2422,34 @@ pub fn parse_document_full(
             }
             Event::Empty(e) => {
                 let name = e.local_name().as_ref().to_vec();
+                if hf
+                    && (skip_alt > 0
+                        || skip_anchor > 0
+                        || skip_txbx > 0
+                        || name == b"AlternateContent"
+                        || name == b"anchor"
+                        || name == b"txbxContent")
+                {
+                    continue;
+                }
                 if body_open {
                     st.open(&name, &e, styles);
                     st.close(&name, styles);
                 }
             }
             Event::Text(t) => {
+                if skip_alt > 0 || skip_anchor > 0 || skip_txbx > 0 {
+                    continue;
+                }
                 if st.in_t || st.in_instr {
                     let s = unescape(&String::from_utf8_lossy(t.as_ref()));
                     st.push_text(&s);
                 }
             }
             Event::CData(t) => {
+                if skip_alt > 0 || skip_anchor > 0 || skip_txbx > 0 {
+                    continue;
+                }
                 if st.in_t || st.in_instr {
                     let s = String::from_utf8_lossy(t.as_ref()).into_owned();
                     st.push_text(&s);
@@ -2020,6 +2457,15 @@ pub fn parse_document_full(
             }
             Event::End(e) => {
                 let name = local_end(e.name().as_ref());
+                if hf && (skip_alt > 0 || skip_anchor > 0 || skip_txbx > 0) {
+                    match name.as_slice() {
+                        b"AlternateContent" if skip_alt > 0 => skip_alt -= 1,
+                        b"anchor" if skip_anchor > 0 => skip_anchor -= 1,
+                        b"txbxContent" if skip_txbx > 0 => skip_txbx -= 1,
+                        _ => {}
+                    }
+                    continue;
+                }
                 if name == b"body" || name == b"hdr" || name == b"ftr" {
                     break;
                 }
@@ -2058,6 +2504,7 @@ pub fn parse_document_full(
         headers: Vec::new(),
         footers: Vec::new(),
         watermarks: Vec::new(),
+        shapes: Vec::new(),
         even_odd: false,
         dropped_images: st.dropped,
         default_tab: 36.0,

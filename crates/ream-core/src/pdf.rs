@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::font::FontSet;
-use crate::layout::{Layout, DEC_BOLD, DEC_ITALIC, DEC_STRIKE, DEC_UNDERLINE};
+use crate::layout::{Layout, PageGraphic, DEC_BOLD, DEC_ITALIC, DEC_STRIKE, DEC_UNDERLINE};
 
 struct Writer {
     buf: Vec<u8>,
@@ -310,12 +310,26 @@ pub fn write_pdf(
         }
     }
 
-    // Page alpha states for watermarks follow the image objects.
+    // Page alpha states for watermarks and floating header/footer shapes follow the image objects.
     let mut gs_obj: BTreeMap<u32, usize> = BTreeMap::new();
     for page in &layout.pages {
-        for mark in &page.marks {
-            if mark.alpha < 0.999 {
-                let key = alpha_key(mark.alpha);
+        let mut alphas: Vec<f32> = page.marks.iter().map(|m| m.alpha).collect();
+        for g in &page.graphics {
+            match g {
+                PageGraphic::Rect { fill, stroke, .. } => {
+                    if let Some((_, a)) = fill {
+                        alphas.push(*a);
+                    }
+                    if let Some((_, a, _)) = stroke {
+                        alphas.push(*a);
+                    }
+                }
+                PageGraphic::Line { alpha, .. } => alphas.push(*alpha),
+            }
+        }
+        for a in alphas {
+            if a < 0.999 {
+                let key = alpha_key(a);
                 if let std::collections::btree_map::Entry::Vacant(e) = gs_obj.entry(key) {
                     e.insert(next_obj);
                     next_obj += 1;
@@ -341,9 +355,23 @@ pub fn write_pdf(
         };
         let mut gs_res = String::new();
         let mut seen_gs = std::collections::BTreeSet::new();
-        for mark in &page.marks {
-            if mark.alpha < 0.999 {
-                let key = alpha_key(mark.alpha);
+        let mut want_gs: Vec<f32> = page.marks.iter().map(|m| m.alpha).collect();
+        for g in &page.graphics {
+            match g {
+                PageGraphic::Rect { fill, stroke, .. } => {
+                    if let Some((_, a)) = fill {
+                        want_gs.push(*a);
+                    }
+                    if let Some((_, a, _)) = stroke {
+                        want_gs.push(*a);
+                    }
+                }
+                PageGraphic::Line { alpha, .. } => want_gs.push(*alpha),
+            }
+        }
+        for alpha in want_gs {
+            if alpha < 0.999 {
+                let key = alpha_key(alpha);
                 if seen_gs.insert(key) {
                     if let Some(&obj) = gs_obj.get(&key) {
                         gs_res.push_str(&format!("/GS{} {} 0 R ", key, obj));
@@ -452,6 +480,85 @@ pub fn write_pdf(
             }
         };
         let mut decos: Vec<(f32, f32, f32, f32, u32)> = Vec::new();
+        // Floating header/footer rectangles and rules sit above background fills, below text.
+        for g in &page.graphics {
+            match g {
+                PageGraphic::Rect {
+                    x,
+                    y,
+                    w: rw,
+                    h: rh,
+                    rotation,
+                    fill,
+                    stroke,
+                } => {
+                    let tf = if rotation.abs() > 0.0001 {
+                        let (sr, cr) = rotation.to_radians().sin_cos();
+                        let (a, b, c, d) = (cr, -sr, sr, cr);
+                        let cx = x + rw * 0.5;
+                        let cy = y + rh * 0.5;
+                        let e = cx - a * cx - c * cy;
+                        let f = cy - b * cx - d * cy;
+                        format!("{:.5} {:.5} {:.5} {:.5} {:.2} {:.2} cm\n", a, b, c, d, e, f)
+                    } else {
+                        String::new()
+                    };
+                    if let Some((col, alpha)) = fill {
+                        let (rr, gg, bb) = (
+                            ((col >> 16) & 0xff) as f32 / 255.0,
+                            ((col >> 8) & 0xff) as f32 / 255.0,
+                            (col & 0xff) as f32 / 255.0,
+                        );
+                        cs.push_str("q\n");
+                        if *alpha < 0.999 {
+                            cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
+                        }
+                        cs.push_str(&format!(
+                            "{:.3} {:.3} {:.3} rg\n{}{:.2} {:.2} {:.2} {:.2} re f\nQ\n",
+                            rr, gg, bb, tf, x, y, rw, rh
+                        ));
+                    }
+                    if let Some((col, alpha, lw)) = stroke {
+                        let (rr, gg, bb) = (
+                            ((col >> 16) & 0xff) as f32 / 255.0,
+                            ((col >> 8) & 0xff) as f32 / 255.0,
+                            (col & 0xff) as f32 / 255.0,
+                        );
+                        cs.push_str("q\n");
+                        if *alpha < 0.999 {
+                            cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
+                        }
+                        cs.push_str(&format!(
+                            "{:.3} {:.3} {:.3} RG\n{:.2} w\n{}{:.2} {:.2} {:.2} {:.2} re S\nQ\n",
+                            rr, gg, bb, lw, tf, x, y, rw, rh
+                        ));
+                    }
+                }
+                PageGraphic::Line {
+                    x1,
+                    y1,
+                    x2,
+                    y2,
+                    color,
+                    alpha,
+                    width,
+                } => {
+                    let (rr, gg, bb) = (
+                        ((color >> 16) & 0xff) as f32 / 255.0,
+                        ((color >> 8) & 0xff) as f32 / 255.0,
+                        (color & 0xff) as f32 / 255.0,
+                    );
+                    cs.push_str("q\n");
+                    if *alpha < 0.999 {
+                        cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
+                    }
+                    cs.push_str(&format!(
+                        "{:.3} {:.3} {:.3} RG\n{:.2} w {:.2} {:.2} m {:.2} {:.2} l S\nQ\n",
+                        rr, gg, bb, width, x1, y1, x2, y2
+                    ));
+                }
+            }
+        }
         // Text watermarks sit behind the page text, rotated and horizontally fitted to their shape.
         for mark in &page.marks {
             if mark.glyphs.is_empty() {

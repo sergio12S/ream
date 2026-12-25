@@ -372,10 +372,11 @@ pub fn parse_file(path: &Path) -> Result<Parsed, String> {
             };
             let Some(Ok(x)) = c.read(&part) else { continue };
             let pmap = part_media(&mut c, &part, &mut media);
-            let mut d = Box::new(doc::parse_document_with_links(
+            let mut d = Box::new(doc::parse_hf_part_with_links(
                 &x, &styles, &theme, &pmap, &links,
             ));
             d.watermarks = doc::parse_text_watermarks(&x);
+            d.shapes = doc::parse_header_shapes(&x, &styles, &theme, &pmap, &links);
             let idx = if is_head {
                 doc.headers.len()
             } else {
@@ -488,6 +489,13 @@ fn collect_fonts(doc: &Doc, defaults: &Format, out: &mut BTreeSet<String>) {
                 take(&r.format);
             }
         }
+        for s in &h.shapes {
+            visit_block_paras(&s.text, &mut |p| {
+                for r in &p.runs {
+                    take(&r.format);
+                }
+            });
+        }
     }
     for blocks in doc.footnotes.values() {
         visit_block_paras(blocks, &mut |p| {
@@ -559,6 +567,9 @@ fn collect_chars(doc: &Doc, out: &mut BTreeSet<char>) {
     for h in doc.headers.iter().chain(doc.footers.iter()) {
         for p in h.paragraphs() {
             take(p);
+        }
+        for s in &h.shapes {
+            visit_block_paras(&s.text, &mut take);
         }
     }
     for blocks in doc.footnotes.values() {

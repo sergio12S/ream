@@ -2,8 +2,9 @@ use std::collections::HashMap;
 
 use crate::font::{FontSet, Metrics};
 use crate::model::{
-    Align, Block, Cell, Doc, Format, Leader, LineRule, PageNumFmt, PageSetup, Run, SectBreak,
-    Section, TabAlign, TabStop, Table, TextWatermark, VAlign, Vert,
+    Align, AnchorAlign, AnchorFrom, Block, Cell, Doc, Format, HeaderShape, HeaderShapeKind, Leader,
+    LineRule, PageNumFmt, PageSetup, Run, SectBreak, Section, TabAlign, TabStop, Table,
+    TextWatermark, VAlign, Vert,
 };
 use crate::numbering::format_num;
 
@@ -179,11 +180,38 @@ pub struct PageMark {
     pub alpha: f32,
 }
 
+/// Floating header/footer shape painted on the page in PDF page coordinates (origin bottom-left).
+#[derive(Clone)]
+pub enum PageGraphic {
+    Rect {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        /// Clockwise rotation in degrees about the rectangle centre.
+        rotation: f32,
+        fill: Option<(u32, f32)>,
+        /// RGB, alpha, stroke width in pt.
+        stroke: Option<(u32, f32, f32)>,
+    },
+    Line {
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+        color: u32,
+        alpha: f32,
+        width: f32,
+    },
+}
+
 pub struct Page {
     pub lines: Vec<Line>,
     pub rects: Vec<Rect>,
     pub images: Vec<PlacedImage>,
     pub marks: Vec<PageMark>,
+    /// Header/footer floating shapes (rectangles, rules) painted below text.
+    pub graphics: Vec<PageGraphic>,
     /// Page geometry of the section this page belongs to.
     pub setup: PageSetup,
     /// Section index owning this page's header and footer slots (first section on the page).
@@ -1548,6 +1576,7 @@ impl Ctx {
             rects: std::mem::take(&mut self.rects),
             images: std::mem::take(&mut self.images),
             marks: Vec::new(),
+            graphics: Vec::new(),
             setup: self.setup,
             sec: self.hf_sec,
             first_of_sec: self.page_is_sec_start,
@@ -2126,6 +2155,7 @@ impl Ctx {
                     rects: std::mem::take(&mut self.rects),
                     images: std::mem::take(&mut self.images),
                     marks: Vec::new(),
+                    graphics: Vec::new(),
                     setup: self.setup,
                     sec: self.hf_sec,
                     first_of_sec: self.page_is_sec_start,
@@ -2145,6 +2175,7 @@ impl Ctx {
                 rects: Vec::new(),
                 images: Vec::new(),
                 marks: Vec::new(),
+                graphics: Vec::new(),
                 setup: self.setup,
                 sec: self.hf_sec,
                 first_of_sec: self.page_is_sec_start,
@@ -4885,6 +4916,201 @@ pub fn layout(
         (lines, images, end_y)
     };
 
+    // Floating header/footer shapes: resolve anchor coordinates against the section page box,
+    // paint rectangles/rules below page text, and flow text box paragraphs through `region`.
+    let place_shapes = |shapes: &[HeaderShape],
+                        setup: &PageSetup,
+                        nums: PageNums,
+                        is_footer: bool,
+                        footer_top_page: f32|
+     -> (Vec<Line>, Vec<PlacedImage>, Vec<PageGraphic>) {
+        let mut lines = Vec::new();
+        let mut images = Vec::new();
+        let mut graphics = Vec::new();
+        let page_w = setup.width;
+        let page_h = setup.height;
+        let marg_l = setup.margin_left;
+        let marg_r = page_w - setup.margin_right;
+        let marg_t = setup.margin_top;
+        let marg_b = page_h - setup.margin_bottom;
+        let h_region = |from: AnchorFrom| -> (f32, f32) {
+            match from {
+                AnchorFrom::Page => (0.0, page_w),
+                _ => (marg_l, marg_r),
+            }
+        };
+        let v_region = |from: AnchorFrom| -> (f32, f32) {
+            match from {
+                AnchorFrom::Page => (0.0, page_h),
+                AnchorFrom::Margin => (marg_t, marg_b),
+                AnchorFrom::Paragraph | AnchorFrom::Line | AnchorFrom::Character => {
+                    if is_footer {
+                        (
+                            footer_top_page,
+                            footer_top_page + (marg_b - marg_t).max(0.0),
+                        )
+                    } else {
+                        (setup.header_dist, marg_b.max(setup.header_dist))
+                    }
+                }
+                AnchorFrom::BottomMargin | AnchorFrom::OutsideMargin => (marg_b, page_h),
+                _ => (marg_t, marg_b),
+            }
+        };
+        let h_origin = |from: AnchorFrom| -> f32 {
+            match from {
+                AnchorFrom::Page => 0.0,
+                AnchorFrom::RightMargin | AnchorFrom::OutsideMargin => marg_r,
+                _ => marg_l,
+            }
+        };
+        let v_origin = |from: AnchorFrom| -> f32 {
+            match from {
+                AnchorFrom::Page => 0.0,
+                AnchorFrom::Margin => marg_t,
+                AnchorFrom::Paragraph | AnchorFrom::Line | AnchorFrom::Character => {
+                    if is_footer {
+                        footer_top_page
+                    } else {
+                        setup.header_dist
+                    }
+                }
+                AnchorFrom::BottomMargin | AnchorFrom::OutsideMargin => marg_b,
+                _ => marg_t,
+            }
+        };
+        for sh in shapes {
+            if sh.kind == HeaderShapeKind::Other {
+                continue;
+            }
+            let (hl, hr) = h_region(sh.from_h);
+            let x = match sh.align_h {
+                Some(AnchorAlign::Center) => {
+                    let vis = sh.w + sh.effect[0] + sh.effect[2];
+                    hl + (hr - hl - vis) * 0.5 + sh.effect[0]
+                }
+                Some(AnchorAlign::Right | AnchorAlign::Outside) => hr - sh.w - sh.effect[2],
+                Some(
+                    AnchorAlign::Left
+                    | AnchorAlign::Inside
+                    | AnchorAlign::Top
+                    | AnchorAlign::Bottom,
+                ) => hl + sh.effect[0],
+                None => h_origin(sh.from_h) + sh.off_h,
+            };
+            let (vt, vb) = v_region(sh.from_v);
+            let y_top = match sh.align_v {
+                Some(AnchorAlign::Center) => {
+                    let vis = sh.h + sh.effect[1] + sh.effect[3];
+                    vt + (vb - vt - vis) * 0.5 + sh.effect[1]
+                }
+                Some(AnchorAlign::Bottom | AnchorAlign::Outside) => vb - sh.h - sh.effect[3],
+                Some(
+                    AnchorAlign::Top | AnchorAlign::Inside | AnchorAlign::Left | AnchorAlign::Right,
+                ) => vt + sh.effect[1],
+                None => v_origin(sh.from_v) + sh.off_v,
+            };
+            match sh.kind {
+                HeaderShapeKind::Picture => {
+                    if let Some(id) = sh.image {
+                        images.push(PlacedImage {
+                            id,
+                            x: x - marg_l,
+                            y: page_h - y_top - sh.h,
+                            w: sh.w,
+                            h: sh.h,
+                        });
+                    }
+                }
+                HeaderShapeKind::Line => {
+                    if let Some(c) = sh.stroke {
+                        if sh.stroke_w > 0.0 {
+                            let cx = x + sh.w * 0.5;
+                            let cy = y_top + sh.h * 0.5;
+                            let mut x1 = x + if sh.flip_h { sh.w } else { 0.0 };
+                            let mut y1 = y_top + if sh.flip_v { sh.h } else { 0.0 };
+                            let mut x2 = x + if sh.flip_h { 0.0 } else { sh.w };
+                            let mut y2 = y_top + if sh.flip_v { 0.0 } else { sh.h };
+                            if sh.rotation != 0.0 {
+                                let rad = sh.rotation.to_radians();
+                                let (s, co) = (rad.sin(), rad.cos());
+                                for (px, py) in [(&mut x1, &mut y1), (&mut x2, &mut y2)] {
+                                    let dx = *px - cx;
+                                    let dy = *py - cy;
+                                    *px = cx + dx * co - dy * s;
+                                    *py = cy + dx * s + dy * co;
+                                }
+                            }
+                            graphics.push(PageGraphic::Line {
+                                x1,
+                                y1: page_h - y1,
+                                x2,
+                                y2: page_h - y2,
+                                color: c.rgb,
+                                alpha: c.alpha,
+                                width: sh.stroke_w,
+                            });
+                        }
+                    }
+                }
+                HeaderShapeKind::Rect | HeaderShapeKind::TextBox => {
+                    let stroke = sh
+                        .stroke
+                        .filter(|_| sh.stroke_w > 0.0)
+                        .map(|c| (c.rgb, c.alpha, sh.stroke_w));
+                    let fill = sh.fill.map(|c| (c.rgb, c.alpha));
+                    if fill.is_some() || stroke.is_some() {
+                        graphics.push(PageGraphic::Rect {
+                            x,
+                            y: page_h - y_top - sh.h,
+                            w: sh.w,
+                            h: sh.h,
+                            rotation: sh.rotation,
+                            fill,
+                            stroke,
+                        });
+                    }
+                    if sh.kind == HeaderShapeKind::TextBox && !sh.text.is_empty() {
+                        let (l_ins, t_ins, r_ins, b_ins) =
+                            (sh.insets[0], sh.insets[1], sh.insets[2], sh.insets[3]);
+                        let inner_w = (sh.w - l_ins - r_ins).max(1.0);
+                        let inner_h = (sh.h - t_ins - b_ins).max(0.0);
+                        let inner_top = page_h - y_top - t_ins;
+                        let (mut ls, mut im, end_y) =
+                            region(&sh.text, inner_top, nums, inner_w, setup);
+                        let tail_after = match sh.text.last() {
+                            Some(Block::Para(p)) => p.after.max(0.0),
+                            _ => 0.0,
+                        };
+                        let block_h = (inner_top - end_y) + tail_after;
+                        let extra = if sh.vert_anchor == 1 {
+                            ((inner_h - block_h) * 0.5).max(0.0)
+                        } else if sh.vert_anchor == 2 {
+                            (inner_h - block_h).max(0.0)
+                        } else {
+                            0.0
+                        };
+                        let dx = x + l_ins - marg_l;
+                        for l in ls.iter_mut() {
+                            l.baseline -= extra;
+                            for g in l.glyphs.iter_mut() {
+                                g.x += dx;
+                            }
+                        }
+                        for i in im.iter_mut() {
+                            i.x += dx;
+                            i.y -= extra;
+                        }
+                        lines.extend(ls);
+                        images.extend(im);
+                    }
+                }
+                HeaderShapeKind::Other => {}
+            }
+        }
+        (lines, images, graphics)
+    };
+
     // Header line-box bottoms from each page bottom, so low headers push body text below them.
     let mut hdr_bottom = Vec::with_capacity(doc.sections.len());
     for sec in &doc.sections {
@@ -5315,17 +5541,28 @@ pub fn layout(
                     p.marks.push(m);
                 }
             }
+            let (sls, sims, sgs) = place_shapes(&doc.headers[k].shapes, &setup, nums, false, 0.0);
+            stats.images += sims.len();
+            p.lines.extend(sls);
+            p.images.extend(sims);
+            p.graphics.extend(sgs);
         }
         if let Some(k) =
             sec.and_then(|s| pick(s.footer_slot, s.title_pg, p.first_of_sec, p.page_num))
         {
             let (mut ls, im, end_y) =
                 region(doc.footers[k].blocks.as_slice(), 0.0, nums, pw, &setup);
+            // Word anchors the footer paragraph box including its trailing space-after at the
+            // footer distance, so that spacing sits below the last line box.
+            let tail_after = match doc.footers[k].blocks.last() {
+                Some(Block::Para(p)) => p.after.max(0.0),
+                _ => 0.0,
+            };
+            let footer_shift = setup.footer_dist - end_y + tail_after;
+            let footer_top_page = setup.height - footer_shift;
             if !ls.is_empty() {
-                // Pending space-after stays out of end_y, so end_y is the last line-box bottom.
-                let shift = setup.footer_dist - end_y;
                 for l in ls.iter_mut() {
-                    l.baseline += shift;
+                    l.baseline += footer_shift;
                 }
             }
             stats.images += im.len();
@@ -5336,6 +5573,12 @@ pub fn layout(
                     p.marks.push(m);
                 }
             }
+            let (sls, sims, sgs) =
+                place_shapes(&doc.footers[k].shapes, &setup, nums, true, footer_top_page);
+            stats.images += sims.len();
+            p.lines.extend(sls);
+            p.images.extend(sims);
+            p.graphics.extend(sgs);
         }
     }
 
