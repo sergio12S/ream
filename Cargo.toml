@@ -12,6 +12,7 @@ repository = "https://github.com/tanlei888/ream"
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
+# Optimize production binaries for size; release artifacts have a 2 MiB gate.
 [profile.release]
 opt-level = "z"
 lto = true
