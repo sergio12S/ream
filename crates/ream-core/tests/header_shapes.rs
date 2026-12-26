@@ -474,6 +474,9 @@ fn places_picture_rect_line_and_textbox_on_page() {
                     assert!((*width - 2.0).abs() < 0.01);
                 }
             }
+            PageGraphic::TableEdge { .. } | PageGraphic::Path { .. } => {
+                panic!("unexpected vector path in this fixture")
+            }
         }
     }
     assert!(

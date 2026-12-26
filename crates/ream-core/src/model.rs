@@ -29,6 +29,22 @@ pub enum Vert {
     Subscript,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Highlight {
+    Clear,
+    Rgb(u32),
+    Unsupported,
+}
+
+impl Highlight {
+    pub fn rgb(self) -> Option<u32> {
+        match self {
+            Self::Rgb(rgb) => Some(rgb),
+            _ => None,
+        }
+    }
+}
+
 /// Character-level formatting. `None` means unset here; the enclosing layer supplies the value.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Format {
@@ -42,15 +58,21 @@ pub struct Format {
     pub italic: Option<bool>,
     pub underline: Option<bool>,
     pub strike: Option<bool>,
+    /// Word hidden text (w:vanish); normal PDF print excludes this run.
+    pub hidden: Option<bool>,
     /// `w:caps`: render letters in capitals while leaving punctuation and digits unchanged.
     pub caps: Option<bool>,
     /// 0xRRGGBB
     pub color: Option<u32>,
+    pub highlight: Option<Highlight>,
     pub vert: Option<Vert>,
     /// w:position in half-points: positive raises text off the baseline, size unchanged.
     pub position: Option<i32>,
     /// `w:kern` minimum font size for pair kerning in half-points. Absent or `0` disables kerning.
     pub kern_hp: Option<u16>,
+    /// Semantic character and original Windows symbol cmap code in a generated label.
+    /// Unicode extraction follows the former; drawing follows the latter when available.
+    pub legacy_symbol: Option<(char, char)>,
 }
 
 impl Format {
@@ -74,11 +96,14 @@ impl Format {
         ov!(italic);
         ov!(underline);
         ov!(strike);
+        ov!(hidden);
         ov!(caps);
         ov!(color);
+        ov!(highlight);
         ov!(vert);
         ov!(position);
         ov!(kern_hp);
+        ov!(legacy_symbol);
     }
 
     /// Whether pair kerning applies at `size_pt` under `w:kern`: a positive `w:val` sets the
@@ -93,6 +118,11 @@ impl Format {
 
 #[derive(Debug, Clone, Default)]
 pub struct Run {
+    /// Native positional tab carried by a dedicated tab run.
+    pub position_tab: Option<PositionTab>,
+    /// Cached run with a native body page-number field.
+    pub body_page_field: Option<BodyPageField>,
+    pub math: Option<Box<crate::math::Expr>>,
     pub text: String,
     pub format: Format,
     /// Character properties declared by this run's `rStyle` chain and direct `w:rPr`.
@@ -120,9 +150,42 @@ pub enum LineRule {
     AtLeast(f32),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParagraphShade {
+    Solid(u32),
+    Clear,
+    Unsupported,
+}
+
+/// Paragraph border: stroke width and the distance from paragraph content to ink.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ParagraphEdge {
+    pub stroke: BorderStroke,
+    pub space: f32,
+}
+/// top, left, bottom, right, between, bar (Word order).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ParagraphBorders {
+    pub edges: [Option<ParagraphEdge>; 6],
+}
+impl ParagraphBorders {
+    pub fn active(self) -> bool {
+        self.edges.iter().flatten().any(|e| e.stroke.width > 0.)
+    }
+    pub fn overlay(&mut self, other: Self) {
+        for (a, b) in self.edges.iter_mut().zip(other.edges) {
+            if b.is_some() {
+                *a = b;
+            }
+        }
+    }
+}
+
 /// Paragraph-level formatting; `None` means unset at this layer.
 #[derive(Debug, Clone, Default)]
 pub struct ParaFormat {
+    pub borders: ParagraphBorders,
+    pub shade: Option<ParagraphShade>,
     pub before: Option<f32>,
     pub after: Option<f32>,
     pub line_rule: Option<LineRule>,
@@ -160,6 +223,8 @@ impl ParaFormat {
                 }
             };
         }
+        self.borders.overlay(other.borders);
+        ov!(shade);
         ov!(before);
         ov!(after);
         ov!(line_rule);
@@ -200,6 +265,31 @@ pub enum Leader {
     MidDot,
 }
 
+/// A dynamic body field, evaluated only after its actual page is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BodyPageFieldKind {
+    Page,
+    NumPages,
+    SectionPages,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BodyPageField {
+    /// Unique within the main story (zero is reserved for ordinary glyphs).
+    pub id: u32,
+    pub kind: BodyPageFieldKind,
+    pub fmt: Option<PageNumFmt>,
+}
+
+/// A Word positional tab is relative to current geometry rather than an
+/// ordinary paragraph tab stop list.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PositionTab {
+    pub align: TabAlign,
+    pub relative_margin: bool,
+    pub leader: Leader,
+}
+
 /// `w:tabs/w:tab`; `pos` is measured from the text-area left edge, in pt.
 #[derive(Debug, Clone, Copy)]
 pub struct TabStop {
@@ -210,6 +300,8 @@ pub struct TabStop {
 
 #[derive(Debug, Clone, Default)]
 pub struct Paragraph {
+    pub borders: ParagraphBorders,
+    pub shade: Option<ParagraphShade>,
     pub style_id: Option<String>,
     pub align: Align,
     /// Space before and after, in pt.
@@ -248,6 +340,29 @@ pub struct Paragraph {
 }
 
 impl Paragraph {
+    /// Verified cell-fragment subset: a single solid bottom paragraph rule,
+    /// with no side/between/bar rule and no compound paragraph constraints.
+    pub(crate) fn cell_bottom_frame(&self) -> Option<ParagraphEdge> {
+        let bottom = self.borders.edges[2].filter(|e| e.stroke.width > 0.0)?;
+        if bottom.stroke.kind != BorderKind::Solid
+            || self
+                .borders
+                .edges
+                .iter()
+                .enumerate()
+                .any(|(i, e)| i != 2 && e.is_some_and(|e| e.stroke.width > 0.0))
+            || self.keep_lines
+            || self.keep_next
+            || self.page_break_before
+            || self
+                .runs
+                .iter()
+                .any(|r| r.note.is_some() || r.image.is_some() || r.math.is_some())
+        {
+            return None;
+        }
+        Some(bottom)
+    }
     pub fn text_len(&self) -> usize {
         self.runs.iter().map(|r| r.text.chars().count()).sum()
     }
@@ -264,6 +379,13 @@ pub struct Table {
     pub cols: Vec<f32>,
     pub row_items: Vec<Row>,
     pub border: Border,
+    /// tblCellSpacing: absent collapses cell rules; explicit zero is meaningful.
+    pub cell_spacing: Option<f32>,
+    /// Actual resolved widths: top, left, bottom, right, insideH, insideV.
+    /// None preserves the aggregate border for callers constructing the model manually.
+    pub border_edges: Option<[f32; 6]>,
+    /// Non-default ink for the six table edges (black single strokes need no descriptor).
+    pub border_strokes: [Option<BorderStroke>; 6],
     /// Absolute `tblW`, in pt.
     pub width: Option<f32>,
     /// Fractional `tblW`, 0–1 of the text-area width.
@@ -272,18 +394,103 @@ pub struct Table {
     pub cell_pad_l: f32,
     pub cell_pad_r: f32,
     pub cell_pad_tb: f32,
+    /// Individually declared top and bottom margins; unset uses the symmetric legacy value.
+    pub cell_pad_top: Option<f32>,
+    pub cell_pad_bottom: Option<f32>,
     /// `tblInd` in pt (`None` when omitted): border offset under Word 2013+ compatibility;
     /// under earlier modes explicit values are first-cell text offsets and `None` keeps the border at the margin.
     pub indent: Option<f32>,
+    /// Legacy explicit indentation anchors to the base/direct first-cell margin,
+    /// not the margin propagated from a conditional region.
+    pub legacy_anchor_l: Option<f32>,
+    pub legacy_anchor_r: Option<f32>,
     /// Horizontal alignment from `w:tblPr/w:jc` (`left`, `center`, `right`); `None` is left.
     pub jc: Option<String>,
     /// True when `tblLayout` is `fixed`; `false` for `autofit` or when omitted.
     pub fixed_layout: bool,
 }
 
+impl Table {
+    /// Cell frame reserves belong to plain grid cells; merged/nested/spaced
+    /// tables use different fragment boundaries and remain partial.
+    pub(crate) fn simple_cell_frames(&self) -> bool {
+        self.row_items.iter().all(|row| {
+            self.row_spacing(row).is_none()
+                && row
+                    .cells
+                    .iter()
+                    .all(|c| c.vmerge.is_none() && c.span <= 1 && c.nested_tables.is_empty())
+        })
+    }
+    /// A bottom frame may be included in the natural row-flow height.
+    /// Exact clipping, bottom anchor, and prescribed center slack with
+    /// vertical cell margins need separate Word geometry verification.
+    pub(crate) fn cell_frame_row_supported(&self, row: &Row, cell: &Cell) -> bool {
+        if row.height.is_some() && !row.at_least {
+            return false;
+        }
+        let valign = cell.legacy_valign.unwrap_or(cell.valign);
+        if valign == VAlign::Bottom || cell.valign == VAlign::Bottom {
+            return false;
+        }
+        if valign == VAlign::Center || cell.valign == VAlign::Center {
+            let top = self.cell_pad_top.unwrap_or(self.cell_pad_tb);
+            let bottom = self.cell_pad_bottom.unwrap_or(self.cell_pad_tb);
+            if row.cells.iter().any(|c| {
+                c.pad_top.or(c.pad_tb).unwrap_or(top) > 0.01
+                    || c.pad_bottom.or(c.pad_tb).unwrap_or(bottom) > 0.01
+            }) {
+                return false;
+            }
+            // A nonbinding minimum row height cannot create extra prescribed
+            // center slack. The sum of declared minimum line pitches gives
+            // a lower bound even if each paragraph wraps to more lines.
+            let min_text: f32 = cell
+                .paras
+                .iter()
+                .map(|p| match p.line_rule {
+                    LineRule::Exact(v) | LineRule::AtLeast(v) => v.max(0.),
+                    _ => 0.,
+                })
+                .sum();
+            if row.height.is_some_and(|h| h > min_text + 0.01) {
+                return false;
+            }
+        }
+        true
+    }
+    pub fn row_spacing(&self, row: &Row) -> Option<f32> {
+        row.cell_spacing
+            .or(row.exception_spacing)
+            .or(self.cell_spacing)
+    }
+
+    pub fn edge_width(&self, edge: usize) -> f32 {
+        self.border_edges.map(|e| e[edge]).unwrap_or(if edge < 4 {
+            self.border.outer
+        } else {
+            self.border.inner
+        })
+    }
+
+    pub fn has_distinct_edges(&self) -> bool {
+        self.border_edges
+            .is_some_and(|e| e[1..].iter().any(|w| *w != e[0]))
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Row {
     pub cells: Vec<Cell>,
+    /// Row-local table border defaults (tblPrEx); individual cell rules still win.
+    /// Top, left, bottom, right, insideH, insideV.
+    pub exception_borders: [Option<BorderStroke>; 6],
+    /// Row table-margin defaults, top/left/bottom/right. Cell properties
+    /// (including the resolved table-style tcPr) take precedence.
+    pub exception_margins: [Option<f32>; 4],
+    /// Row table default and direct trPr spacing, respectively.
+    pub exception_spacing: Option<f32>,
+    pub cell_spacing: Option<f32>,
     /// Height from `trHeight`, in pt.
     pub height: Option<f32>,
     /// true for the minimum rule, false for exact.
@@ -296,13 +503,21 @@ pub struct Row {
 
 #[derive(Debug, Clone, Default)]
 pub struct Cell {
+    /// Direct cell paragraphs. Nested tables are not flattened into this list.
     pub paras: Vec<Paragraph>,
+    /// Nested tables in document order, indexed by the number of direct
+    /// paragraphs preceding them. Paragraphs and tables each have one owner.
+    pub nested_tables: Vec<NestedTable>,
     /// `shd` fill, 0xRRGGBB.
     pub shade: Option<u32>,
+    /// An explicit nil/auto cell fill overrides a style fill.
+    pub shade_explicit: bool,
     /// `tcMar` overriding table-level padding, in pt.
     pub pad_l: Option<f32>,
     pub pad_r: Option<f32>,
     pub pad_tb: Option<f32>,
+    pub pad_top: Option<f32>,
+    pub pad_bottom: Option<f32>,
     /// `gridSpan`; 1 when absent.
     pub span: usize,
     /// `tcW` in dxa, in pt; `None` for `auto`, `pct`, zero, or missing `tcW`.
@@ -310,10 +525,63 @@ pub struct Cell {
     /// Fractional `tcW` (`w:type="pct"`, fraction of preferred table width).
     pub width_pct: Option<f32>,
     pub valign: VAlign,
+    /// Distinguish an explicit top alignment from an absent direct property.
+    pub valign_explicit: bool,
+    /// Older Word applies conditional style alignment after the base style.
+    pub legacy_valign: Option<VAlign>,
     /// `tcBorders` widths in `top, left, bottom, right` order, in pt; `None` inherits the table default.
     pub borders: [Option<f32>; 4],
+    pub border_strokes: [Option<BorderStroke>; 4],
+    /// Legacy Word applies conditional insideH on the preceding row's bottom;
+    /// Some(None) restores the table's raw top edge instead of a synthetic top.
+    pub legacy_top_border: Option<Option<BorderStroke>>,
     /// `vMerge`: `Some(true)` starts a vertical merge, `Some(false)` continues one, `None` is unmerged.
     pub vmerge: Option<bool>,
+}
+
+/// An owned nested table at its insertion point in the parent cell.
+#[derive(Debug, Clone)]
+pub struct NestedTable {
+    pub before_paragraph: usize,
+    pub table: Box<Table>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum CellContent<'a> {
+    Para(&'a Paragraph),
+    Table(&'a Table),
+}
+
+impl Cell {
+    pub fn push_table(&mut self, table: Table) {
+        self.nested_tables.push(NestedTable {
+            before_paragraph: self.paras.len(),
+            table: Box::new(table),
+        });
+    }
+
+    /// Walk direct paragraphs and nested tables in their original order.
+    pub fn content(&self) -> impl Iterator<Item = CellContent<'_>> {
+        let (mut p, mut t) = (0, 0);
+        std::iter::from_fn(move || {
+            if let Some(nested) = self.nested_tables.get(t) {
+                if nested.before_paragraph <= p || p >= self.paras.len() {
+                    t += 1;
+                    return Some(CellContent::Table(&nested.table));
+                }
+            }
+            let paragraph = self.paras.get(p)?;
+            p += 1;
+            Some(CellContent::Para(paragraph))
+        })
+    }
+
+    pub fn last_paragraph(&self) -> Option<&Paragraph> {
+        match self.content().last()? {
+            CellContent::Para(p) => Some(p),
+            CellContent::Table(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -322,6 +590,162 @@ pub enum VAlign {
     Top,
     Center,
     Bottom,
+}
+
+/// Native PDF table border vocabulary. The compound bands are measured from
+/// the outside of a cell towards its interior, alternating ink and gaps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BorderKind {
+    Solid,
+    Thick,
+    Dashed,
+    Dotted,
+    DotDash,
+    DotDotDash,
+    DashSmallGap,
+    Double,
+    Triple,
+    ThinThickSmall,
+    ThickThinSmall,
+    ThinThickThinSmall,
+    ThinThickMedium,
+    ThickThinMedium,
+    ThinThickThinMedium,
+    ThinThickLarge,
+    ThickThinLarge,
+    ThinThickThinLarge,
+    // Special Word border patterns, rendered natively rather than tiled images.
+    Wave,
+    DoubleWave,
+    DashDotStroked,
+    Unsupported,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BorderStroke {
+    pub kind: BorderKind,
+    /// The nominal w:sz (one eighth of a point), not the total compound thickness.
+    pub width: f32,
+    pub color: u32,
+}
+
+impl BorderStroke {
+    /// MS-OI29500 17.4.66: use nominal eighth-point width, not the painted
+    /// compound-band envelope. Dashed/dotted have a fixed weight of one.
+    /// Real Word also lets a positive adjacent border win over nil/none.
+    pub fn wins_over(self, other: Self) -> bool {
+        use BorderKind::*;
+        if self.width <= 0.0 {
+            return other.width <= 0.0;
+        }
+        if other.width <= 0.0 {
+            return true;
+        }
+        let rank = |k| match k {
+            Solid | Unsupported => 1,
+            Thick => 2,
+            Double => 3,
+            Dotted => 6,
+            Dashed => 7,
+            DotDash => 8,
+            DotDotDash => 9,
+            Triple => 10,
+            ThinThickSmall => 11,
+            ThickThinSmall => 12,
+            ThinThickThinSmall => 13,
+            ThinThickMedium => 14,
+            ThickThinMedium => 15,
+            ThinThickThinMedium => 16,
+            ThinThickLarge => 17,
+            ThickThinLarge => 18,
+            ThinThickThinLarge => 19,
+            Wave => 20,
+            DoubleWave => 21,
+            DashSmallGap => 22,
+            DashDotStroked => 23,
+        };
+        let weight = |s: Self| {
+            if matches!(s.kind, Dotted | Dashed) {
+                1
+            } else {
+                ((s.width * 8.0).round() as u32).saturating_mul(rank(s.kind))
+            }
+        };
+        let a = (weight(self), rank(self.kind));
+        let b = (weight(other), rank(other.kind));
+        if a != b {
+            return a > b;
+        }
+        let brightness = |c: u32| {
+            let (r, g, b) = ((c >> 16) & 255, (c >> 8) & 255, c & 255);
+            (r + b + 2 * g, b + 2 * g, g)
+        };
+        brightness(self.color) <= brightness(other.color)
+    }
+
+    pub fn is_unsupported(self) -> bool {
+        self.kind == BorderKind::Unsupported
+    }
+
+    /// Word uses fixed pattern periods for these border kinds, independent of
+    /// nominal w:sz. The native renderer keeps its work bounded for hostile
+    /// over-sized page geometry; a real PDF page fits well within this bound.
+    pub fn special_period(self) -> Option<f32> {
+        match self.kind {
+            BorderKind::Wave => Some(6.0),
+            BorderKind::DoubleWave => Some(5.25),
+            BorderKind::DashDotStroked => Some(5.76),
+            _ => None,
+        }
+    }
+
+    pub fn is_unsupported_for_length(self, length: f32) -> bool {
+        self.is_unsupported()
+            || self
+                .special_period()
+                .is_some_and(|period| !length.is_finite() || length / period > 4096.0)
+    }
+
+    pub fn needs_paint(self) -> bool {
+        self.width > 0.0 && (self.kind != BorderKind::Solid || self.color != 0)
+    }
+
+    pub fn bands(self) -> ([f32; 5], usize) {
+        use BorderKind::*;
+        let w = self.width;
+        let small = 0.75_f32.min(w);
+        let medium = w * 0.5;
+        let large_thin = 0.75;
+        let large_thick = 1.5;
+        match self.kind {
+            Double => ([w, w, w, 0.0, 0.0], 3),
+            Triple => ([w, w, w, w, w], 5),
+            ThinThickSmall => ([w, small, small, 0.0, 0.0], 3),
+            ThickThinSmall => ([small, small, w, 0.0, 0.0], 3),
+            ThinThickThinSmall => ([small, small, w, small, small], 5),
+            ThinThickMedium => ([w, medium, medium, 0.0, 0.0], 3),
+            ThickThinMedium => ([medium, medium, w, 0.0, 0.0], 3),
+            ThinThickThinMedium => ([medium, medium, w, medium, medium], 5),
+            ThinThickLarge => ([large_thick, w, large_thin, 0.0, 0.0], 3),
+            ThickThinLarge => ([large_thin, w, large_thick, 0.0, 0.0], 3),
+            ThinThickThinLarge => ([large_thin, w, large_thick, w, large_thin], 5),
+            _ => ([w, 0.0, 0.0, 0.0, 0.0], 1),
+        }
+    }
+
+    pub fn effective_width(self) -> f32 {
+        if self.width <= 0.0 {
+            return 0.0;
+        }
+        match self.kind {
+            BorderKind::Wave | BorderKind::DashDotStroked => 3.0,
+            BorderKind::DoubleWave => 5.25,
+            _ => {
+                let (bands, n) = self.bands();
+                bands[..n].iter().sum()
+            }
+        }
+    }
 }
 
 /// Line width in pt; 0 skips the edge.
@@ -350,6 +774,11 @@ pub enum Block {
     Image(Image),
     /// Forced page break from `w:br/@w:type="page"`.
     PageBreak,
+    /// A paragraph containing only one forced page break needs its own line
+    /// box on the current page before the break, even though it paints no text.
+    PageBreakLine(Paragraph),
+    /// Explicit column break, distinct from a physical page break.
+    ColumnBreak,
     /// Section break: following content lays out as section k of `Doc::sections`.
     SectionBreak(usize),
 }
@@ -458,21 +887,45 @@ impl PageNumFmt {
 /// How a section starts, from `w:sectPr/w:type/@w:val`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SectBreak {
-    /// `nextPage` (also used for absent or unmodelled values such as `nextColumn`).
+    /// `nextPage` (also used for absent or unmodelled values).
     #[default]
     NextPage,
     /// `continuous`: continues on the current page when it holds body content.
     Continuous,
+    /// `nextColumn`: beginning in the next text column.
+    NextColumn,
     /// `oddPage`: starts on an odd-numbered page.
     OddPage,
     /// `evenPage`: starts on an even-numbered page.
     EvenPage,
 }
 
+/// Newspaper columns of a section, in left-to-right order.
+#[derive(Debug, Clone)]
+pub struct SectionColumns {
+    pub count: usize,
+    pub equal: bool,
+    pub gap: f32,
+    pub separator: bool,
+    /// Explicit column widths and following gaps, in points.
+    pub explicit: Vec<(f32, f32)>,
+}
+impl Default for SectionColumns {
+    fn default() -> Self {
+        Self {
+            count: 1,
+            equal: true,
+            gap: 36.0,
+            separator: false,
+            explicit: Vec::new(),
+        }
+    }
+}
 /// One layout section: page geometry and header/footer references from a single `sectPr`.
 #[derive(Debug, Clone, Default)]
 pub struct Section {
     pub page: PageSetup,
+    pub columns: SectionColumns,
     /// `(w:type, r:id)`, resolved into `header_slot` once parts are parsed.
     pub header_refs: Vec<(String, String)>,
     pub footer_refs: Vec<(String, String)>,
@@ -482,6 +935,12 @@ pub struct Section {
     pub title_pg: bool,
     /// `sectPr/w:type` section start behaviour (`nextPage`, `continuous`, `oddPage`, `evenPage`).
     pub break_type: SectBreak,
+    /// This section ends with a separate invisible section-break paragraph,
+    /// rather than a section break on the previous ordinary paragraph.
+    pub end_break_empty: bool,
+    /// Resolved space-after of the section-break carrier paragraph, deducted
+    /// from the following paragraph's space-before by Word at the boundary.
+    pub end_break_after: f32,
     /// `sectPr/w:pgNumType/@w:start`: explicit starting page number for this section.
     pub pg_num_start: Option<i32>,
     /// `sectPr/w:pgNumType/@w:fmt`: format of this section's `PAGE` numbers (not inherited across sections).
@@ -554,10 +1013,55 @@ pub enum HeaderShapeKind {
     Rect,
     Ellipse,
     RoundRect,
+    Triangle,
+    RightArrow,
+    Star5,
     Line,
     Picture,
     TextBox,
     Other,
+}
+
+/// DrawingML connector endpoint ornaments. Size values are multiples of line width.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LineEndKind {
+    #[default]
+    None,
+    Triangle,
+    Stealth,
+    Diamond,
+    Oval,
+    Arrow,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct LineEnd {
+    pub kind: LineEndKind,
+    pub width: f32,
+    pub length: f32,
+}
+impl Default for LineEnd {
+    fn default() -> Self {
+        Self {
+            kind: LineEndKind::None,
+            width: 3.,
+            length: 3.,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WrapSide {
+    Both,
+    Left,
+    Right,
+    Largest,
+}
+#[derive(Debug, Clone, Copy)]
+pub struct SquareWrap {
+    pub distance: [f32; 4],
+    pub side: WrapSide,
 }
 
 /// Floating drawing anchored in a header or footer part (`wp:anchor`): picture, rectangle,
@@ -583,11 +1087,19 @@ pub struct HeaderShape {
     pub rotation: f32,
     pub flip_h: bool,
     pub flip_v: bool,
-    /// `behindDoc="1"`: draw below text (all header/footer graphics currently sit below text).
+    /// `behindDoc="1"`: draw below body text.
     pub behind: bool,
+    /// DrawingML anchor stacking order. Higher values paint later within the same plane.
+    pub z_order: u32,
+    /// Top/bottom text exclusion clearance in points (anchor distT/distB).
+    pub wrap_top_bottom: Option<[f32; 2]>,
+    /// Left/top/right/bottom anchor clearance for rectangular text exclusion.
+    pub wrap_square: Option<SquareWrap>,
     pub fill: Option<ShapeColor>,
     pub stroke: Option<ShapeColor>,
     pub stroke_w: f32,
+    pub head_end: LineEnd,
+    pub tail_end: LineEnd,
     /// Resolved media index for `Picture` shapes.
     pub image: Option<usize>,
     /// Explicit rounded-corner radius in pt; zero selects the format default.
@@ -602,8 +1114,19 @@ pub struct HeaderShape {
     pub vert_anchor: u8,
 }
 
+#[derive(Debug, Clone)]
+pub struct NativeInline {
+    pub shapes: std::ops::Range<usize>,
+    pub extent: (f32, f32),
+    pub effect: [f32; 4],
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Doc {
+    pub(crate) native_math: usize,
+    /// Fields/inline controls whose stored result or spacing is only partial.
+    pub(crate) unmodelled_inline_items: usize,
+    pub(crate) body_page_field_count: usize,
     pub blocks: Vec<Block>,
     pub page: PageSetup,
     /// Resolved header and footer parts.
@@ -611,13 +1134,15 @@ pub struct Doc {
     pub footers: Vec<Box<Doc>>,
     /// Text watermarks anchored in this header/footer part (empty for the body).
     pub watermarks: Vec<TextWatermark>,
-    /// Floating shapes and pictures anchored in this header/footer part (empty for the body).
+    /// Shapes in the body or header/footer part. Body IDs attach to paragraph markers.
     pub shapes: Vec<HeaderShape>,
+    /// Synthetic media ID -> body shape indices occupying one native inline slot.
+    pub inline_shapes: HashMap<usize, NativeInline>,
     /// Per-section page geometry and header/footer references; at least one section.
     pub sections: Vec<Section>,
     /// `w:evenAndOddHeaders` from `settings.xml`: even pages take the even header and footer.
     pub even_odd: bool,
-    /// Images dropped while parsing: unknown format, zero size, or inside a table cell.
+    /// Images dropped while parsing: missing/unsupported media, invalid size, or unsupported floating cell drawings.
     pub dropped_images: usize,
     /// `w:defaultTabStop` from `settings.xml`, in pt.
     pub default_tab: f32,
@@ -625,6 +1150,8 @@ pub struct Doc {
     pub compat_mode: u32,
     /// Footnote blocks by printed number, starting at 1; taken from `word/footnotes.xml`.
     pub footnotes: HashMap<u32, Vec<Block>>,
+    /// Footnote configuration not covered by equal-width newspaper-column flow.
+    pub footnote_layout_unmodelled: bool,
     /// Footnote ids in order of first reference; index plus one is the printed number.
     pub note_order: Vec<u32>,
     /// Font size of the Normal style, in pt, which sizes the separator line and its slot.

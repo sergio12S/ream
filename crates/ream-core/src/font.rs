@@ -109,6 +109,7 @@ const ALIASES: &[(&str, &str, u32)] = &[
     ("arial", "arial", 0),
     ("calibri", "calibri", 0),
     ("cambria", "cambria", 0),
+    ("__ream_native_math__", "cambria", 1),
     ("georgia", "georgia", 0),
     ("verdana", "verdana", 0),
     ("tahoma", "tahoma", 0),
@@ -120,7 +121,24 @@ const ALIASES: &[(&str, &str, u32)] = &[
     ("msgothic", "msgothic", 0),
     ("ＭＳ ゴシック", "msgothic", 0),
     ("Segoe UI Symbol", "seguisym", 0),
+    ("Symbol", "symbol", 0),
+    ("Wingdings", "wingding", 0),
+    ("Wingdings 2", "wingdng2", 0),
+    ("Wingdings 3", "wingdng3", 0),
 ];
+
+/// Windows legacy symbol cmaps are not Unicode cmaps. Use their glyph index
+/// only for an explicitly named legacy symbol run, retaining the Unicode
+/// text independently for PDF ToUnicode and selection.
+pub(crate) fn symbol_cmap_gid(face: &Face<'_>, code: char) -> Option<ttf_parser::GlyphId> {
+    face.tables().cmap?.subtables.into_iter().find_map(|s| {
+        if s.platform_id == ttf_parser::PlatformId::Windows && s.encoding_id == 0 {
+            s.glyph_index(code as u32).filter(|g| g.0 != 0)
+        } else {
+            None
+        }
+    })
+}
 
 /// Script faces that Word prefers over the run's secondary East Asian face when the primary face
 /// lacks the glyph: symbol/dingbat code points use the platform symbol face (Segoe UI Symbol on
@@ -167,6 +185,42 @@ fn normalize(name: &str) -> String {
         .collect()
 }
 
+/// Alternatives for common Latin document fonts absent on a host. The caller always tries the
+/// canonical original stem first. Conventional original regular filenames precede substitutes.
+/// Metric-compatible family substitutes are preferred to unrelated default CJK outlines.
+fn latin_font_fallback_stems(stem: &str) -> &'static [&'static str] {
+    match stem {
+        "cambria" => &[
+            "cambriaregular",
+            "cambria400regular",
+            "liberationserifregular",
+        ],
+        "calibri" => &[
+            "calibriregular",
+            "calibri400regular",
+            "carlitoregular",
+            "carlito400regular",
+            "carlito",
+        ],
+        "arial" => &["arialregular", "arial400regular", "liberationsansregular"],
+        "times" => &[
+            "timesregular",
+            "timesnewroman",
+            "timesnewromanregular",
+            "timesnewroman400regular",
+            "liberationserifregular",
+        ],
+        "cour" => &[
+            "courregular",
+            "couriernew",
+            "couriernewregular",
+            "couriernew400regular",
+            "liberationmonoregular",
+        ],
+        _ => &[],
+    }
+}
+
 /// Candidate file stems for a bold, italic or bold-italic sibling of `stem`, in priority order.
 fn variant_stems(stem: &str, bold: bool, italic: bool) -> Vec<String> {
     if !bold && !italic {
@@ -204,6 +258,17 @@ fn variant_stems(stem: &str, bold: bool, italic: bool) -> Vec<String> {
                 out.push(e);
             }
         }
+    }
+    // Some open-font distributions encode the numeric weight in the actual file stem.
+    // Carlito_400Regular has Carlito_700Bold / Carlito_400Regular_Italic siblings.
+    if let Some(prefix) = stem.strip_suffix("400regular") {
+        let extra = match (bold, italic) {
+            (true, false) => format!("{prefix}700bold"),
+            (false, true) => format!("{prefix}400regularitalic"),
+            (true, true) => format!("{prefix}700bolditalic"),
+            (false, false) => unreachable!(),
+        };
+        out.push(extra);
     }
     out
 }
@@ -293,15 +358,21 @@ impl FontSet {
 
     /// Find a path by font-file stem: try known extensions first, then build the directory index.
     fn lookup(&mut self, stem: &str) -> Option<PathBuf> {
-        self.lookup_stem(stem).or_else(|| {
-            // MS Mincho is optional on Windows; fall back to a serif Mincho or Song face, not a gothic face.
-            if stem == "msmincho" {
-                self.lookup_stem("yumin")
-                    .or_else(|| self.lookup_stem("simsun"))
-            } else {
-                None
-            }
-        })
+        self.lookup_stem(stem)
+            .or_else(|| {
+                latin_font_fallback_stems(stem)
+                    .iter()
+                    .find_map(|s| self.lookup_stem(s))
+            })
+            .or_else(|| {
+                // MS Mincho is optional on Windows; fall back to a serif Mincho or Song face, not a gothic face.
+                if stem == "msmincho" {
+                    self.lookup_stem("yumin")
+                        .or_else(|| self.lookup_stem("simsun"))
+                } else {
+                    None
+                }
+            })
     }
 
     fn lookup_stem(&mut self, stem: &str) -> Option<PathBuf> {
@@ -444,10 +515,11 @@ impl FontSet {
         };
         let slot = match self
             .lookup(&stem)
-            .and_then(|p| read_font_arc(&p).map(|b| (stem.clone(), b)))
+            .and_then(|p| read_font_arc(&p).map(|b| (p, b)))
         {
-            Some((stem, data)) if ttf_parser::Face::parse(&data, index).is_ok() => {
-                let fkey = format!("{}#{}", stem, index);
+            Some((path, data)) if ttf_parser::Face::parse(&data, index).is_ok() => {
+                let fkey = format!("{}#{}", path.display(), index);
+                let stem = normalize(path.file_stem().and_then(|s| s.to_str()).unwrap_or(&key));
                 match self.slots.iter().position(|s| s.key == fkey) {
                     Some(i) => i,
                     None => {
@@ -773,7 +845,7 @@ impl Metrics {
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize, variant_stems};
+    use super::{latin_font_fallback_stems, normalize, variant_stems};
 
     #[test]
     fn normalizes_separators_and_case() {
@@ -792,5 +864,83 @@ mod tests {
         assert!(bold.contains(&"notosanscjkbold".to_string()));
         let italic = variant_stems("notoserifregular", false, true);
         assert!(italic.contains(&"notoserifitalic".to_string()));
+    }
+
+    #[test]
+    fn latin_alternatives_prioritize_original_regular_names() {
+        for (name, original, fallback) in [
+            ("cambria", "cambriaregular", "liberationserifregular"),
+            ("calibri", "calibriregular", "carlitoregular"),
+            ("arial", "arialregular", "liberationsansregular"),
+            ("times", "timesregular", "liberationserifregular"),
+            ("cour", "courregular", "liberationmonoregular"),
+        ] {
+            let stems = latin_font_fallback_stems(name);
+            assert_eq!(stems.first(), Some(&original));
+            assert!(stems.contains(&fallback));
+        }
+        assert!(latin_font_fallback_stems("simsun").is_empty());
+        assert!(latin_font_fallback_stems("msmincho").is_empty());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn installed_latin_substitutes_are_resolved_with_real_styles() {
+        use super::{FontSet, Path};
+        let default = Path::new("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc");
+        if !default.is_file() {
+            return;
+        }
+        let mut set = FontSet::new(default).unwrap();
+        for (family, canonical) in [
+            ("Cambria", "cambria"),
+            ("Calibri", "calibri"),
+            ("Arial", "arial"),
+            ("Times New Roman", "times"),
+            ("Courier New", "cour"),
+        ] {
+            // Test exactly resolved file, canonical original before substitution, on any Linux font inventory.
+            let expected = set.lookup_stem(canonical).or_else(|| {
+                latin_font_fallback_stems(canonical)
+                    .iter()
+                    .find_map(|name| set.lookup_stem(name))
+            });
+            let Some(path) = expected else { continue };
+            let slot = set.resolve(family);
+            assert_ne!(slot, 0, "font exists: {family}");
+            assert_eq!(set.slots[slot].key, format!("{}#0", path.display()));
+            let mut prefetched = FontSet::new(default).unwrap();
+            prefetched.prefetch(&[family.to_string()]);
+            let pslot = prefetched.resolve(family);
+            assert_eq!(prefetched.slots[pslot].key, set.slots[slot].key);
+            set.prefetch_variants(&[family.to_string()]);
+            for (bold, italic) in [(true, false), (false, true), (true, true)] {
+                // Every available and valid sibling must be selected, rather than simulated.
+                let matching_sibling = variant_stems(&set.slots[slot].stem.clone(), bold, italic)
+                    .iter()
+                    .filter_map(|name| set.lookup_stem(name))
+                    .filter_map(|path| std::fs::read(path).ok())
+                    .any(|data| {
+                        ttf_parser::Face::parse(&data, 0)
+                            .map(|face| face.is_bold() == bold && face.is_italic() == italic)
+                            .unwrap_or(false)
+                    });
+                if matching_sibling {
+                    let sibling = set.variants()[&(slot, bold, italic)];
+                    let face = set.face(sibling).unwrap();
+                    assert_eq!((face.is_bold(), face.is_italic()), (bold, italic));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn weighted_carlito_siblings_can_be_found() {
+        assert!(variant_stems("carlito400regular", true, false).contains(&"carlito700bold".into()));
+        assert!(variant_stems("carlito400regular", false, true)
+            .contains(&"carlito400regularitalic".into()));
+        assert!(
+            variant_stems("carlito400regular", true, true).contains(&"carlito700bolditalic".into())
+        );
     }
 }

@@ -102,8 +102,8 @@ fn tbl_ind_left_border_offset_depends_on_compat_mode() {
         ref_x.push(lo.pages[0].rects[0].x);
     }
     assert!(
-        (ref_x[0] - ref_x[1]).abs() < 0.01,
-        "omitted tblInd should not move the left border: {ref_x:?}"
+        (ref_x[1] - ref_x[0] - 0.25).abs() < 0.01,
+        "modern omitted tblInd places the outside of the half-point rule at the margin: {ref_x:?}"
     );
 
     // Explicit tblInd = 400 twips (20 pt); first-cell left margin = 108 twips (5.4 pt).
@@ -129,7 +129,7 @@ fn tbl_ind_left_border_offset_depends_on_compat_mode() {
 fn autofit_dxa_span_raises_last_covered_column() {
     // Span 2 with tcW dxa 9000 on a [3000, 3000, 3000] grid, tblW dxa 9000.
     let xml = body(&format!(
-        r#"<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar><w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>
+        r#"<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar><w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>
         <w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>
         <w:tr>{}{}</w:tr>
         <w:tr>{}{}{}</w:tr></w:tbl>"#,
@@ -148,7 +148,7 @@ fn autofit_dxa_span_raises_last_covered_column() {
 fn autofit_dxa_span_in_middle_columns_keeps_leading_column() {
     // Span 2 at columns 1..3 with tcW dxa 9000 on [2000, 2000, 5000], tblW dxa 9000.
     let xml = body(&format!(
-        r#"<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar><w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>
+        r#"<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar><w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>
         <w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="5000"/></w:tblGrid>
         <w:tr>{}{}</w:tr>
         <w:tr>{}{}{}</w:tr></w:tbl>"#,
@@ -167,7 +167,7 @@ fn autofit_dxa_span_in_middle_columns_keeps_leading_column() {
 fn autofit_four_column_irregular_span_matches_word_grid() {
     // Span 3 at columns 0..3 with tcW dxa 12000 on [3000, 1000, 2000, 2000], tblW dxa 8000.
     let xml = body(&format!(
-        r#"<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar><w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>
+        r#"<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar><w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>
         <w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="1000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
         <w:tr>{}{}</w:tr>
         <w:tr>{}{}{}{}</w:tr></w:tbl>"#,

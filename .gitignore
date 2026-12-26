@@ -1,8 +1,9 @@
 # Build artifacts
 /target/
 
-# Local cargo config (e.g. target-dir override on ASCII paths)
-/.cargo/
+# Local cargo config (e.g. target-dir override on ASCII paths); shared audit policy is tracked
+/.cargo/*
+!/.cargo/audit.toml
 
 # Local comparison and corpus output directories
 /.cmp/

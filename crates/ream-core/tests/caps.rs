@@ -82,7 +82,7 @@ fn character_style_caps_and_direct_override() {
 #[test]
 fn field_instruction_not_affected_by_caps() {
     let xml = body(
-        r#"<w:p><w:r><w:rPr><w:caps/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:caps/></w:rPr><w:instrText xml:space="preserve"> pageref bm1 </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:caps/></w:rPr><w:t>3</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>"#,
+        r#"<w:p><w:r><w:rPr><w:caps/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:caps/></w:rPr><w:instrText xml:space="preserve"> pageref bm1 </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:caps/></w:rPr><w:t>3</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p><w:p><w:bookmarkStart w:id="1" w:name="bm1"/><w:r><w:t>target</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>"#,
     );
     let doc = parse_document(
         &xml,

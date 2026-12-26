@@ -8,7 +8,7 @@
 
 Pure-Rust layout engine, TrueType/CFF subsetter and PDF 1.7 writer — no Office, LibreOffice or browser runtime.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#quick-start) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-1005.5%20KiB-blue)](#benchmarks) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#quick-start) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](LICENSE-MIT) [![Binary size](https://img.shields.io/badge/dev%20binary-1495.5%20KiB-blue)](#benchmarks) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](Cargo.toml)
 
 **English** | [简体中文](docs/i18n/README.zh-CN.md) | [繁體中文](docs/i18n/README.zh-TW.md) | [日本語](docs/i18n/README.ja.md) | [한국어](docs/i18n/README.ko.md)<br>
 [Español](docs/i18n/README.es.md) | [Français](docs/i18n/README.fr.md) | [Deutsch](docs/i18n/README.de.md) | [Русский](docs/i18n/README.ru.md) | [Português (BR)](docs/i18n/README.pt-BR.md)
@@ -19,11 +19,14 @@ Pure-Rust layout engine, TrueType/CFF subsetter and PDF 1.7 writer — no Office
 
 ---
 
-Ream converts `.docx` to PDF 1.7 from a single stripped binary of **1,029,632 B (1005.5 KiB)**. Container parsing, style cascade, font resolution, layout, subsetting and PDF writing live in `ream-core`, which links **4 direct crates** (`zip` with only `deflate` enabled, `quick-xml`, `ttf-parser`, `miniz_oxide`; 16 external crates in the normal dependency tree). Workspace-wide `unsafe_code = "forbid"` and ordered (`BTreeSet`/`BTreeMap`) iteration make repeated conversions of the same input with the same fonts byte-identical.
+Ream converts `.docx` to PDF 1.7 from a single stripped native binary. The current Windows GNU development candidate measures **1,531,392 B (1495.5 KiB)**; other targets are measured separately. Container parsing, style cascade, font resolution, layout, subsetting and PDF writing live in `ream-core`, which links **4 direct crates** (`zip` with only `deflate` enabled, `quick-xml`, `ttf-parser`, `miniz_oxide`; 16 external crates in the normal dependency tree). Workspace-wide `unsafe_code = "forbid"` and ordered (`BTreeSet`/`BTreeMap`) iteration make repeated conversions of the same input with the same fonts byte-identical.
 
 ![Word vs Ream on page 1 of zh-10p](docs/assets/preview-word-vs-ream.png)
 
 Left: Word `ExportAsFixedFormat` reference PDF. Right: Ream release binary with default font resolution (no `--font` flag). Both pages carry the same non-whitespace characters; page count matches across all 14 pages of `zh-10p`.
+
+
+Ream checks the embedding permissions of used font faces before writing output. See [font embedding permissions](docs/font-embedding.md) for the technical policy and legacy-font limitations.
 
 ## Capabilities
 
@@ -36,10 +39,15 @@ Left: Word `ExportAsFixedFormat` reference PDF. Right: Ream release binary with 
 | Lists and numbering | `word/numbering.xml` `abstractNum`/`num` levels, `lvlOverride` merging, `w:numPr` label templates, indents and `suff` separators; `decimal`, `decimalZero`, `upperLetter`/`lowerLetter`, `upperRoman`/`lowerRoman` and `ordinal` formats. |
 | Spacing and breaks | `w:spacing` `auto`/`atLeast`/`exact`, `docGrid` (`type="lines"`) pitch snapping with per-paragraph `w:snapToGrid` override, widow/orphan control, `w:keepNext` and `w:keepLines` pagination, `max(after, before)` between adjacent paragraphs, left/center/right/justified alignment, tabs and dot leaders. Missing `w:after` and `w:line` values seed from `docDefaults/pPrDefault` (0 pt after, single spacing) when `pPrDefault` is present, and from built-in 8 pt after and `line="278"` auto spacing otherwise; an undefined or non-paragraph `w:pStyle` falls back to the default paragraph style. When `w:sz` or `w:rFonts` are missing after cascading, defaults depend on `w:rPrDefault`: with `w:rPrDefault` present, font size is 10 pt and Latin font is Times New Roman; without `w:rPrDefault`, font size is 11 pt and Latin font is the theme minor Latin face (or DengXian without a theme), while East Asian text falls back to the theme East Asian mapping or DengXian. Justified lines with a slight whole-word overrun compress spaces by a small bounded ratio instead of wrapping the last word early, and cross-page table-row slices apply widow/orphan control inside cell paragraphs. |
 | Page furniture and fields | Default, first-page and even/odd headers and footers (`titlePg`, `evenAndOddHeaders`), footnotes referenced in body paragraphs or table cells at the bottom of the reference page, endnotes from `endnotes.xml` at document end or section end (`docEnd`/`sectEnd`) with `endnotePr` `numFmt`/`numStart`/`numRestart` and overflow continuation separators, `PAGE`, `NUMPAGES` and `PAGEREF` fields. Footnote and endnote marks (`footnoteReference`, `footnoteRef`, `endnoteReference`, `endnoteRef`) take `w:vertAlign` from the run and character style cascade rather than forcing superscript, so bare note-mark runs share the note text baseline and font size unless `rStyle` (such as `FootnoteReference`/`EndnoteReference`) or direct `vertAlign` sets superscript. Adjacent footnotes separate by `max(after, before)` from the previous note's last paragraph and the next note's first paragraph, and the last note's trailing `after` is included in the bottom-aligned footnote block height. When `endnotes.xml` omits a separator paragraph, the synthesized default separator line box is sized from the cascaded default run size (`defaults.size_hp`: 10 pt with `rPrDefault`, 11 pt without) rather than the body default paragraph size. Header/footer `PAGE` follows `pgNumType` restart and format, `NUMPAGES` is decimal physical total, `SECTIONPAGES` gives decimal section length, `titlePg` applies per section's starting page and `PAGEREF` honors `\* arabic`/`roman`/`ROMAN`/`alphabetic`/`ALPHABETIC`. VML text watermarks (`v:shape` and `v:textpath`, classic advance-fit and `fitpath` ink-fit) are drawn per selected header/footer page as rotated, fill-colored and translucent text centered in the margin box or page. Floating DrawingML header/footer shapes (`wp:anchor`) draw pictures, filled/outlined rectangles, straight connectors and text boxes with paragraph layout and vertical anchoring, positioned against page, margin, column or paragraph boxes. Each floating shape records its containing top-level header/footer paragraph, so multi-paragraph anchors use that paragraph's line box; the final header paragraph's space-after also participates in body clearance. Ellipse and roundRect presets now render as cubic Bézier paths (roundRect defaults to a radius of one sixth of the shorter side); legacy VML rect/line, oval and roundrect shapes are also read, with DrawingML choices taking precedence over VML fallbacks. |
-| Images | JPEG embedded directly as DCTDecode without re-decoding; 8-bit non-interlaced PNG (RGB/RGBA) decoded and embedded. |
+| Images and vector media | Grayscale/RGB JPEG, static PNG and GIF first image; native PDF forms for bounded static SVG (including opaque gradients, local clips and primitive references), EMF and placeable WMF geometry. No arbitrary GDI playback. |
+| Native drawing and charts | Supported cache-backed bar/column, line, pie/doughnut, radar, stock, box-and-whisker and sunburst charts; basic native WPS shapes, flat WPG groups, text boxes and connectors in scoped inline/anchored flows. |
+| Section columns | Equal and unequal widths, explicit column/page breaks, supported continuous balancing and equal-width column footnotes with continuation. |
+| OMML equations | Fractions, scripts, radicals, matrices, n-ary operators, common accents, functions, limits and prescripts; real OpenType MATH variants/assemblies where available. |
 | PDF output | PDF 1.7 with FlateDecode content streams, one Type0 CID subset per drawn face (`glyf` outlines, CFF converted to TrueType quadratics) carrying PostScript `BaseFont` names and 6-letter subset tags, and URI/anchor link annotations. |
 
-**Out of scope by design.** VBA macros, encrypted packages, tracked-change markup rendering, OMML math typesetting, floating shapes and text wrapping, EMF/WMF/GIF images, bidirectional reordering and Arabic/Indic complex shaping.
+**Known limitations.** VBA execution and encrypted packages are out of scope. Revision-bearing parts render a current-content approximation: explicit deleted/move-source runs and former property snapshots are omitted, while structural paragraph/row/cell revisions, original view and markup rendering remain incomplete and are reported as `revisionParts`. Bound or repeating content controls retain cached content and are reported as `dynamicControlParts`. Arbitrary chart/DrawingML/GDI features, complex wrap/section/table combinations, some OMML constructs and multi-script bidi/contextual shaping are incomplete. The converter reports known omissions in `--strict` mode and retains the partial PDF; zero exit does not certify full Word fidelity. See [the changelog](CHANGELOG.md) for verified subsets and reproducible regression scope.
+
+See [DOCX compatibility](docs/compatibility.md) for tested subsets, known limitations and strict-mode semantics.
 
 `w:hyperlink` runs produce URI link annotations over the text rectangle; anchored links (`w:anchor` and TOC bookmarks) link to the page holding the bookmark.
 
@@ -59,7 +67,8 @@ Conversion is a straight pipeline through `ream-core/src`, with font loading orc
 | `font.rs` | Alias table, process-wide shared font byte cache and memoized stem index, `rFonts` fallback, `themeFontLang` script lookup, per-face `Metrics` (`em_height`, `ascent`, `descender`, `line_gap`). |
 | `layout.rs` | Line breaking, kinsoku, grid snapping, spacing and justification, pagination, tables, footnotes, tabs, leaders and baseline placement. |
 | `subset.rs` | TrueType `glyf` subsetting and CFF cubic-to-quadratic curve conversion at 1/500 em tolerance, emitting TrueType outlines. |
-| `image.rs` · `pdf.rs` | JPEG/PNG probing and decoding, PDF 1.7 object graph, content streams, Type0 CID font embedding and link annotations. |
+| `image.rs` · `pdf.rs` | Raster decoding, bounded native vector media, PDF 1.7 resource/content streams, Type0 CID font embedding and link annotations. |
+| `chart.rs` · `math.rs` · `layout/math.rs` | Native chart models, OMML parsing and formula layout with font metric/variant/assembly support. |
 
 ### Design invariants
 
@@ -71,16 +80,24 @@ Conversion is a straight pipeline through `ream-core/src`, with font loading orc
 
 ### Build
 
-Requires Rust stable (edition 2021). From the repository root:
+Requires Rust (edition 2021); CI and release builds pin Rust **1.100.1**. Other local toolchains require independent verification. From the repository root:
 
 ```sh
-cargo build --release
+cargo build --release --locked
 # target/release/ream (.exe on Windows)
 ```
 
-The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic="abort"`. On Windows, a project path containing non-ASCII characters breaks lld linking; set `target-dir` to an ASCII directory in an untracked `.cargo/config.toml`.
+The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic="abort"`. If a non-ASCII path causes lld linking failures on a local Windows GNU build, set `target-dir` to an ASCII directory in an untracked `.cargo/config.toml`. This is not a general MSVC limitation.
 
-Prebuilt archives and `SHA256SUMS.txt` are attached to [GitHub Releases](https://github.com/tanlei888/ream/releases) when a `v*` tag is pushed: `ream-linux-x86_64.tar.gz` (static musl binary, runs on any Linux distribution without glibc version constraints), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz` (Apple Silicon) and `ream-macos-x86_64.tar.gz` (Intel). Font files are not bundled in the binary: Windows and macOS use system fonts; on Linux the default lookup searches `/usr/share/fonts`, `/usr/local/share/fonts` and user font directories for Noto Sans CJK or WenQuanYi (Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`). Pass `--font <path>` or set `REAM_FONT` to select a specific font file on any platform.
+A matching workspace-version `v*` tag publishes archives and `SHA256SUMS.txt` to [GitHub Releases](https://github.com/tanlei888/ream/releases) only after all four native build, unpack and output verification jobs pass. Manual workflow dispatch is a build-only rehearsal; it does not publish a release.
+
+- `ream-linux-x86_64.tar.gz`: static x86-64 musl binary, requiring a compatible kernel, architecture and fonts, without a glibc version dependency.
+- `ream-windows-x86_64.zip`: x86-64 MSVC binary. Runtime requirements on a clean Windows system have not yet been independently verified.
+- `ream-macos-aarch64.tar.gz` and `ream-macos-x86_64.tar.gz`: Apple Silicon and Intel builds. The minimum supported macOS version has not yet been established.
+
+Each Unix tar.gz extracts to a top-level directory named after the asset. The Windows zip extracts `ream.exe` at its root. All archives include project licenses, third-party crate licenses, bilingual README and font embedding policy. Other documentation/sample links in the README refer to the source repository. The release gate limits the extracted executable to **2 MiB (2,097,152 bytes)**, not the archive size. Verify the download against `SHA256SUMS.txt`. The workflow does not code-sign or notarize the artifacts.
+
+Fonts are not bundled. Windows and macOS use system fonts; on Linux default lookup searches `/usr/share/fonts`, `/usr/local/share/fonts` and user font directories for Noto Sans CJK or WenQuanYi (Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`). Pass `--font <path>` or set `REAM_FONT` on any platform. See [font embedding policy](docs/font-embedding.md).
 
 ### CLI
 
@@ -98,6 +115,7 @@ ream --version
 | `--font <path>` | Base font file (`.ttf`, `.ttc`, `.otf`). Precedence: `--font` > `REAM_FONT` environment variable > platform candidate list. |
 | `--size <pt>` | Font size used when a document declares none; defaults to `10.5` pt. |
 | `--single` | Force one font for every character, for glyph-level comparison against Word. |
+| `--strict` | Return nonzero for known omissions/unsupported text layout, retain the partial PDF for inspection. |
 | `--out-dir <dir>` | Output directory for batch conversion. Required with multiple input files or folder inputs; folders expand to their direct `.docx` children (non-recursive, sorted). Duplicate stems become `name-2.pdf`, `name-3.pdf`. |
 | `--jobs <n>` | Worker threads in batch mode (`n >= 1`). Defaults to available CPU parallelism capped at the task count. Single-file `convert <input> <output>` stays single-threaded. |
 
@@ -175,6 +193,14 @@ Font bytes (`Arc<[u8]>`, files up to 256 MiB retained), stem-to-path lookups (in
 
 ## Benchmarks
 
+**Same-host CLI throughput (frozen candidate 9).** On the same fixed 86 pairs, 3 randomized interleaved rounds (516 timed attempts, 4 warmups excluded): both engines produced 258/258 valid PDFs with zero timeouts; Ream median/P95 wall 136.876/201.502 ms vs 423.803/593.550 ms, ordinary valid throughput 6.908 vs 2.303 PDFs/s (~3.00×). Ream had 6 known partial attempts; office2pdf has no equivalent diagnostic. Ream main-process peak working-set median 113.717 MiB vs 43.188 MiB (2.63× higher); not process-tree/private memory. This is warm single-file CLI performance for this fixed Windows workload, not a new blind quality test or server-throughput result. [Protocol, full records and limitations](benchmarks/throughput86/README.md).
+
+**Independent remaining-classic evaluation (2026-12-26, frozen candidate 9).** All 86 previously unevaluated generated DOCX/Word-PDF pairs selected before conversion. Ream (1,639,936 B) and office2pdf 0.12.1 (72,211,968 B), both Windows x86_64, same local fonts: strict aggregate foreground ink Dice 85.672% versus 54.570%; SSIM 0.95874 versus 0.91296; pooled word recall 97.629% versus 99.774%. Ream reported 84/86 strict successes and two recognized partial results (scored zero); office2pdf produced 86/86 PDFs. Actual page counts for both matched all 86 Word references (102 pages). This measures ordinary documents in the fixed corpus, not universal DOCX fidelity. [Protocol, exact artifact identities and results](benchmarks/heldout86/README.md). The two partial cases subsequently informed a fix; these 86 are regression material for later candidates.
+
+**Development regression comparison (2026-12-26).** On Windows, using the same 18 SHA-pinned DOCX/Word PDF pairs, three shuffled serial runs, and the local Microsoft font set: Ream candidate 2 (1,482,240 B, Windows GNU) converted 18/18; office2pdf 0.12.1 (72,211,968 B) converted 18/18. Page counts matched for both. Ream/office2pdf foreground ink Dice were 83.51%/57.28%, median per-file wall time 157/485 ms, and word recall 97.70%/98.08%. These are selected regression cases used during development, not a clean held-out generalization estimate; metrics are not proof of universal superiority. The newer candidate with security upgrade and font permission checks is 1,531,392 B but has not been timed in this comparison.
+
+The detailed numbers below are historical Windows measurements from the earlier, 1,029,632 B build; do not interpret them as the latest candidate or as cross-platform results.
+
 ### Binary, memory and output size
 
 | Metric | Measured | Basis |
@@ -241,8 +267,8 @@ Every worker count above produced byte-identical PDFs (0 byte differences). At 1
 ```sh
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
-cargo test --release --all
-cargo build --release
+cargo test --release --locked --all
+cargo build --release --locked
 target/release/ream convert samples/manual/zh-10p.docx out.pdf
 ```
 
@@ -304,7 +330,7 @@ The behaviour isolated by each manual `.docx` fixture is indexed in [samples/REA
 
 ## License
 
-Dual-licensed under MIT or Apache-2.0, at your option. Full texts: [LICENSE-MIT](LICENSE-MIT) · [LICENSE-APACHE](LICENSE-APACHE)<br>
+Dual-licensed under MIT or Apache-2.0, at your option. Full texts: [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE). Third-party crate terms and copyright notices: [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt). Fonts are not distributed with binary archives.<br>
 Copyright (c) 2026 Tan Lei
 
 ## Star history

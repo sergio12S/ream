@@ -78,7 +78,8 @@ fn subsets_for(layout: &ream_core::layout::Layout, set: &FontSet) -> Vec<ream_co
     used.iter()
         .enumerate()
         .map(|(k, gids)| match set.face(k) {
-            Some(face) => ream_core::subset::subset(&face, face.units_per_em(), gids),
+            Some(face) => ream_core::subset::subset(&face, face.units_per_em(), gids)
+                .expect("test face permits subset outline embedding"),
             None => (Vec::new(), BTreeMap::new()),
         })
         .collect()

@@ -1,0 +1,37 @@
+{
+  "status": "static syntax check only, no portable conversions or downloads run",
+  "original_harness_sha256": "4bf997a4494da43e0f13da75a23d52c716a3ad02d7e40a6153deb32e65130b6b",
+  "identical_function_ast": [
+    "block_ssim",
+    "doc_text",
+    "font_names",
+    "get_ink_dice",
+    "norm",
+    "pad",
+    "raster",
+    "runargs",
+    "sha"
+  ],
+  "files": {
+    "availability.json": "d6d62239f7c8ce072acd39f337703b25c584c20263d6946188770eaa3241caa0",
+    "benchmark_blind86_portable.py": "740c37ceafbae7033e91a3d548ce87f0c0037c0677a253478543502cbb19ba32",
+    "BENCHMARK_PROTOCOL.md": "50e74d569b1fa402324985534bff50154d8d7af7c567897da62c03790b2620d5",
+    "feature-summary.json": "6975e5c534ad439a7248f25dbef5058583630360c48763177043542c67962d9c",
+    "features.csv": "2b9a8dafd65b958e0ef573833ea5f3be51ad5a55f0923226fae3f4ddbccf2059",
+    "fetch_frozen_corpus.py": "c005071451cecc27bbf673d8f4d48fa7e422916a6cd0f7f0a484465b6d820d38",
+    "PUBLIC-BENCHMARK-DRAFT.md": "033327199c9525335b1ff0b9f2dfa9ed4a1cb988835f99f5b1a4619d390c64d5",
+    "README.md": "a478378568ba82bf8dfd0d0c5c4aafb963621ed59f83c44611b2f93aa546d9f8",
+    "selection.json": "3a35ed5024a9ece78a34aef2022c47e989ebd8622c7d74d2fe16c1704ce603cc",
+    "results/category-summary.json": "f539a151df71c309ce823df398f8b643a5c430183d0e4a69175e90100322e300",
+    "results/conversions.jsonl": "9070ad8a93725bc6baf04426f313e8bd99a56a11f1efccdea1388cdbb1c5a064",
+    "results/engines.json": "7cc61ef3f39923bccff201b013ac79fafaf966b7bec8552db3b2f955bdc38704",
+    "results/font-summary.json": "4bfc4d1acb6c1fba4c490a57519c6d47bd366e99a1828f4ed8d43990a2f734f6",
+    "results/metrics.json": "40366f6f95c1be617d599215145b556ddf5e06544d051385c32f2adef33f3c32",
+    "results/rows.csv": "c2104a843e8685e74765fe6a1c1f93bd02cd79fd7ed3b63acbc9b0d827d0a423",
+    "results/summary.json": "12b19163cfbd734318dbfae767aa996725190148a343bd838ee14b42056ab1fb",
+    "upstream/LICENSES.md": "832d9997219de1ba4a4d87694c862ce077053cd774a8fa1c7e0c879e27f33ae0",
+    "upstream/README.md": "a1022402310775368a0190e6fd9f8593c0692aec17b172bc153329c379803fe6",
+    "upstream/licenses/Apache-2.0-MiniPdf.txt": "9811ea62a0b29a08b08fc6571eb8316b2aec5f242e5110ca6857e3193675fbad",
+    "upstream/documents/docx/minipdf/NOTICE.md": "089e86a0553ac03efdcfa7cd5d2ea0b6a3a5e723eb4f95406589786553857cba"
+  }
+}

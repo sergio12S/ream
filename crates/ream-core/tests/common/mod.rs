@@ -33,3 +33,22 @@ pub fn font_path() -> Option<PathBuf> {
 pub fn font_data() -> Option<Vec<u8>> {
     font_path().and_then(|p| std::fs::read(p).ok())
 }
+
+/// Geometry-only fixtures that measure visible cell frames must explicitly
+/// request a grid; an unstyled Word table is borderless.
+pub fn grid_styles() -> ream_core::styles::StyleTable {
+    let parsed = ream_core::styles::parse_styles(
+        r#"<w:styles xmlns:w="urn:w"><w:style w:type="table" w:styleId="FixtureGrid" w:default="1"><w:tblPr>
+        <w:tblCellMar><w:left w:w="108"/><w:right w:w="108"/></w:tblCellMar>
+        <w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/>
+        <w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/>
+        <w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders>
+        </w:tblPr></w:style></w:styles>"#,
+        &ream_core::theme::Theme::default(),
+    );
+    ream_core::styles::StyleTable {
+        defs: parsed.defs,
+        default_table: parsed.default_table,
+        ..ream_core::styles::StyleTable::default()
+    }
+}

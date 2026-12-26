@@ -1,18 +1,25 @@
+pub(crate) mod body_shapes;
 use std::collections::{HashMap, HashSet};
 
 use quick_xml::events::{BytesStart, Event};
 
 use crate::model::{
-    Align, AnchorAlign, AnchorFrom, Block, Border, Cell, Doc, EndnoteSecPr, Format, HeaderShape,
-    HeaderShapeKind, Image, Leader, LineRule, PageNumFmt, PageSetup, Paragraph, Row, Run,
-    SectBreak, Section, ShapeColor, TabAlign, TabStop, Table, TextWatermark, VAlign,
+    Align, AnchorAlign, AnchorFrom, Block, Cell, Doc, EndnoteSecPr, Format, HeaderShape,
+    HeaderShapeKind, Image, Leader, LineEnd, LineEndKind, LineRule, PageNumFmt, PageSetup,
+    Paragraph, ParagraphBorders, ParagraphShade, Row, Run, SectBreak, Section, SectionColumns,
+    ShapeColor, SquareWrap, TabAlign, TabStop, Table, TextWatermark, VAlign, WrapSide,
 };
 use crate::numbering::{format_num, NumState, Numbering};
-use crate::styles::{apply_rpr, StyleKind, StyleTable};
+use crate::styles::{
+    apply_rpr, paragraph_border, parse_paragraph_shade, table_border_stroke, table_cell_spacing,
+    StyleKind, StyleTable, TableProps,
+};
 use crate::theme::Theme;
 use crate::xml::{attr, attr_bool, next_text, parse_color, reader, unescape};
 
 struct ParaBuild {
+    borders: ParagraphBorders,
+    shade: Option<ParagraphShade>,
     style_id: Option<String>,
     align: Align,
     before: f32,
@@ -45,6 +52,7 @@ struct ParaBuild {
 }
 
 struct RunBuild {
+    body_page_field: Option<crate::model::BodyPageField>,
     text: String,
     fmt: Format,
     run_rpr: Format,
@@ -85,9 +93,8 @@ struct TblBuild {
     in_grid: bool,
     in_tbl_borders: bool,
     in_tc_borders: bool,
-    outer: Option<f32>,
-    inner: Option<f32>,
-    inner_h_explicit: bool,
+    in_tbl_pr_ex: bool,
+    direct: TableProps,
     tbl_style: Option<String>,
     look: TblLook,
 }
@@ -106,25 +113,46 @@ impl TblBuild {
             in_grid: false,
             in_tbl_borders: false,
             in_tc_borders: false,
-            outer: None,
-            inner: None,
-            inner_h_explicit: false,
+            in_tbl_pr_ex: false,
+            direct: TableProps::default(),
             tbl_style: None,
             look: TblLook::default(),
         }
     }
 }
 
-/// Applies `tblStylePr` and table style character and fill properties selected by `tblLook`.
-/// Paragraph style, paragraph mark `rPr`, character style and direct run `rPr` take precedence.
+/// Apply Word table style declarations after the complete grid is known.
 fn apply_table_cond(table: &mut Table, style_id: Option<&str>, look: TblLook, styles: &StyleTable) {
-    let Some(sid) = style_id else {
+    let Some(sid) = style_id
+        .filter(|c| styles.defs.contains_key(*c))
+        .or(styles.default_table.as_deref())
+    else {
         return;
     };
     let conds = styles.resolve_conds(sid);
     let tbl_rpr = styles.resolve_over(sid, &Format::default());
-    if conds.is_empty() && tbl_rpr == Format::default() {
+    let base = styles.resolve_cell_style(sid);
+    let (h_size, v_size) = styles.resolve_table(Some(sid)).bands();
+    if conds.is_empty() && tbl_rpr == Format::default() && base.is_empty() {
         return;
+    }
+    if let Some(row) = table.row_items.first() {
+        table.legacy_anchor_l = Some(
+            row.cells
+                .first()
+                .and_then(|c| c.pad_l)
+                .or(base.margins[1])
+                .or(row.exception_margins[1])
+                .unwrap_or(table.cell_pad_l),
+        );
+        table.legacy_anchor_r = Some(
+            row.cells
+                .last()
+                .and_then(|c| c.pad_r)
+                .or(base.margins[3])
+                .or(row.exception_margins[3])
+                .unwrap_or(table.cell_pad_r),
+        );
     }
     let total_rows = table.row_items.len();
     if total_rows == 0 {
@@ -138,71 +166,139 @@ fn apply_table_cond(table: &mut Table, style_id: Option<&str>, look: TblLook, st
         .unwrap_or(table.cols.len())
         .max(1);
     let h_off = usize::from(look.first_row);
-    let h_end = total_rows.saturating_sub(h_off + usize::from(look.last_row));
+    let h_end = total_rows.saturating_sub(usize::from(look.last_row));
     let v_off = usize::from(look.first_col);
-    let v_end = ncols.saturating_sub(v_off + usize::from(look.last_col));
-
+    let v_end = ncols.saturating_sub(usize::from(look.last_col));
+    // Region bounds are physical grid intervals, not cell indices.
+    #[derive(Clone, Copy)]
+    struct Region {
+        key: &'static str,
+        r0: usize,
+        r1: usize,
+        c0: usize,
+        c1: usize,
+    }
     for (ri, row) in table.row_items.iter_mut().enumerate() {
         let mut ci = 0usize;
+        let mut row_props = base.clone();
         for cell in &mut row.cells {
             let span = cell.span.max(1);
-            let mut keys: Vec<&'static str> = Vec::with_capacity(8);
-            keys.push("wholeTable");
-            if look.v_band && v_end > v_off && ci >= v_off && ci < v_end {
-                keys.push(if (ci - v_off).is_multiple_of(2) {
-                    "band1Vert"
-                } else {
-                    "band2Vert"
-                });
+            let mut keys = Vec::with_capacity(5);
+            let mut region = |key, r0, r1, c0, c1| {
+                keys.push(Region {
+                    key,
+                    r0,
+                    r1,
+                    c0,
+                    c1,
+                })
+            };
+            // Word applies horizontal bands, then vertical, columns, rows, corners.
+            // wholeTable conditional is ignored by Word (unconditional style tcPr applies).
+            if look.h_band && h_size > 0 && ri >= h_off && ri < h_end {
+                let band = (ri - h_off) / h_size;
+                let start = h_off + band * h_size;
+                region(
+                    if band.is_multiple_of(2) {
+                        "band1Horz"
+                    } else {
+                        "band2Horz"
+                    },
+                    start,
+                    start + h_size,
+                    0,
+                    ncols,
+                );
             }
-            if look.h_band && h_end > h_off && ri >= h_off && ri < h_end {
-                keys.push(if (ri - h_off).is_multiple_of(2) {
-                    "band1Horz"
-                } else {
-                    "band2Horz"
-                });
+            if look.v_band && v_size > 0 && ci >= v_off && ci < v_end {
+                let band = (ci - v_off) / v_size;
+                let start = v_off + band * v_size;
+                region(
+                    if band.is_multiple_of(2) {
+                        "band1Vert"
+                    } else {
+                        "band2Vert"
+                    },
+                    0,
+                    total_rows,
+                    start,
+                    start + v_size,
+                );
             }
             let first_col = look.first_col && ci == 0;
             let last_col = look.last_col && ci + span >= ncols;
             let first_row = look.first_row && ri == 0;
             let last_row = look.last_row && ri + 1 == total_rows;
             if first_col {
-                keys.push("firstCol");
+                region("firstCol", 0, total_rows, 0, 1);
             }
             if last_col {
-                keys.push("lastCol");
+                region("lastCol", 0, total_rows, ncols - 1, ncols);
             }
             if first_row {
-                keys.push("firstRow");
+                region("firstRow", 0, 1, 0, ncols);
             }
             if last_row {
-                keys.push("lastRow");
+                region("lastRow", total_rows - 1, total_rows, 0, ncols);
             }
             if first_row && first_col {
-                keys.push("nwCell");
+                region("nwCell", 0, 1, 0, 1);
             }
             if first_row && last_col {
-                keys.push("neCell");
+                region("neCell", 0, 1, ncols - 1, ncols);
             }
             if last_row && first_col {
-                keys.push("swCell");
+                region("swCell", total_rows - 1, total_rows, 0, 1);
             }
             if last_row && last_col {
-                keys.push("seCell");
+                region("seCell", total_rows - 1, total_rows, ncols - 1, ncols);
             }
-
             let mut cc_fmt = Format::default();
-            let mut cs = None;
-            for key in keys {
-                if let Some(p) = conds.get(key) {
+            let mut cs = base.shade;
+            let mut borders = [None; 4];
+            let mut legacy_top = None;
+            for k in keys {
+                if let Some(p) = conds.get(k.key) {
                     cc_fmt.overlay(&p.fmt);
-                    if p.shade.is_some() {
-                        cs = p.shade;
+                    if p.cell.shade.is_some() {
+                        cs = p.cell.shade;
+                    } else if p.shade.is_some() {
+                        cs = Some(p.shade);
+                    }
+                    // Word propagates margins and vertical alignment across the row,
+                    // in cell order, but keeps borders and shading region-local.
+                    row_props.overlay_row(&p.cell);
+                    let sides = [
+                        if ri <= k.r0 { 0 } else { 4 },
+                        if ci <= k.c0 { 1 } else { 5 },
+                        if ri + 1 >= k.r1 { 2 } else { 4 },
+                        if ci + span >= k.c1 { 3 } else { 5 },
+                    ];
+                    for (i, side) in sides.into_iter().enumerate() {
+                        if p.cell.borders[side].is_some() {
+                            borders[i] = p.cell.borders[side];
+                            if i == 0 && side == 0 {
+                                legacy_top = p.cell.borders[side];
+                            }
+                        }
                     }
                 }
             }
-            if cell.shade.is_none() {
-                cell.shade = cs;
+            if !cell.shade_explicit && cell.shade.is_none() {
+                cell.shade = cs.flatten();
+            }
+            if cell.borders[0].is_none() && borders[0] != legacy_top {
+                // Word compatibility 14 does not synthesize a lower top
+                // declaration from conditional insideH; the upper bottom
+                // remains the sole conditional declaration. Real grid spans
+                // therefore paint only the preceding cell's interval.
+                cell.legacy_top_border = Some(legacy_top);
+            }
+            for (i, stroke) in borders.into_iter().enumerate() {
+                if let Some(s) = stroke.filter(|_| cell.borders[i].is_none()) {
+                    cell.borders[i] = Some(s.effective_width());
+                    cell.border_strokes[i] = s.needs_paint().then_some(s);
+                }
             }
             for p in &mut cell.paras {
                 let mut layer = tbl_rpr.clone();
@@ -216,6 +312,29 @@ fn apply_table_cond(table: &mut Table, style_id: Option<&str>, look: TblLook, st
             }
             ci += span;
         }
+        // Explicit direct tcPr takes precedence over the propagated row style.
+        for cell in &mut row.cells {
+            if cell.pad_l.is_none() {
+                cell.pad_l = row_props.margins[1];
+            }
+            if cell.pad_r.is_none() {
+                cell.pad_r = row_props.margins[3];
+            }
+            if cell.pad_top.is_none() {
+                cell.pad_top = row_props.margins[0];
+            }
+            if cell.pad_bottom.is_none() {
+                cell.pad_bottom = row_props.margins[2];
+            }
+            if !cell.valign_explicit {
+                // Word's table-wide style vAlign wins over conditional vAlign
+                // if present; direct vAlign (even top) wins over both.
+                cell.legacy_valign = row_props.valign;
+                if let Some(v) = base.valign.or(row_props.valign) {
+                    cell.valign = v;
+                }
+            }
+        }
     }
 }
 
@@ -226,18 +345,44 @@ fn twips(e: &BytesStart<'_>, k: &[u8]) -> Option<f32> {
 }
 
 fn fld_kind_of(instr: &str) -> u8 {
-    let u = instr.trim().to_uppercase();
-    if u.contains("NUMPAGES") {
-        2
-    } else if u.contains("PAGEREF") {
-        3
-    } else if u.contains("SECTIONPAGES") {
-        4
-    } else if u.contains("PAGE") {
-        1
-    } else {
-        0
+    // Only the first instruction token names the field. Parameters, quoted
+    // strings, bookmark and property names can contain any of these words.
+    match instr
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_ascii_uppercase()
+        .as_str()
+    {
+        "PAGE" => 1,
+        "NUMPAGES" => 2,
+        "PAGEREF" => 3,
+        "SECTIONPAGES" => 4,
+        _ => 0,
     }
+}
+
+/// Supported numeric switches for body PAGE/NUMPAGES/SECTIONPAGES.
+fn body_page_format(instr: &str) -> Option<Option<PageNumFmt>> {
+    let mut toks = instr.split_whitespace().skip(1);
+    let mut fmt = None;
+    while let Some(tok) = toks.next() {
+        if tok != "\\*" {
+            return None;
+        }
+        let opt = toks.next()?;
+        match opt {
+            "ROMAN" => fmt = Some(PageNumFmt::UpperRoman),
+            "roman" => fmt = Some(PageNumFmt::LowerRoman),
+            "ALPHABETIC" => fmt = Some(PageNumFmt::UpperLetter),
+            "alphabetic" => fmt = Some(PageNumFmt::LowerLetter),
+            _ if opt.eq_ignore_ascii_case("Arabic") => fmt = Some(PageNumFmt::Decimal),
+            _ if opt.eq_ignore_ascii_case("MERGEFORMAT")
+                || opt.eq_ignore_ascii_case("CHARFORMAT") => {}
+            _ => return None,
+        }
+    }
+    Some(fmt)
 }
 
 /// Bookmark a `PAGEREF` instruction points at, which is the first word after the field name.
@@ -266,21 +411,90 @@ fn fld_pageref_fmt_of(instr: &str) -> Option<PageNumFmt> {
     None
 }
 
-fn local_end(q: &[u8]) -> Vec<u8> {
+fn local_end_slice(q: &[u8]) -> &[u8] {
     match q.iter().rposition(|b| *b == b':') {
-        Some(i) => q[i + 1..].to_vec(),
-        None => q.to_vec(),
+        Some(i) => &q[i + 1..],
+        None => q,
+    }
+}
+
+fn local_end(q: &[u8]) -> Vec<u8> {
+    local_end_slice(q).to_vec()
+}
+
+#[cfg(test)]
+mod tag_slice_tests {
+    use super::*;
+
+    #[test]
+    fn closing_tag_local_slice_preserves_last_colon_rule() {
+        // Byte-level suffix selection only, not an XML name/namespace validator.
+        for (q, offset, expected) in [
+            (b"p".as_slice(), 0, b"p".as_slice()),
+            (b"w:p".as_slice(), 2, b"p".as_slice()),
+            (b"other:p".as_slice(), 6, b"p".as_slice()),
+            (b"a:b:p".as_slice(), 4, b"p".as_slice()),
+        ] {
+            let local = local_end_slice(q);
+            assert_eq!(local, expected);
+            assert_eq!(local.as_ptr(), q[offset..].as_ptr());
+        }
+    }
+
+    #[test]
+    fn borrowed_story_tags_keep_start_empty_end_and_prefix_semantics() {
+        let ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        let docs = [
+            format!(
+                r#"<document xmlns="{ns}"><body><p><r><t>A</t><tab/><t>B</t></r></p><p><r><t>C</t></r></p><sectPr/></body></document>"#
+            ),
+            format!(
+                r#"<x:document xmlns:x="{ns}"><x:body><x:p><x:r><x:t>A</x:t><x:tab/><x:t>B</x:t></x:r></x:p><x:p><x:r><x:t>C</x:t></x:r></x:p><x:sectPr/></x:body></x:document>"#
+            ),
+        ];
+        for xml in docs {
+            let doc = parse_document(
+                &xml,
+                &StyleTable::default(),
+                &Theme::default(),
+                &HashMap::new(),
+            );
+            let paras: Vec<String> = doc
+                .blocks
+                .iter()
+                .filter_map(|block| match block {
+                    Block::Para(p) => Some(p.runs.iter().map(|r| r.text.as_str()).collect()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(paras, ["A\tB", "C"]);
+        }
     }
 }
 
 #[derive(Default)]
 struct ImgBuild {
+    anchored: bool,
     rid: String,
     w: f32,
     h: f32,
 }
 
+#[derive(Default)]
+struct FieldFrame {
+    body: Option<crate::model::BodyPageField>,
+    instr: String,
+    simple: bool,
+    result: bool,
+    kind: u8,
+    target: Option<Box<str>>,
+    fmt: Option<PageNumFmt>,
+    emitted: bool,
+    cached: bool,
+}
+
 struct State {
+    in_pbdr: bool,
     theme: Theme,
     /// Image relationship id from `document.xml.rels` to the `word/media` index.
     media: HashMap<String, usize>,
@@ -320,14 +534,19 @@ struct State {
     in_cell_mar: bool,
     in_tbl_cell_mar: bool,
     in_instr: bool,
-    instr_buf: String,
-    fld_kind: u8,
-    fld_target: Option<Box<str>>,
-    fld_fmt: Option<PageNumFmt>,
-    fld_out: bool,
-    fld_emitted: bool,
+    fields: Vec<FieldFrame>,
+    // Field nesting is expressed by sibling runs rather than XML depth.
+    field_overflow: usize,
+    unmodelled_inline_items: usize,
+    update_page_fields: bool,
+    main_body_fields: bool,
+    unknown_page_fmt: bool,
+    next_body_field: u32,
+    invalid_body_fields: HashSet<u32>,
+    bookmark_names: HashSet<String>,
     /// Images parsed but not emitted.
     dropped: usize,
+    native_math: usize,
     /// Printed number of the footnote whose text is being parsed, set while reading `footnotes.xml`.
     cur_note: Option<u32>,
     /// Footnote id to printed number, assigned in order of first reference.
@@ -340,8 +559,11 @@ struct State {
     cur_endnote_mark: Option<String>,
     /// Inside `sectPr/w:endnotePr`.
     in_sect_end_pr: bool,
+    in_sect_fn_pr: bool,
+    footnote_layout_unmodelled: bool,
     /// Numbering properties of the current `sectPr/w:endnotePr`.
     sec_end_pr: EndnoteSecPr,
+    sec_cols: SectionColumns,
 }
 
 impl State {
@@ -358,6 +580,7 @@ impl State {
             tbls: Vec::new(),
             blocks: Vec::new(),
             in_ppr: false,
+            in_pbdr: false,
             in_numpr: false,
             num_state: None,
             in_t: false,
@@ -376,20 +599,27 @@ impl State {
             in_cell_mar: false,
             in_tbl_cell_mar: false,
             in_instr: false,
-            instr_buf: String::new(),
-            fld_kind: 0,
-            fld_target: None,
-            fld_fmt: None,
-            fld_out: false,
-            fld_emitted: false,
+            fields: Vec::new(),
+            field_overflow: 0,
+            unmodelled_inline_items: 0,
+            update_page_fields: false,
+            main_body_fields: false,
+            unknown_page_fmt: false,
+            next_body_field: 1,
+            invalid_body_fields: HashSet::new(),
+            bookmark_names: HashSet::new(),
             dropped: 0,
+            native_math: 0,
             cur_note: None,
             note_map: HashMap::new(),
             note_order: Vec::new(),
             endnote_marks: HashMap::new(),
             cur_endnote_mark: None,
             in_sect_end_pr: false,
+            in_sect_fn_pr: false,
+            footnote_layout_unmodelled: false,
             sec_end_pr: EndnoteSecPr::default(),
+            sec_cols: SectionColumns::default(),
         }
     }
 
@@ -405,11 +635,38 @@ impl State {
     }
 
     fn open(&mut self, name: &[u8], e: &BytesStart<'_>, styles: &StyleTable) {
+        if self.in_pbdr {
+            if let Some(pb) = self.para.as_mut() {
+                paragraph_border(&mut pb.borders, name, e, &self.theme);
+            }
+            return;
+        }
+        if matches!(
+            name,
+            b"sym"
+                | b"ptab"
+                | b"tab"
+                | b"br"
+                | b"cr"
+                | b"drawing"
+                | b"softHyphen"
+                | b"noBreakHyphen"
+                | b"footnoteReference"
+                | b"endnoteReference"
+        ) {
+            if let Some(f) = self.fields.last().and_then(|f| f.body) {
+                self.invalidate_body_field(f.id);
+            }
+        }
+
         match name {
+            b"pBdr" if self.in_ppr => self.in_pbdr = true,
             b"p" => {
                 // A paragraph without `pStyle` still inherits the default paragraph style.
                 let pd = styles.base_para();
                 self.para = Some(ParaBuild {
+                    shade: pd.shade,
+                    borders: pd.borders,
                     style_id: None,
                     align: pd.align.unwrap_or(Align::Left),
                     before: pd.before.unwrap_or(0.0),
@@ -453,6 +710,8 @@ impl State {
                         let pf = styles.resolve_para(&v);
                         let s_only = styles.style_only_para(&v);
                         if let Some(pb) = self.para.as_mut() {
+                            pb.shade = pf.shade;
+                            pb.borders = pf.borders;
                             pb.fmt = styles.resolve(&v);
                             pb.run_base_fmt = pb.fmt.clone();
                             if let Some(x) = pf.before {
@@ -643,8 +902,12 @@ impl State {
                             pb.align = v;
                         }
                     }
-                } else if let Some(t) = self.tbls.last_mut() {
-                    t.table.jc = attr(e, b"val");
+                } else if let Some(t) = self
+                    .tbls
+                    .last_mut()
+                    .filter(|t| !t.in_tbl_pr_ex && t.row.is_none())
+                {
+                    t.direct.property(name, e);
                 }
             }
             b"r" => {
@@ -654,6 +917,7 @@ impl State {
                     .map(|p| p.run_base_fmt.clone())
                     .unwrap_or_default();
                 self.run = Some(RunBuild {
+                    body_page_field: None,
                     text: String::new(),
                     fmt: base,
                     run_rpr: Format::default(),
@@ -700,13 +964,30 @@ impl State {
                                 f.underline = pb.run_base_fmt.underline;
                             }
                         }
+                        // Word ignores character-style highlighting, but retains the paragraph's
+                        // highlight and explicit run-level overrides.
+                        f.highlight = rb.fmt.highlight;
+                        let direct_highlight = rb.run_rpr.highlight;
+                        // Word resolves the last explicit hidden value in the
+                        // character style basedOn chain, then toggles a true
+                        // declaration against the paragraph's effective value.
+                        let char_hidden = styles.resolve_over(&v, &Format::default()).hidden;
+                        f.hidden = match char_hidden {
+                            Some(true) => Some(!rb.fmt.hidden.unwrap_or(false)),
+                            Some(false) => Some(false),
+                            None => rb.fmt.hidden,
+                        };
                         rb.run_rpr = styles.resolve_over(&v, &rb.run_rpr);
+                        if char_hidden.is_some() {
+                            rb.run_rpr.hidden = f.hidden;
+                        }
+                        rb.run_rpr.highlight = direct_highlight;
                         rb.fmt = f;
                     }
                 }
             }
             b"b" | b"i" | b"u" | b"strike" | b"caps" | b"sz" | b"color" | b"rFonts"
-            | b"vertAlign" | b"position" | b"kern" => {
+            | b"vertAlign" | b"position" | b"kern" | b"highlight" | b"vanish" => {
                 if self.rpr_para {
                     if let Some(pb) = self.para.as_mut() {
                         apply_rpr(&mut pb.fmt, name, e, &self.theme);
@@ -717,6 +998,8 @@ impl State {
                 }
             }
             b"footnoteReference" => {
+                self.footnote_layout_unmodelled |= attr(e, b"customMarkFollows")
+                    .is_some_and(|v| !matches!(v.as_str(), "0" | "false" | "off"));
                 // The reference mark prints the footnote number; the id only links to its text.
                 if let Some(id) = attr(e, b"id").and_then(|v| v.parse::<u32>().ok()) {
                     if id > 0 {
@@ -754,10 +1037,128 @@ impl State {
                 }
             }
             b"t" => self.in_t = true,
+            b"noBreakHyphen" => {
+                // Word's non-breaking hyphen is distinct from the optional hyphen.
+                // U+2011 is deliberately not a break opportunity in the Latin layout.
+                if let Some(rb) = self.run.as_mut() {
+                    rb.text.push('\u{2011}');
+                }
+            }
+            b"sym" => {
+                if let (Some(font), Some(ch)) = (
+                    attr(e, b"font").filter(|f| !f.is_empty()),
+                    attr(e, b"char")
+                        .and_then(|v| u32::from_str_radix(&v, 16).ok())
+                        .and_then(char::from_u32),
+                ) {
+                    if let (Some(rb), Some(pb)) = (self.run.as_mut(), self.para.as_mut()) {
+                        // An explicit symbol only changes this glyph's font, not its
+                        // neighbours in the same w:r. Keep their original formatting.
+                        if !rb.text.is_empty() {
+                            let mut text = std::mem::take(&mut rb.text);
+                            if rb.fmt.caps.unwrap_or(false) {
+                                text = text.to_uppercase();
+                            }
+                            pb.runs.push(Run {
+                                body_page_field: None,
+                                position_tab: None,
+                                math: None,
+                                text,
+                                format: rb.fmt.clone(),
+                                run_rpr: rb.run_rpr.clone(),
+                                image: None,
+                                link: rb.link.clone(),
+                                page_ref: rb.page_ref.clone(),
+                                page_ref_fmt: rb.page_ref_fmt,
+                                note: rb.note.take(),
+                            });
+                        }
+                        let (semantic, legacy_symbol) =
+                            crate::numbering::explicit_symbol(ch, &font);
+                        let mut format = rb.fmt.clone();
+                        format.font_ascii = Some(font);
+                        format.font_ea = format.font_ascii.clone();
+                        format.legacy_symbol = legacy_symbol;
+                        let mut direct = rb.run_rpr.clone();
+                        direct.font_ascii = format.font_ascii.clone();
+                        direct.font_ea = format.font_ea.clone();
+                        direct.legacy_symbol = legacy_symbol;
+                        pb.runs.push(Run {
+                            text: semantic.to_string(),
+                            format,
+                            run_rpr: direct,
+                            link: rb.link.clone(),
+                            ..Run::default()
+                        });
+                    }
+                }
+            }
             b"softHyphen" => {
                 // Optional hyphen marker (U+00AD in run text): zero advance unless a wrap breaks there.
                 if let Some(rb) = self.run.as_mut() {
                     rb.text.push('\u{ad}');
+                }
+            }
+            b"ptab" => {
+                let al = match attr(e, b"alignment").as_deref() {
+                    Some("left") => Some(TabAlign::Left),
+                    Some("center") => Some(TabAlign::Center),
+                    Some("right") => Some(TabAlign::Right),
+                    _ => None,
+                };
+                let rel = match attr(e, b"relativeTo").as_deref() {
+                    Some("margin") => Some(true),
+                    Some("indent") => Some(false),
+                    _ => None,
+                };
+                let leader = match attr(e, b"leader").as_deref() {
+                    Some("none") => Some(Leader::None),
+                    Some("dot") => Some(Leader::Dot),
+                    Some("hyphen") => Some(Leader::Hyphen),
+                    Some("underscore") => Some(Leader::Underscore),
+                    Some("middleDot") => Some(Leader::MidDot),
+                    _ => None,
+                };
+                if let (Some(align), Some(relative_margin), Some(leader)) = (al, rel, leader) {
+                    if let (Some(rb), Some(pb)) = (self.run.as_mut(), self.para.as_mut()) {
+                        // A marker may occur between two w:t elements of one run.
+                        // Split only this control, preserving both neighbouring formats.
+                        if !rb.text.is_empty() {
+                            let mut text = std::mem::take(&mut rb.text);
+                            if rb.fmt.caps.unwrap_or(false) {
+                                text = text.to_uppercase();
+                            }
+                            pb.runs.push(Run {
+                                text,
+                                format: rb.fmt.clone(),
+                                run_rpr: rb.run_rpr.clone(),
+                                link: rb.link.clone(),
+                                page_ref: rb.page_ref.take(),
+                                page_ref_fmt: rb.page_ref_fmt.take(),
+                                note: rb.note.take(),
+                                ..Run::default()
+                            });
+                        }
+                        pb.runs.push(Run {
+                            text: "\t".into(),
+                            format: rb.fmt.clone(),
+                            run_rpr: rb.run_rpr.clone(),
+                            link: rb.link.clone(),
+                            position_tab: Some(crate::model::PositionTab {
+                                align,
+                                relative_margin,
+                                leader,
+                            }),
+                            ..Run::default()
+                        });
+                    } else {
+                        self.unmodelled_inline_items += 1;
+                    }
+                } else {
+                    self.unmodelled_inline_items += 1;
+                    if let Some(rb) = self.run.as_mut() {
+                        rb.text.push('\t');
+                    }
                 }
             }
             b"tab" => {
@@ -792,7 +1193,7 @@ impl State {
                     rb.text.push('\t');
                 }
             }
-            b"br" => {
+            b"br" | b"cr" => {
                 if attr(e, b"type").as_deref() == Some("page") {
                     // Record the exact position of a forced page break inside the paragraph text;
                     // `</w:p>` splits runs at this marker so text after the break starts on the new page.
@@ -800,12 +1201,40 @@ impl State {
                         rb.text.push('\u{000c}');
                     }
                 } else if let Some(rb) = self.run.as_mut() {
-                    rb.text.push('\n');
+                    rb.text
+                        .push(if attr(e, b"type").as_deref() == Some("column") {
+                            '\u{000b}'
+                        } else {
+                            '\n'
+                        });
                 }
             }
             b"drawing" => self.img = Some(ImgBuild::default()),
+            b"anchor" => {
+                if let Some(img) = self.img.as_mut() {
+                    img.anchored = true;
+                }
+            }
             b"blip" => {
                 if let (Some(v), Some(i)) = (attr(e, b"embed"), self.img.as_mut()) {
+                    i.rid = v;
+                }
+            }
+            b"svgBlip" => {
+                // Modern Office stores an SVG beside a raster preview. Prefer
+                // the native stream only if that internal relationship loaded.
+                if let Some(v) = attr(e, b"embed") {
+                    if self.media.contains_key(&v) {
+                        if let Some(i) = self.img.as_mut() {
+                            i.rid = v;
+                        }
+                    }
+                }
+            }
+            b"chart" => {
+                // Chart relationship IDs are resolved in the owning OPC part.
+                // The chart occupies an inline visual slot, not a raster preview.
+                if let (Some(v), Some(i)) = (attr(e, b"id"), self.img.as_mut()) {
                     i.rid = v;
                 }
             }
@@ -834,41 +1263,31 @@ impl State {
                     }
                 }
             }
-            b"tblW" => {
+            b"tblPrEx" => {
                 if let Some(t) = self.tbls.last_mut() {
-                    match attr(e, b"type").as_deref() {
-                        Some("pct") => {
-                            if let Some(p) = attr(e, b"w")
-                                .and_then(|x| x.parse::<f32>().ok())
-                                .filter(|p| *p > 0.0)
-                            {
-                                t.table.pct = Some(p / 5000.0);
-                                t.table.width = None;
-                            }
+                    t.in_tbl_pr_ex = t.row.is_some();
+                }
+            }
+            b"tblCellSpacing" => {
+                if let Some(t) = self.tbls.last_mut() {
+                    if let Some(r) = t.row.as_mut() {
+                        if t.in_tbl_pr_ex {
+                            r.exception_spacing = table_cell_spacing(e);
+                        } else if t.cell.is_none() {
+                            r.cell_spacing = table_cell_spacing(e);
                         }
-                        Some("auto") => {
-                            t.table.width = None;
-                            t.table.pct = None;
-                        }
-                        _ => {
-                            if let Some(w) = twips(e, b"w").filter(|w| *w > 0.0) {
-                                t.table.width = Some(w);
-                                t.table.pct = None;
-                            }
-                        }
+                    } else {
+                        t.direct.property(name, e);
                     }
                 }
             }
-            b"tblLayout" => {
-                if let Some(t) = self.tbls.last_mut() {
-                    t.table.fixed_layout = attr(e, b"type").as_deref() == Some("fixed");
-                }
-            }
-            b"tblInd" => {
-                if let Some(t) = self.tbls.last_mut() {
-                    if attr(e, b"type").as_deref() != Some("pct") {
-                        t.table.indent = twips(e, b"w");
-                    }
+            b"tblW" | b"tblLayout" | b"tblInd" => {
+                if let Some(t) = self
+                    .tbls
+                    .last_mut()
+                    .filter(|t| !t.in_tbl_pr_ex && t.row.is_none())
+                {
+                    t.direct.property(name, e);
                 }
             }
             b"tblBorders" => {
@@ -955,6 +1374,7 @@ impl State {
             b"vAlign" => {
                 if let Some(t) = self.tbls.last_mut() {
                     if let Some(c) = t.cell.as_mut() {
+                        c.valign_explicit = true;
                         c.valign = match attr(e, b"val").as_deref() {
                             Some("center") => VAlign::Center,
                             Some("bottom") => VAlign::Bottom,
@@ -980,11 +1400,22 @@ impl State {
                 }
             }
             b"shd" => {
-                if !self.in_ppr {
-                    if let Some(c) = self.tbls.last_mut().and_then(|t| t.cell.as_mut()) {
-                        if attr(e, b"val").as_deref() != Some("nil") {
-                            c.shade = attr(e, b"fill").and_then(|v| parse_color(&v));
+                if self.in_ppr && !self.rpr_para {
+                    if let Some(pb) = self.para.as_mut() {
+                        if let Some(shade) = parse_paragraph_shade(e) {
+                            pb.shade = Some(shade);
                         }
+                    }
+                } else if !self.in_ppr {
+                    if let Some(c) = self.tbls.last_mut().and_then(|t| t.cell.as_mut()) {
+                        c.shade_explicit = true;
+                        c.shade = if attr(e, b"val").as_deref() == Some("nil") {
+                            None
+                        } else {
+                            attr(e, b"fill")
+                                .filter(|v| v != "auto")
+                                .and_then(|v| parse_color(&v))
+                        };
                     }
                 }
             }
@@ -992,22 +1423,32 @@ impl State {
                 self.in_cell_mar = true;
                 self.in_tbl_cell_mar = false;
             }
-            b"left" | b"right" | b"top" | b"bottom" if self.in_cell_mar => {
+            b"left" | b"right" | b"start" | b"end" | b"top" | b"bottom" if self.in_cell_mar => {
                 if let Some(v) = twips(e, b"w") {
                     if self.in_tbl_cell_mar {
                         if let Some(t) = self.tbls.last_mut() {
-                            match name {
-                                b"left" => t.table.cell_pad_l = v,
-                                b"right" => t.table.cell_pad_r = v,
-                                _ => t.table.cell_pad_tb = v,
+                            if t.in_tbl_pr_ex && v.is_finite() {
+                                let i = match name {
+                                    b"top" => 0,
+                                    b"left" | b"start" => 1,
+                                    b"bottom" => 2,
+                                    b"right" | b"end" => 3,
+                                    _ => return,
+                                };
+                                if let Some(r) = t.row.as_mut() {
+                                    r.exception_margins[i] = Some(v.max(0.0));
+                                }
+                            } else if t.row.is_none() {
+                                t.direct.margin(name, e);
                             }
                         }
                     } else if let Some(c) = self.tbls.last_mut().and_then(|t| t.cell.as_mut()) {
                         match name {
-                            b"left" => c.pad_l = Some(v),
-                            b"right" => c.pad_r = Some(v),
-                            b"top" => c.pad_tb = Some(v),
-                            _ => c.pad_tb = Some(c.pad_tb.unwrap_or(0.0).max(v)),
+                            b"left" | b"start" => c.pad_l = Some(v),
+                            b"right" | b"end" => c.pad_r = Some(v),
+                            b"top" => c.pad_top = Some(v.max(0.0)),
+                            b"bottom" => c.pad_bottom = Some(v.max(0.0)),
+                            _ => {}
                         }
                     }
                 }
@@ -1033,7 +1474,44 @@ impl State {
                 self.sec_pg_start = None;
                 self.sec_pg_fmt = PageNumFmt::Decimal;
                 self.in_sect_end_pr = false;
+                self.in_sect_fn_pr = false;
                 self.sec_end_pr = EndnoteSecPr::default();
+                self.sec_cols = SectionColumns::default();
+            }
+            b"cols" if self.in_sect => {
+                let yes = |k: &[u8], default| {
+                    attr(e, k).map_or(default, |v| !matches!(v.as_str(), "0" | "false" | "off"))
+                };
+                self.sec_cols.count = attr(e, b"num").and_then(|v| v.parse().ok()).unwrap_or(1);
+                self.sec_cols.equal = yes(b"equalWidth", true);
+                self.sec_cols.separator = yes(b"sep", false);
+                self.sec_cols.gap = twips(e, b"space").unwrap_or(36.0);
+            }
+            b"col" if self.in_sect => {
+                if self.sec_cols.explicit.len() < 46 {
+                    self.sec_cols.explicit.push((
+                        twips(e, b"w").unwrap_or(0.0),
+                        twips(e, b"space").unwrap_or(0.0),
+                    ));
+                }
+            }
+            b"footnotePr" if self.in_sect => {
+                self.in_sect_fn_pr = true;
+            }
+            b"pos" if self.in_sect_fn_pr => {
+                self.footnote_layout_unmodelled |= attr(e, b"val").as_deref() != Some("pageBottom");
+            }
+            b"numFmt" if self.in_sect_fn_pr => {
+                self.footnote_layout_unmodelled |= attr(e, b"val").as_deref() != Some("decimal");
+            }
+            b"numStart" if self.in_sect_fn_pr => {
+                self.footnote_layout_unmodelled |= attr(e, b"val").as_deref() != Some("1");
+            }
+            b"numRestart" if self.in_sect_fn_pr => {
+                self.footnote_layout_unmodelled |= attr(e, b"val").as_deref() != Some("continuous");
+            }
+            b"footnoteColumns" if self.in_sect => {
+                self.footnote_layout_unmodelled |= attr(e, b"val").as_deref() != Some("0");
             }
             b"endnotePr" if self.in_sect => {
                 self.in_sect_end_pr = true;
@@ -1058,40 +1536,51 @@ impl State {
             }
             b"pgNumType" if self.in_sect => {
                 self.sec_pg_start = attr(e, b"start").and_then(|v| v.parse::<i32>().ok());
-                self.sec_pg_fmt = attr(e, b"fmt")
-                    .map(|v| PageNumFmt::from_ooxml(&v))
+                let fmt = attr(e, b"fmt");
+                self.unknown_page_fmt |= fmt.as_deref().is_some_and(|v| {
+                    !matches!(
+                        v,
+                        "decimal"
+                            | "decimalZero"
+                            | "lowerRoman"
+                            | "upperRoman"
+                            | "lowerLetter"
+                            | "upperLetter"
+                    )
+                });
+                self.unknown_page_fmt |= attr(e, b"start").is_some() && self.sec_pg_start.is_none();
+                self.sec_pg_fmt = fmt
+                    .as_deref()
+                    .map(PageNumFmt::from_ooxml)
                     .unwrap_or(PageNumFmt::Decimal);
             }
             b"instrText" => self.in_instr = true,
             b"fldChar" => match attr(e, b"fldCharType").as_deref() {
-                Some("begin") => {
-                    self.fld_out = false;
-                    self.fld_emitted = false;
-                    self.fld_kind = 0;
-                    self.fld_target = None;
-                    self.fld_fmt = None;
-                }
+                Some("begin") => self.begin_field(FieldFrame::default()),
                 Some("separate") => {
-                    self.fld_out = true;
-                    self.fld_emitted = false;
+                    if self.field_overflow == 0 {
+                        if let Some(mut f) = self.fields.pop() {
+                            if f.result || f.simple {
+                                self.unmodelled_inline_items += 1;
+                            }
+                            self.prepare_field(&mut f);
+                            self.fields.push(f);
+                        } else {
+                            self.unmodelled_inline_items += 1;
+                        }
+                    }
                 }
-                Some("end") => {
-                    self.fld_out = false;
-                    self.fld_kind = 0;
-                    self.fld_target = None;
-                    self.fld_fmt = None;
-                }
-                _ => {}
+                Some("end") => self.finish_field(false),
+                _ => self.unmodelled_inline_items += 1,
             },
             b"fldSimple" => {
-                // A simple field holds one instruction and already counts as inside the output region.
-                if let Some(v) = attr(e, b"instr") {
-                    self.fld_kind = fld_kind_of(&v);
-                    self.fld_target = fld_ref_of(&v);
-                    self.fld_fmt = fld_pageref_fmt_of(&v);
-                    self.fld_out = self.fld_kind > 0;
-                    self.fld_emitted = false;
-                }
+                let mut f = FieldFrame {
+                    instr: attr(e, b"instr").unwrap_or_default(),
+                    simple: true,
+                    ..FieldFrame::default()
+                };
+                self.prepare_field(&mut f);
+                self.begin_field(f);
             }
             b"titlePg" => self.title_pg = true,
             b"headerReference" => {
@@ -1142,6 +1631,7 @@ impl State {
                 if let Some(t) = self.tbls.last_mut() {
                     t.table.rows += 1;
                     t.row = Some(Row::default());
+                    t.in_tbl_pr_ex = false;
                 }
             }
             b"tc" => {
@@ -1153,34 +1643,38 @@ impl State {
                     });
                 }
             }
-            b"top" | b"left" | b"bottom" | b"right" | b"insideH" | b"insideV" => {
+            b"top" | b"left" | b"start" | b"bottom" | b"right" | b"end" | b"insideH"
+            | b"insideV" => {
                 if let Some(t) = self.tbls.last_mut() {
                     if t.in_tbl_borders || t.in_tc_borders {
-                        let w = match attr(e, b"val").as_deref() {
-                            Some("none") | Some("nil") => 0.0,
-                            _ => attr(e, b"sz")
-                                .and_then(|v| v.parse::<f32>().ok())
-                                .map(|v| v / 8.0)
-                                .unwrap_or(0.5),
-                        };
+                        let stroke = table_border_stroke(e, &self.theme);
                         if t.in_tc_borders {
                             let idx = match name {
                                 b"top" => Some(0),
-                                b"left" => Some(1),
+                                b"left" | b"start" => Some(1),
                                 b"bottom" => Some(2),
-                                b"right" => Some(3),
+                                b"right" | b"end" => Some(3),
                                 _ => None,
                             };
                             if let (Some(idx), Some(c)) = (idx, t.cell.as_mut()) {
-                                c.borders[idx] = Some(w);
+                                c.borders[idx] = Some(stroke.effective_width());
+                                c.border_strokes[idx] = stroke.needs_paint().then_some(stroke);
                             }
-                        } else {
-                            if name == b"insideH" {
-                                t.inner_h_explicit = true;
+                        } else if t.in_tbl_pr_ex {
+                            let i = match name {
+                                b"top" => 0,
+                                b"left" | b"start" => 1,
+                                b"bottom" => 2,
+                                b"right" | b"end" => 3,
+                                b"insideH" => 4,
+                                b"insideV" => 5,
+                                _ => return,
+                            };
+                            if let Some(r) = t.row.as_mut() {
+                                r.exception_borders[i] = Some(stroke);
                             }
-                            let inner = name == b"insideH" || name == b"insideV";
-                            let slot = if inner { &mut t.inner } else { &mut t.outer };
-                            *slot = Some(slot.unwrap_or(0.0).max(w));
+                        } else if t.row.is_none() {
+                            t.direct.border(name, stroke);
                         }
                     }
                 }
@@ -1190,27 +1684,212 @@ impl State {
     }
 
     /// Close the current paragraph and reopen a continuation, to insert an image or another block mid-paragraph.
-    fn push_text(&mut self, s: &str) {
-        if self.in_instr {
-            self.instr_buf.push_str(s);
+    fn invalidate_body_field(&mut self, id: u32) {
+        if self.invalid_body_fields.insert(id) {
+            self.unmodelled_inline_items += 1;
+        }
+    }
+
+    fn begin_field(&mut self, f: FieldFrame) {
+        // Do not re-evaluate an inner field inside another cached result.
+        if let Some(outer) = self.fields.last().and_then(|f| f.body) {
+            self.invalidate_body_field(outer.id);
+        }
+
+        // Prevent malformed sequential begin markers from exhausting memory.
+        if self.fields.len() >= 64 || self.field_overflow > 0 {
+            self.field_overflow += 1;
+            self.unmodelled_inline_items += 1;
+        } else {
+            self.fields.push(f);
+        }
+    }
+
+    fn prepare_field(&mut self, f: &mut FieldFrame) {
+        f.result = true;
+        f.kind = fld_kind_of(&f.instr);
+        if f.instr.trim().is_empty() {
+            self.unmodelled_inline_items += 1;
+        }
+        if matches!(f.kind, 1 | 2 | 4) && self.update_page_fields {
+            // Width and text both use the same verified numeric switch. For
+            // numeric pictures or unknown switches keep the cached result.
+            if let Some(fmt) = body_page_format(&f.instr) {
+                f.fmt = fmt;
+            } else {
+                self.unmodelled_inline_items += 1;
+                f.kind = 0;
+            }
+        }
+        if matches!(f.kind, 1 | 2 | 4) && !self.update_page_fields {
+            // Only the main story's ordinary, top-level cached-result run can
+            // be tracked through pagination. Nested fields, table/shape/note
+            // stories and unsupported switches retain the cache as partial.
+            if self.main_body_fields
+                && self.fields.is_empty()
+                && self.tbls.is_empty()
+                && self.para.is_some()
+            {
+                if let Some(fmt) = body_page_format(&f.instr) {
+                    use crate::model::{BodyPageField, BodyPageFieldKind};
+                    let kind = match f.kind {
+                        1 => BodyPageFieldKind::Page,
+                        2 => BodyPageFieldKind::NumPages,
+                        _ => BodyPageFieldKind::SectionPages,
+                    };
+                    f.body = Some(BodyPageField {
+                        id: self.next_body_field,
+                        kind,
+                        fmt,
+                    });
+                    self.next_body_field += 1;
+                } else {
+                    self.unmodelled_inline_items += 1;
+                }
+            } else {
+                self.unmodelled_inline_items += 1;
+            }
+            f.kind = 0;
+        }
+        if f.kind == 3 {
+            f.target = fld_ref_of(&f.instr);
+            if !f
+                .target
+                .as_ref()
+                .is_some_and(|n| self.bookmark_names.contains(n.as_ref()))
+            {
+                // Missing target (or non-body story) cannot be evaluated safely.
+                // Preserve cached result; do not silently turn it into empty text.
+                self.unmodelled_inline_items += 1;
+                f.kind = 0;
+            } else {
+                f.fmt = fld_pageref_fmt_of(&f.instr);
+            }
+        }
+        // REF resolves general bookmarks, but this implementation preserves
+        // cached results only. In the missing-target case Word displays an error.
+        if f.instr
+            .split_whitespace()
+            .next()
+            .is_some_and(|v| v.eq_ignore_ascii_case("REF"))
+            && !fld_ref_of(&f.instr).is_some_and(|n| self.bookmark_names.contains(n.as_ref()))
+        {
+            self.unmodelled_inline_items += 1;
+        }
+    }
+
+    fn finish_field(&mut self, simple: bool) {
+        if self.field_overflow > 0 {
+            self.field_overflow -= 1;
             return;
         }
-        if self.fld_out && self.fld_kind > 0 {
-            // Replace the cached field result with one placeholder character.
-            if !self.fld_emitted {
+        if let Some(f) = self.fields.pop() {
+            if let Some(body) = f.body {
+                if f.simple != simple || !f.result || !f.cached {
+                    self.invalidate_body_field(body.id);
+                }
+            }
+            let cmd = f
+                .instr
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .to_ascii_uppercase();
+            // A nonprinting index/TOC entry or assignment can legitimately have
+            // no result. For other unknown fields, an absent cache must remain
+            // incomplete since we cannot regenerate it.
+            let no_cache = f.result
+                && !f.cached
+                && f.kind == 0
+                && !cmd.is_empty()
+                && !matches!(cmd.as_str(), "XE" | "TC" | "SET" | "ASK");
+            if f.simple != simple || !f.result || (f.kind != 0 && !f.emitted) || no_cache {
+                self.unmodelled_inline_items += 1;
+            }
+        } else {
+            self.unmodelled_inline_items += 1;
+        }
+    }
+
+    fn push_text(&mut self, s: &str) {
+        if self.in_instr {
+            if let Some(f) = self.fields.last_mut() {
+                if self.field_overflow == 0 {
+                    if f.instr.len().saturating_add(s.len()) <= 65536 {
+                        f.instr.push_str(s);
+                    } else {
+                        self.unmodelled_inline_items += 1;
+                    }
+                }
+            } else {
+                self.unmodelled_inline_items += 1;
+            }
+            return;
+        }
+        // An inner field in an outer instruction is an operand, not printed
+        // content. An inner field in an outer result can print its cache.
+        if self.fields.iter().any(|f| !f.result) {
+            return;
+        }
+        if let Some(body) = self.fields.last().and_then(|f| f.body) {
+            if s.is_empty() {
+                return;
+            }
+            let first = self.fields.last().is_some_and(|f| !f.cached);
+            let can = self.run.as_ref().is_some_and(|rb| {
+                (rb.body_page_field == Some(body) || (first && rb.text.is_empty()))
+                    && !rb.fmt.caps.unwrap_or(false)
+                    && rb.fmt.legacy_symbol.is_none()
+            }) && !self.invalid_body_fields.contains(&body.id)
+                && s.chars().all(|c| c.is_ascii_alphanumeric());
+            if !can {
+                self.invalidate_body_field(body.id);
+            }
+            if let Some(rb) = self.run.as_mut() {
+                if can {
+                    rb.body_page_field = Some(body);
+                }
+                rb.text.push_str(s);
+            }
+            for f in &mut self.fields {
+                f.cached = true;
+            }
+            return;
+        }
+        // Normal text after a field in the same physical run cannot share
+        // that field's dynamic identity. Keep the full source cache instead.
+        if let Some(body) = self.run.as_ref().and_then(|rb| rb.body_page_field) {
+            self.invalidate_body_field(body.id);
+            if let Some(rb) = self.run.as_mut() {
+                rb.body_page_field = None;
+            }
+        }
+        for f in &mut self.fields {
+            f.cached |= !s.is_empty();
+        }
+        if let Some(f) = self.fields.iter_mut().find(|f| f.kind > 0) {
+            if !f.emitted {
                 if let Some(rb) = self.run.as_mut() {
-                    let ph = match self.fld_kind {
+                    let ph = match f.kind {
                         2 => '\u{3}',
                         4 => '\u{4}',
                         _ => '\u{2}',
                     };
+                    // One formatting/target descriptor per result run. Do
+                    // not overwrite a previous field sharing an unusual run.
+                    if rb.text.contains(['\u{2}', '\u{3}', '\u{4}']) {
+                        self.unmodelled_inline_items += 1;
+                        f.kind = 0;
+                        rb.text.push_str(s);
+                        return;
+                    }
                     rb.text.push(ph);
-                    if self.fld_kind == 3 {
-                        rb.page_ref = self.fld_target.clone();
-                        rb.page_ref_fmt = self.fld_fmt;
+                    rb.page_ref_fmt = f.fmt;
+                    if f.kind == 3 {
+                        rb.page_ref = f.target.clone();
                     }
                 }
-                self.fld_emitted = true;
+                f.emitted = true;
             }
             return;
         }
@@ -1226,38 +1905,61 @@ impl State {
             return;
         }
         if name == b"instrText" {
-            if self.in_instr {
-                self.fld_kind = fld_kind_of(&self.instr_buf);
-                self.fld_target = fld_ref_of(&self.instr_buf);
-                self.fld_fmt = fld_pageref_fmt_of(&self.instr_buf);
-                self.fld_out = self.fld_kind > 0;
-                self.fld_emitted = false;
-                self.in_instr = false;
-                self.instr_buf.clear();
-            }
+            // The instruction may span many w:instrText runs; only the
+            // separator commits the accumulated command.
+            self.in_instr = false;
             return;
         }
         match name {
             b"drawing" => {
                 let Some(i) = self.img.take() else { return };
-                // Missing relationship or unsupported format: empty `a:blip`, GIF/EMF/WMF, or a floating image carried by VML.
+                // Missing relationship or unsupported format: empty `a:blip`, EMF/WMF, or a floating image carried by VML.
                 let Some(&id) = self.media.get(&i.rid) else {
                     self.dropped += 1;
                     return;
                 };
-                if i.w <= 0.0 || i.h <= 0.0 {
+                if !i.w.is_finite() || !i.h.is_finite() || i.w <= 0.0 || i.h <= 0.0 {
                     self.dropped += 1;
                     return;
                 }
-                // Images inside table cells stay out of layout.
-                if !self.tbls.is_empty() {
+                // Inline images use the normal paragraph flow inside a cell.
+                // Floating cell drawings need anchor-aware layout, not inline fallback.
+                if !self.tbls.is_empty() && (i.anchored || self.para.is_none()) {
                     self.dropped += 1;
                     return;
+                }
+                // Preserve text preceding a native shape in the same w:r.
+                // Keep the run open for any text following the shape.
+                if i.rid.starts_with(body_shapes::MARKER) {
+                    if let (Some(rb), Some(pb)) = (self.run.as_mut(), self.para.as_mut()) {
+                        if !rb.text.is_empty() {
+                            let mut text = std::mem::take(&mut rb.text);
+                            if rb.fmt.caps.unwrap_or(false) {
+                                text = text.to_uppercase();
+                            }
+                            pb.runs.push(Run {
+                                body_page_field: None,
+                                position_tab: None,
+                                math: None,
+                                text,
+                                format: rb.fmt.clone(),
+                                run_rpr: rb.run_rpr.clone(),
+                                image: None,
+                                link: rb.link.clone(),
+                                page_ref: rb.page_ref.take(),
+                                page_ref_fmt: rb.page_ref_fmt.take(),
+                                note: rb.note.take(),
+                            });
+                        }
+                    }
                 }
                 let fmt = self.run.as_ref().map(|r| r.fmt.clone()).unwrap_or_default();
                 match self.para.as_mut() {
                     // In-paragraph images lay out inline, sharing the baseline with surrounding text.
                     Some(pb) => pb.runs.push(Run {
+                        body_page_field: None,
+                        position_tab: None,
+                        math: None,
                         text: String::new(),
                         format: fmt,
                         run_rpr: Format::default(),
@@ -1285,7 +1987,9 @@ impl State {
             }
             b"t" => self.in_t = false,
             b"numPr" => self.in_numpr = false,
+            b"pBdr" => self.in_pbdr = false,
             b"pPr" => {
+                self.in_pbdr = false;
                 self.in_ppr = false;
                 self.rpr_para = false;
                 self.in_numpr = false;
@@ -1297,6 +2001,9 @@ impl State {
                     }
                     if !rb.text.is_empty() {
                         pb.runs.push(Run {
+                            body_page_field: rb.body_page_field,
+                            position_tab: None,
+                            math: None,
                             text: rb.text,
                             format: rb.fmt,
                             run_rpr: rb.run_rpr,
@@ -1310,18 +2017,12 @@ impl State {
                 }
             }
             b"hyperlink" => self.cur_link = None,
-            b"fldSimple" => {
-                // Simple-field result scope ends here; text after it belongs to the enclosing paragraph.
-                self.fld_out = false;
-                self.fld_kind = 0;
-                self.fld_target = None;
-                self.fld_fmt = None;
-                self.fld_emitted = false;
-            }
+            b"fldSimple" => self.finish_field(true),
             b"sectPr" => {
                 // `sectPr` inside `pPr` ends this section and later content belongs to the next; the `body`-level one only closes the last section.
                 let break_type = match self.sec_type.as_str() {
                     "continuous" => SectBreak::Continuous,
+                    "nextColumn" => SectBreak::NextColumn,
                     "oddPage" => SectBreak::OddPage,
                     "evenPage" => SectBreak::EvenPage,
                     _ => SectBreak::NextPage,
@@ -1329,12 +2030,15 @@ impl State {
                 self.sec_type.clear();
                 let sec = Section {
                     page: self.page,
+                    columns: std::mem::take(&mut self.sec_cols),
                     header_refs: std::mem::take(&mut self.headers),
                     footer_refs: std::mem::take(&mut self.footers),
                     header_slot: [None; 3],
                     footer_slot: [None; 3],
                     title_pg: std::mem::take(&mut self.title_pg),
                     break_type,
+                    end_break_empty: false,
+                    end_break_after: 0.0,
                     pg_num_start: self.sec_pg_start.take(),
                     pg_num_fmt: self.sec_pg_fmt,
                     endnote_pr: std::mem::take(&mut self.sec_end_pr),
@@ -1350,6 +2054,7 @@ impl State {
                 self.in_sect_end_pr = false;
             }
             b"endnotePr" => self.in_sect_end_pr = false,
+            b"footnotePr" => self.in_sect_fn_pr = false,
             b"p" => {
                 if let Some(pb) = self.para.take() {
                     let blocks_len_before = self.blocks.len();
@@ -1398,6 +2103,8 @@ impl State {
                         .map(|id| styles.resolve_over(id, &Format::default()))
                         .unwrap_or_default();
                     let mut p = Paragraph {
+                        shade: pb.shade,
+                        borders: pb.borders,
                         style_id: pb.style_id,
                         align: pb.align,
                         before,
@@ -1434,25 +2141,33 @@ impl State {
                     if in_cell {
                         // Inside table cells treat a forced page break as a line break within the cell.
                         for r in &mut p.runs {
-                            if r.text.contains('\u{000c}') {
-                                r.text = r.text.replace('\u{000c}', "\n");
+                            if r.text.contains(['\u{000c}', '\u{000b}']) {
+                                r.text = r.text.replace(['\u{000c}', '\u{000b}'], "\n");
                             }
                         }
                     }
                     // Split runs at forced page breaks so text after a leading or mid-paragraph break
                     // starts on the new page rather than before it.
                     let mut segs: Vec<Vec<Run>> = vec![Vec::new()];
+                    let mut breaks = Vec::new();
                     for run in std::mem::take(&mut p.runs) {
-                        let mut first_part = true;
-                        for part in run.text.split('\u{000c}') {
-                            if !first_part {
-                                segs.push(Vec::new());
-                            }
-                            first_part = false;
+                        let mut start = 0;
+                        for (end, ch) in run
+                            .text
+                            .char_indices()
+                            .filter(|(_, ch)| matches!(ch, '\u{000c}' | '\u{000b}'))
+                            .chain(std::iter::once((run.text.len(), '\0')))
+                        {
+                            let part = &run.text[start..end];
                             if !part.is_empty() {
                                 let mut r = run.clone();
                                 r.text = part.to_string();
                                 segs.last_mut().unwrap().push(r);
+                            }
+                            if ch != '\0' {
+                                breaks.push(ch);
+                                segs.push(Vec::new());
+                                start = end + ch.len_utf8();
                             }
                         }
                         if run.text.is_empty() && run.image.is_some() {
@@ -1475,6 +2190,12 @@ impl State {
                         }
                     } else {
                         let nseg = segs.len();
+                        // A standalone single page-break paragraph is an invisible
+                        // line box, not just a control character. In contrast, Word
+                        // directly executes a leading/trailing inline break or a
+                        // sequence of multiple breaks without allocating this box.
+                        let standalone =
+                            nseg == 2 && !only_break && !segs.iter().any(|s| seg_nonempty(s));
                         let first_content = segs.iter().position(|s| seg_nonempty(s)).unwrap_or(0);
                         for (si, runs) in segs.into_iter().enumerate() {
                             let is_last = si + 1 == nseg;
@@ -1504,20 +2225,38 @@ impl State {
                                 self.blocks.push(Block::Para(sp));
                             }
                             if !is_last {
-                                self.blocks.push(Block::PageBreak);
+                                if breaks[si] == '\u{000b}' {
+                                    self.blocks.push(Block::ColumnBreak);
+                                } else if standalone {
+                                    self.blocks.push(Block::PageBreakLine(p.clone()));
+                                } else {
+                                    self.blocks.push(Block::PageBreak);
+                                }
                             }
                         }
                     }
                     if let Some(k) = self.pending_section.take() {
+                        if let Some(section) = self.sec_list.get_mut(k.saturating_sub(1)) {
+                            section.end_break_empty = only_break;
+                            section.end_break_after = after.max(0.0);
+                        }
                         self.blocks.push(Block::SectionBreak(k));
                     }
                     self.after_page_break = self.blocks.len() > blocks_len_before
-                        && matches!(self.blocks.last(), Some(Block::PageBreak));
+                        && matches!(
+                            self.blocks.last(),
+                            Some(Block::PageBreak | Block::PageBreakLine(_) | Block::ColumnBreak)
+                        );
                 }
             }
             b"tblGrid" => {
                 if let Some(t) = self.tbls.last_mut() {
                     t.in_grid = false;
+                }
+            }
+            b"tblPrEx" => {
+                if let Some(t) = self.tbls.last_mut() {
+                    t.in_tbl_pr_ex = false;
                 }
             }
             b"tblBorders" => {
@@ -1545,38 +2284,26 @@ impl State {
                 }
             }
             b"tbl" => {
-                let mut last = self.tbls.pop();
-                if let Some(t) = last.as_mut() {
+                if let Some(mut t) = self.tbls.pop() {
+                    let mut props = styles.resolve_table(t.tbl_style.as_deref());
+                    props.overlay(&t.direct);
+                    props.apply(&mut t.table);
                     apply_table_cond(&mut t.table, t.tbl_style.as_deref(), t.look, styles);
-                }
-                match last {
-                    Some(mut t) if self.tbls.is_empty() => {
-                        t.table.border = Border {
-                            outer: t.outer.unwrap_or(0.5),
-                            inner: t.inner.unwrap_or(0.5),
-                            inner_h_explicit: t.inner_h_explicit,
-                        };
+                    // Word applies tcPr (direct and table-style cell geometry) over
+                    // the default table margins of this row, then inherited tblPr.
+                    for r in &mut t.table.row_items {
+                        for c in &mut r.cells {
+                            c.pad_l = c.pad_l.or(r.exception_margins[1]);
+                            c.pad_r = c.pad_r.or(r.exception_margins[3]);
+                            c.pad_top = c.pad_top.or(r.exception_margins[0]);
+                            c.pad_bottom = c.pad_bottom.or(r.exception_margins[2]);
+                        }
+                    }
+                    if let Some(parent) = self.tbls.last_mut().and_then(|x| x.cell.as_mut()) {
+                        parent.push_table(t.table);
+                    } else {
                         self.blocks.push(Block::Table(t.table));
                     }
-                    // Nested tables stay out of layout; their cell text merges into the outer cell so no text is lost.
-                    Some(t) => {
-                        let mut paras: Vec<Paragraph> = Vec::new();
-                        for r in &t.table.row_items {
-                            for c in &r.cells {
-                                paras.extend(c.paras.iter().cloned());
-                            }
-                        }
-                        // Merge straight into the outermost cell, avoiding per-level copies that blow up on deep nesting.
-                        match self.tbls.first_mut().and_then(|x| x.cell.as_mut()) {
-                            Some(parent) => parent.paras.extend(paras),
-                            None => {
-                                for p in paras {
-                                    self.blocks.push(Block::Para(p));
-                                }
-                            }
-                        }
-                    }
-                    None => {}
                 }
             }
             _ => {}
@@ -1998,7 +2725,7 @@ fn rgb_channels(rgb: u32) -> [f32; 3] {
     ]
 }
 
-fn pack_rgb_channels(c: [f32; 3]) -> u32 {
+pub(crate) fn pack_rgb_channels(c: [f32; 3]) -> u32 {
     let ch = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
     (ch(c[0]) << 16) | (ch(c[1]) << 8) | ch(c[2])
 }
@@ -2024,7 +2751,7 @@ fn apply_shade(rgb: u32, val: f32) -> u32 {
     ])
 }
 
-fn rgb_to_hsl(rgb: u32) -> (f32, f32, f32) {
+pub(crate) fn rgb_to_hsl(rgb: u32) -> (f32, f32, f32) {
     let [r, g, b] = rgb_channels(rgb);
     let max = r.max(g).max(b);
     let min = r.min(g).min(b);
@@ -2067,7 +2794,7 @@ fn hue_to_rgb(p: f32, q: f32, mut t: f32) -> f32 {
     }
 }
 
-fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [f32; 3] {
+pub(crate) fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [f32; 3] {
     if s <= 1e-6 {
         return [l, l, l];
     }
@@ -2105,6 +2832,46 @@ pub fn parse_header_shapes(
     theme: &Theme,
     media: &HashMap<String, usize>,
     links: &HashMap<String, String>,
+) -> Vec<HeaderShape> {
+    parse_drawing_shapes(xml, styles, theme, media, links, false)
+}
+
+fn parse_line_end(e: &BytesStart<'_>) -> LineEnd {
+    let kind = match attr(e, b"type").as_deref() {
+        None | Some("none") => LineEndKind::None,
+        Some("triangle") => LineEndKind::Triangle,
+        Some("stealth") => LineEndKind::Stealth,
+        Some("diamond") => LineEndKind::Diamond,
+        Some("oval") => LineEndKind::Oval,
+        Some("arrow") => LineEndKind::Arrow,
+        _ => LineEndKind::Unknown,
+    };
+    let size = |key: &[u8]| match attr(e, key).as_deref() {
+        Some("sm") => Some(2.),
+        None | Some("med") => Some(3.),
+        Some("lg") => Some(5.),
+        _ => None,
+    };
+    match (size(b"w"), size(b"len")) {
+        (Some(width), Some(length)) => LineEnd {
+            kind,
+            width,
+            length,
+        },
+        _ => LineEnd {
+            kind: LineEndKind::Unknown,
+            ..Default::default()
+        },
+    }
+}
+
+fn parse_drawing_shapes(
+    xml: &str,
+    styles: &StyleTable,
+    theme: &Theme,
+    media: &HashMap<String, usize>,
+    links: &HashMap<String, String>,
+    allow_inline: bool,
 ) -> Vec<HeaderShape> {
     #[derive(Default)]
     struct Build {
@@ -2237,12 +3004,15 @@ pub fn parse_header_shapes(
                         }
                         _ => {}
                     }
-                    if name == b"anchor" {
+                    if name == b"anchor" || (allow_inline && name == b"inline") {
                         let mut b = Build::default();
                         b.shape.anchor_para = current_para;
                         b.shape.insets = [7.2, 3.6, 7.2, 3.6];
                         b.color_alpha = 1.0;
                         b.shape.behind = truthy(attr(&e, b"behindDoc"));
+                        b.shape.z_order = attr(&e, b"relativeHeight")
+                            .and_then(|v| v.parse().ok())
+                            .unwrap_or(0);
                         cur = Some(b);
                         path.push(name);
                     }
@@ -2333,6 +3103,13 @@ pub fn parse_header_shapes(
                             b.rid = v;
                         }
                     }
+                    b"svgBlip" => {
+                        if let Some(v) = attr(&e, b"embed") {
+                            if media.contains_key(&v) {
+                                b.rid = v;
+                            }
+                        }
+                    }
                     b"prstGeom" => {
                         if let Some(v) = attr(&e, b"prst") {
                             b.prst = v;
@@ -2350,6 +3127,8 @@ pub fn parse_header_shapes(
                             _ => 0,
                         };
                     }
+                    b"headEnd" if parent == b"ln" => b.shape.head_end = parse_line_end(&e),
+                    b"tailEnd" if parent == b"ln" => b.shape.tail_end = parse_line_end(&e),
                     b"ln" => {
                         if let Some(w) = emu(attr(&e, b"w")) {
                             b.ln_w = Some(w);
@@ -2426,6 +3205,13 @@ pub fn parse_header_shapes(
                             b.rid = v;
                         }
                     }
+                    b"svgBlip" => {
+                        if let Some(v) = attr(&e, b"embed") {
+                            if media.contains_key(&v) {
+                                b.rid = v;
+                            }
+                        }
+                    }
                     b"prstGeom" => {
                         if let Some(v) = attr(&e, b"prst") {
                             b.prst = v;
@@ -2443,6 +3229,8 @@ pub fn parse_header_shapes(
                             _ => 0,
                         };
                     }
+                    b"headEnd" if parent == b"ln" => b.shape.head_end = parse_line_end(&e),
+                    b"tailEnd" if parent == b"ln" => b.shape.tail_end = parse_line_end(&e),
                     b"ln" => {
                         if let Some(w) = emu(attr(&e, b"w")) {
                             b.ln_w = Some(w);
@@ -2468,7 +3256,7 @@ pub fn parse_header_shapes(
                     continue;
                 }
                 let name = local_end(e.name().as_ref());
-                if name == b"anchor" {
+                if name == b"anchor" || (allow_inline && name == b"inline") {
                     path.pop();
                     if let Some(b) = cur.take() {
                         let mut sh = b.shape;
@@ -2480,10 +3268,25 @@ pub fn parse_header_shapes(
                                     out.push(sh);
                                 }
                             }
-                        } else if sh.w <= 0.0 || (sh.h <= 0.0 && b.prst != "line") {
-                            // Degenerate shape; ignore.
-                        } else if b.prst == "line" {
-                            sh.kind = HeaderShapeKind::Line;
+                        } else if matches!(b.prst.as_str(), "line" | "straightConnector1") {
+                            // Horizontal and vertical lines legitimately have one zero extent.
+                            if sh.w.is_finite()
+                                && sh.h.is_finite()
+                                && sh.w >= 0.0
+                                && sh.h >= 0.0
+                                && (sh.w > 0.0 || sh.h > 0.0)
+                            {
+                                sh.kind = HeaderShapeKind::Line;
+                                out.push(sh);
+                            }
+                        } else if sh.w <= 0.0 || sh.h <= 0.0 {
+                            // Degenerate non-line shape; ignore.
+                        } else if matches!(b.prst.as_str(), "triangle" | "rightArrow" | "star5") {
+                            sh.kind = match b.prst.as_str() {
+                                "rightArrow" => HeaderShapeKind::RightArrow,
+                                "star5" => HeaderShapeKind::Star5,
+                                _ => HeaderShapeKind::Triangle,
+                            };
                             out.push(sh);
                         } else if b.has_txbx || !sh.text.is_empty() {
                             sh.kind = HeaderShapeKind::TextBox;
@@ -2770,6 +3573,52 @@ fn vml_shape(e: &BytesStart<'_>, kind: HeaderShapeKind, anchor_para: usize) -> O
     })
 }
 
+/// VML textboxes are not covered by the legacy rectangle/line painter.
+/// Count only selected textboxes (DrawingML choices win, as in parse_vml_shapes).
+pub(crate) fn unsupported_hf_vml_textboxes(xml: &str) -> usize {
+    let mut r = reader(xml);
+    let mut alts: Vec<(bool, usize)> = Vec::new();
+    let mut pict = 0usize;
+    let mut count = 0usize;
+    loop {
+        match r.read_event() {
+            Ok(Event::Start(e)) => match local_end(e.name().as_ref()).as_slice() {
+                b"AlternateContent" => alts.push((false, 0)),
+                b"drawing" => {
+                    if let Some(a) = alts.last_mut() {
+                        a.0 = true;
+                    }
+                }
+                b"pict" => pict += 1,
+                b"txbxContent" if pict > 0 => {
+                    if let Some(a) = alts.last_mut() {
+                        a.1 += 1;
+                    } else {
+                        count += 1;
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::End(e)) => match local_end(e.name().as_ref()).as_slice() {
+                b"pict" => pict = pict.saturating_sub(1),
+                b"AlternateContent" => {
+                    if let Some((false, n)) = alts.pop() {
+                        if let Some(a) = alts.last_mut() {
+                            a.1 += n;
+                        } else {
+                            count += n;
+                        }
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    count
+}
+
 /// Parse legacy VML rectangles, ovals, rounded rectangles, and lines in a header/footer.
 /// DrawingML choices win over VML fallbacks in `mc:AlternateContent`.
 pub fn parse_vml_shapes(xml: &str) -> Vec<HeaderShape> {
@@ -2879,7 +3728,34 @@ pub fn parse_document_full(
     links: &HashMap<String, String>,
     numbering: Option<Numbering>,
 ) -> Doc {
-    parse_document_inner(xml, styles, theme, media, links, numbering, false)
+    parse_document_inner(
+        xml,
+        styles,
+        theme,
+        media,
+        links,
+        numbering,
+        StoryParseKind::Fragment,
+    )
+}
+
+pub(crate) fn parse_main_document_full(
+    xml: &str,
+    styles: &StyleTable,
+    theme: &Theme,
+    media: &HashMap<String, usize>,
+    links: &HashMap<String, String>,
+    numbering: Option<Numbering>,
+) -> Doc {
+    parse_document_inner(
+        xml,
+        styles,
+        theme,
+        media,
+        links,
+        numbering,
+        StoryParseKind::MainBody,
+    )
 }
 
 /// Header/footer part parse: floating drawings and their fallbacks are left out of the text flow;
@@ -2891,7 +3767,22 @@ pub fn parse_hf_part_with_links(
     media: &HashMap<String, usize>,
     links: &HashMap<String, String>,
 ) -> Doc {
-    parse_document_inner(xml, styles, theme, media, links, None, true)
+    parse_document_inner(
+        xml,
+        styles,
+        theme,
+        media,
+        links,
+        None,
+        StoryParseKind::HeaderFooter,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum StoryParseKind {
+    Fragment,
+    MainBody,
+    HeaderFooter,
 }
 
 fn parse_document_inner(
@@ -2901,23 +3792,51 @@ fn parse_document_inner(
     media: &HashMap<String, usize>,
     links: &HashMap<String, String>,
     numbering: Option<Numbering>,
-    hf: bool,
+    story: StoryParseKind,
 ) -> Doc {
-    let (endnote_order, endnote_marks, endnote_sec_ids) = endnote_plan(xml);
+    let hf = matches!(story, StoryParseKind::HeaderFooter);
+    let main_body_fields = matches!(story, StoryParseKind::MainBody);
+    // The section-id rows are sized against the parsed sections below. Without
+    // any endnote reference, the scan can only produce empty rows and no marks.
+    // A substring match is deliberately conservative, including arbitrary prefixes.
+    let (endnote_order, endnote_marks, endnote_sec_ids) = if xml.contains("endnoteReference") {
+        endnote_plan(xml)
+    } else {
+        Default::default()
+    };
     let mut st = State::new(theme, media, links);
+    st.update_page_fields = hf;
+    st.main_body_fields = main_body_fields;
+    if xml.contains("bookmarkStart") {
+        let mut scan = reader(xml);
+        while let Ok(ev) = scan.read_event() {
+            match ev {
+                Event::Start(e) | Event::Empty(e)
+                    if e.local_name().as_ref() == b"bookmarkStart" =>
+                {
+                    if let Some(name) = attr(&e, b"name") {
+                        st.bookmark_names.insert(name);
+                    }
+                }
+                Event::Eof => break,
+                _ => {}
+            }
+        }
+    }
     st.num_state = numbering.map(NumState::new);
     st.endnote_marks = endnote_marks.clone();
     let mut body_open = false;
     let mut skip_alt = 0u32;
     let mut skip_anchor = 0u32;
     let mut skip_txbx = 0u32;
+    let mut opaque = 0usize;
     let mut r = reader(xml);
     while let Ok(ev) = r.read_event() {
         match ev {
             Event::Start(e) => {
-                let name = e.local_name().as_ref().to_vec();
+                let name = e.local_name().into_inner();
                 if hf && (skip_alt > 0 || skip_anchor > 0 || skip_txbx > 0) {
-                    match name.as_slice() {
+                    match name {
                         b"AlternateContent" if skip_alt > 0 => skip_alt += 1,
                         b"anchor" if skip_anchor > 0 => skip_anchor += 1,
                         b"txbxContent" if skip_txbx > 0 => skip_txbx += 1,
@@ -2926,7 +3845,7 @@ fn parse_document_inner(
                     continue;
                 }
                 if hf {
-                    match name.as_slice() {
+                    match name {
                         b"AlternateContent" => {
                             skip_alt = 1;
                             continue;
@@ -2948,12 +3867,44 @@ fn parse_document_inner(
                     body_open = true;
                     continue;
                 }
+                if body_open && matches!(name, b"object" | b"pict" | b"altChunk") {
+                    opaque += 1;
+                }
+                if body_open && matches!(name, b"oMath" | b"oMathPara") {
+                    let (math, partial, align) = crate::math::read(&mut r, &e);
+                    if let Some(pb) = st.para.as_mut() {
+                        let mut text = String::new();
+                        math.chars(&mut text);
+                        let mut format = pb.run_base_fmt.clone();
+                        format.font_ascii = Some("__ream_native_math__".into());
+                        format.font_ea = Some("__ream_native_math__".into());
+                        if let Some(a) = align {
+                            if pb.runs.is_empty() {
+                                pb.align = a;
+                            } else {
+                                st.dropped += 1;
+                            }
+                        }
+                        pb.runs.push(Run {
+                            math: Some(Box::new(math)),
+                            text,
+                            format,
+                            ..Run::default()
+                        });
+                        if !partial && opaque == 0 && st.run.is_none() {
+                            st.native_math += 1;
+                        } else if hf {
+                            st.dropped += 1;
+                        }
+                    }
+                    continue;
+                }
                 if body_open {
-                    st.open(&name, &e, styles);
+                    st.open(name, &e, styles);
                 }
             }
             Event::Empty(e) => {
-                let name = e.local_name().as_ref().to_vec();
+                let name = e.local_name().into_inner();
                 if hf
                     && (skip_alt > 0
                         || skip_anchor > 0
@@ -2965,8 +3916,8 @@ fn parse_document_inner(
                     continue;
                 }
                 if body_open {
-                    st.open(&name, &e, styles);
-                    st.close(&name, styles);
+                    st.open(name, &e, styles);
+                    st.close(name, styles);
                 }
             }
             Event::Text(t) => {
@@ -2988,9 +3939,9 @@ fn parse_document_inner(
                 }
             }
             Event::End(e) => {
-                let name = local_end(e.name().as_ref());
+                let name = local_end_slice(e.name().into_inner());
                 if hf && (skip_alt > 0 || skip_anchor > 0 || skip_txbx > 0) {
-                    match name.as_slice() {
+                    match name {
                         b"AlternateContent" if skip_alt > 0 => skip_alt -= 1,
                         b"anchor" if skip_anchor > 0 => skip_anchor -= 1,
                         b"txbxContent" if skip_txbx > 0 => skip_txbx -= 1,
@@ -3001,8 +3952,11 @@ fn parse_document_inner(
                 if name == b"body" || name == b"hdr" || name == b"ftr" {
                     break;
                 }
+                if body_open && matches!(name, b"object" | b"pict" | b"altChunk") {
+                    opaque = opaque.saturating_sub(1);
+                }
                 if body_open {
-                    st.close(&name, styles);
+                    st.close(name, styles);
                 }
             }
             Event::Eof => break,
@@ -3012,12 +3966,15 @@ fn parse_document_inner(
     let secs = if st.sec_list.is_empty() {
         vec![Section {
             page: st.page,
+            columns: st.sec_cols,
             header_refs: st.headers,
             footer_refs: st.footers,
             header_slot: [None; 3],
             footer_slot: [None; 3],
             title_pg: st.title_pg,
             break_type: SectBreak::NextPage,
+            end_break_empty: false,
+            end_break_after: 0.0,
             pg_num_start: None,
             pg_num_fmt: PageNumFmt::Decimal,
             endnote_pr: EndnoteSecPr::default(),
@@ -3028,8 +3985,57 @@ fn parse_document_inner(
     let mut sec_ids = endnote_sec_ids;
     sec_ids.resize_with(secs.len(), Vec::new);
     sec_ids.truncate(secs.len());
+    // Any field cache split across runs, malformed controls, or missing result
+    // must be preserved untouched. Remove its tentative IDs and count partial.
+    let mut present = HashSet::new();
+    let mut duplicate = Vec::new();
+    for b in &st.blocks {
+        if let Block::Para(p) | Block::PageBreakLine(p) = b {
+            for r in &p.runs {
+                if let Some(f) = r.body_page_field {
+                    if !present.insert(f.id) {
+                        duplicate.push(f.id);
+                    }
+                }
+            }
+        }
+    }
+    let unclosed: Vec<_> = st
+        .fields
+        .iter()
+        .filter_map(|f| f.body.map(|b| b.id))
+        .collect();
+    duplicate.extend(unclosed);
+    if st.unknown_page_fmt {
+        duplicate.extend(present.iter().copied());
+    }
+    for id in duplicate {
+        if st.invalid_body_fields.insert(id) {
+            st.unmodelled_inline_items += 1;
+        }
+    }
+    for b in &mut st.blocks {
+        if let Block::Para(p) | Block::PageBreakLine(p) = b {
+            for r in &mut p.runs {
+                if r.body_page_field
+                    .is_some_and(|f| st.invalid_body_fields.contains(&f.id))
+                {
+                    r.body_page_field = None;
+                }
+            }
+        }
+    }
+    let valid_fields = present
+        .iter()
+        .filter(|id| !st.invalid_body_fields.contains(*id))
+        .count();
+    st.unmodelled_inline_items += (st.next_body_field as usize - 1)
+        .saturating_sub(valid_fields + st.invalid_body_fields.len());
     let page = secs[0].page;
     Doc {
+        native_math: st.native_math,
+        unmodelled_inline_items: st.unmodelled_inline_items + st.fields.len() + st.field_overflow,
+        body_page_field_count: valid_fields,
         blocks: st.blocks,
         page,
         sections: secs,
@@ -3037,11 +4043,13 @@ fn parse_document_inner(
         footers: Vec::new(),
         watermarks: Vec::new(),
         shapes: Vec::new(),
+        inline_shapes: HashMap::new(),
         even_odd: false,
         dropped_images: st.dropped,
         default_tab: 36.0,
         compat_mode: 14,
         footnotes: HashMap::new(),
+        footnote_layout_unmodelled: st.footnote_layout_unmodelled,
         note_order: st.note_order,
         note_sep_size: 0.0,
         note_sep_after: 0.0,
@@ -3056,6 +4064,80 @@ fn parse_document_inner(
         endnote_cont_sep: Vec::new(),
         endnote_cont_has_mark: false,
     }
+}
+
+/// The column footnote flow supports standard rule-only separators. A
+/// custom separator is a formatted paragraph in its own right and cannot
+/// be replaced by the standard rule without an explicit partial result.
+pub(crate) fn standard_footnote_separators(xml: &str) -> bool {
+    let mut r = reader(xml);
+    let mut active: Option<&'static [u8]> = None;
+    let mut paragraphs = 0;
+    let mut markers = 0;
+    while let Ok(ev) = r.read_event() {
+        let is_empty = matches!(ev, Event::Empty(_));
+        match ev {
+            Event::Start(e) | Event::Empty(e) => {
+                let name = e.local_name();
+                let name = name.as_ref();
+                if name == b"footnote" {
+                    active = match attr(&e, b"type").as_deref() {
+                        None | Some("normal") => None,
+                        Some("separator") => Some(b"separator"),
+                        Some("continuationSeparator") => Some(b"continuationSeparator"),
+                        _ => return false,
+                    };
+                    paragraphs = 0;
+                    markers = 0;
+                    if is_empty && active.is_some() {
+                        return false;
+                    }
+                    continue;
+                }
+                let Some(marker) = active else { continue };
+                if name == marker {
+                    markers += 1;
+                } else {
+                    match name {
+                        b"p" => paragraphs += 1,
+                        b"r" | b"pPr" | b"rPr" | b"lang" | b"noProof" => {}
+                        // Standard Word separator: no margin gaps, single line,
+                        // optionally written as a direct spacing declaration.
+                        b"spacing" => {
+                            for key in [b"before".as_slice(), b"after".as_slice()] {
+                                if attr(&e, key).is_some_and(|v| v != "0") {
+                                    return false;
+                                }
+                            }
+                            if attr(&e, b"line").is_some_and(|v| v != "240")
+                                || attr(&e, b"lineRule").is_some_and(|v| v != "auto")
+                                || attr(&e, b"beforeAutospacing")
+                                    .is_some_and(|v| !matches!(v.as_str(), "0" | "false" | "off"))
+                                || attr(&e, b"afterAutospacing")
+                                    .is_some_and(|v| !matches!(v.as_str(), "0" | "false" | "off"))
+                            {
+                                return false;
+                            }
+                        }
+                        _ => return false,
+                    }
+                }
+            }
+            Event::End(e) if e.local_name().as_ref() == b"footnote" => {
+                if active.take().is_some() && (paragraphs != 1 || markers != 1) {
+                    return false;
+                }
+            }
+            Event::Text(t)
+                if active.is_some() && t.as_ref().iter().any(|b| !b.is_ascii_whitespace()) =>
+            {
+                return false;
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    active.is_none()
 }
 
 /// Footnote text of `word/footnotes.xml`, keyed by printed number. Separator notes carry a

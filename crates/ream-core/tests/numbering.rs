@@ -276,3 +276,101 @@ fn layout_places_label_at_margin_and_text_at_list_indent() {
     let body_x = line.glyphs[2].x;
     assert!((body_x - 36.0).abs() < 1.0, "body x = {body_x}");
 }
+
+#[test]
+fn legacy_symbol_labels_keep_exact_code_and_independent_semantic_text() {
+    let num = numbering(&format!(
+        r#"<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="{}{}"/><w:rPr><w:rFonts w:ascii="Wingdings"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>"#,
+        '\u{f0a7}', '\u{f0a8}'
+    ));
+    let d = parse_with(
+        r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>"#,
+        None,
+        num,
+    );
+    let p = d.paragraphs().next().unwrap();
+    assert_eq!(p.text(), "\u{25aa}\u{f0a8}\tItem");
+    assert_eq!(p.runs[0].format.font_ascii.as_deref(), Some("Wingdings"));
+    assert_eq!(
+        p.runs[0].format.legacy_symbol,
+        Some(('\u{25aa}', '\u{f0a7}'))
+    );
+    assert_eq!(
+        p.runs[1].format.legacy_symbol,
+        Some(('\u{f0a8}', '\u{f0a8}'))
+    );
+    assert!(p.runs[2].format.legacy_symbol.is_none());
+}
+
+#[test]
+fn native_symbol_cmap_draws_original_bullet_with_unicode_text() {
+    let symbol = std::path::Path::new(r"C:\Windows\Fonts\symbol.ttf");
+    let cambria = std::path::Path::new(r"C:\Windows\Fonts\cambria.ttc");
+    if !symbol.is_file() || !cambria.is_file() {
+        return;
+    }
+    let Some(base) = common::font_path() else {
+        return;
+    };
+    let mut set = ream_core::font::FontSet::new(&base).unwrap();
+    let names = vec!["Symbol".to_string(), "Cambria".to_string()];
+    set.prefetch(&names);
+    let map: HashMap<String, usize> = names.iter().map(|n| (n.clone(), set.resolve(n))).collect();
+    let slot = map["Symbol"];
+    let face = set.face(slot).unwrap();
+    let native = face
+        .tables()
+        .cmap
+        .unwrap()
+        .subtables
+        .into_iter()
+        .find_map(|t| {
+            if t.platform_id == ttf_parser::PlatformId::Windows && t.encoding_id == 0 {
+                t.glyph_index(0xf0b7)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    let num = numbering(&format!(
+        r#"<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="{}"/><w:rPr><w:rFonts w:ascii="Symbol"/><w:sz w:val="22"/></w:rPr><w:pPr><w:ind w:left="360" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>"#,
+        '\u{f0b7}'
+    ));
+    let para = r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:spacing w:before="0" w:after="0" w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Cambria"/><w:sz w:val="22"/></w:rPr><w:t>Item</w:t></w:r></w:p>"#;
+    let d = parse_with(&para.repeat(2), None, num);
+    let (lay, _) = ream_core::layout::layout(&d, &set, &map, 11.0, &HashMap::new());
+    let lines = &lay.pages[0].lines;
+    assert_eq!(lines[0].glyphs[0].ch, '\u{2022}');
+    assert_eq!(lines[0].glyphs[0].gid, native.0);
+    assert_eq!(lines[0].glyphs[0].slot as usize, slot);
+    let pitch = (lines[0].baseline - lines[1].baseline).abs();
+    assert!((pitch - 15.45).abs() < 0.2, "{pitch}");
+}
+
+#[test]
+fn unmapped_private_symbol_does_not_fabricate_a_glyph_in_another_font() {
+    let Some(base) = common::font_path() else {
+        return;
+    };
+    let set = ream_core::font::FontSet::new(&base).unwrap();
+    let num = numbering(&format!(
+        r#"<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="{}"/><w:rPr><w:rFonts w:ascii="Symbol"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>"#,
+        '\u{f094}'
+    ));
+    let d = parse_with(
+        r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>"#,
+        None,
+        num,
+    );
+    assert_eq!(
+        d.paragraphs().next().unwrap().runs[0].format.legacy_symbol,
+        Some(('\u{f094}', '\u{f094}'))
+    );
+    let (lay, _) = ream_core::layout::layout(&d, &set, &HashMap::new(), 11.0, &HashMap::new());
+    let actual: String = lay.pages[0]
+        .lines
+        .iter()
+        .flat_map(|l| l.glyphs.iter().map(|g| g.ch))
+        .collect();
+    assert_eq!(actual, "Item");
+}

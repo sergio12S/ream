@@ -1,0 +1,14 @@
+{
+  "status": "static syntax only; no portable rerun",
+  "files": {
+    "manifest.portable.json": "d195f18f94c94ba91f7102043f8ffb1c55b542505637478f1c8dab4635826d14",
+    "ORIGINAL-HASHES.json": "5d1f7745cad31500e2dca8924d4c4c21caa3090d592836ce408d4a775f431720",
+    "paired_throughput_portable.py": "66e0fb3e34a3a68e1b58679f85386bb9b1960fa5ce8a74c3b708e212cf7dc60b",
+    "README.md": "2c68171ee871ba5faea17d7177076f0412b617be5873115f6651ff42d79b0ebd",
+    "results/attempts.csv": "c88644d28d3a7bbaad5e45b11fc83bc9d68f16a68e6ec99aec93b0857e89fd73",
+    "results/metadata.json": "fe12f8b1eb79ced6f7a57522154222c577385a45ed0efc09c3dc3079b5d12428",
+    "results/per-case.json": "3df9060249891675a825093e2fbda69d67cb19f0aee66f84f41a0ec8dc9c5a08",
+    "results/summary.json": "6c388cb248316b6120771c9af46ee14af4438d8d1dd8ccc797e7fe6a512e66af",
+    "results/validated-attempts.json": "f9e511a80668a1fcc0b680df713db5f55093653b0413f863a3cf83327d907d8e"
+  }
+}

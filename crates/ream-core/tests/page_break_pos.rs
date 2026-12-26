@@ -169,3 +169,57 @@ fn bookmark_inside_paragraph_binds_to_its_own_paragraph() {
             .collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn standalone_break_line_requires_space_but_inline_and_multiple_breaks_do_not() {
+    // A4 body is 697.9pt. Forty-three exact 16pt rows leave 9.9pt.
+    for (count, line, before, after, prior_after, kind, expected) in [
+        (42, 320, 0, 0, 0, "standalone", 2),
+        (43, 320, 0, 0, 0, "standalone", 3),
+        (43, 160, 0, 0, 0, "standalone", 2),
+        (43, 160, 160, 0, 0, "standalone", 3),
+        (43, 160, 0, 160, 0, "standalone", 2),
+        (43, 160, 0, 0, 160, "standalone", 3),
+        (43, 320, 0, 0, 0, "leading", 2),
+        (43, 320, 0, 0, 0, "trailing", 2),
+        (43, 320, 0, 0, 0, "multiple", 3),
+    ] {
+        let mut body = String::new();
+        for i in 0..count {
+            let extra = if i + 1 == count && kind == "trailing" {
+                r#"<w:br w:type="page"/>"#
+            } else {
+                ""
+            };
+            let pa = if i + 1 == count { prior_after } else { 0 };
+            body += &format!(
+                r#"<w:p><w:pPr><w:spacing w:before="0" w:after="{pa}" w:line="320" w:lineRule="exact"/></w:pPr><w:r><w:t>Row{i}</w:t>{extra}</w:r></w:p>"#
+            );
+        }
+        if kind != "trailing" {
+            let extra = match kind {
+                "leading" => "<w:t>AfterBreak</w:t>",
+                "multiple" => r#"<w:br w:type="page"/>"#,
+                _ => "",
+            };
+            body += &format!(
+                r#"<w:p><w:pPr><w:spacing w:before="{before}" w:after="{after}" w:line="{line}" w:lineRule="exact"/></w:pPr><w:r><w:br w:type="page"/>{extra}</w:r></w:p>"#
+            );
+        }
+        if kind != "leading" {
+            body += r#"<w:p><w:pPr><w:spacing w:line="320" w:lineRule="exact"/></w:pPr><w:r><w:t>AfterBreak</w:t></w:r></w:p>"#;
+        }
+        let Some((l, _)) = run_body(&body) else {
+            return;
+        };
+        assert_eq!(
+            l.pages.len(),
+            expected,
+            "{count} {line} {before} {after} {prior_after} {kind}"
+        );
+        assert_eq!(page_with_text(&l, "AfterBreak"), vec![expected - 1]);
+        if expected == 3 {
+            assert!(l.pages[1].lines.iter().all(|line| line.glyphs.is_empty()));
+        }
+    }
+}

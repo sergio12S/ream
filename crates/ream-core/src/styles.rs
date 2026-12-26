@@ -2,7 +2,10 @@ use std::collections::HashMap;
 
 use quick_xml::events::{BytesStart, Event};
 
-use crate::model::{Align, Format, LineRule, ParaFormat, Vert};
+use crate::model::{
+    Align, Border, BorderKind, BorderStroke, Format, Highlight, LineRule, ParaFormat,
+    ParagraphBorders, ParagraphEdge, ParagraphShade, Table, VAlign, Vert,
+};
 use crate::theme::Theme;
 use crate::xml::{attr, attr_bool, parse_color, reader};
 
@@ -18,6 +21,357 @@ pub enum StyleKind {
 pub struct CondProps {
     pub fmt: Format,
     pub shade: Option<u32>,
+    pub cell: CellStyleProps,
+}
+
+/// Cell properties from a style, distinct from direct cell properties.
+#[derive(Debug, Clone, Default)]
+pub struct CellStyleProps {
+    pub(crate) margins: [Option<f32>; 4],
+    pub(crate) valign: Option<VAlign>,
+    pub(crate) shade: Option<Option<u32>>,
+    pub(crate) borders: [Option<BorderStroke>; 6],
+}
+impl CellStyleProps {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.margins.iter().all(Option::is_none)
+            && self.valign.is_none()
+            && self.shade.is_none()
+            && self.borders.iter().all(Option::is_none)
+    }
+    pub(crate) fn overlay_row(&mut self, other: &Self) {
+        for (a, b) in self.margins.iter_mut().zip(other.margins) {
+            if b.is_some() {
+                *a = b;
+            }
+        }
+        if other.valign.is_some() {
+            self.valign = other.valign;
+        }
+    }
+    fn overlay(&mut self, other: &Self) {
+        self.overlay_row(other);
+        if other.shade.is_some() {
+            self.shade = other.shade;
+        }
+        for (a, b) in self.borders.iter_mut().zip(other.borders) {
+            if b.is_some() {
+                *a = b;
+            }
+        }
+    }
+    fn margin(&mut self, name: &[u8], e: &BytesStart<'_>) {
+        let i = match name {
+            b"top" => 0,
+            b"left" | b"start" => 1,
+            b"bottom" => 2,
+            b"right" | b"end" => 3,
+            _ => return,
+        };
+        let v = if attr(e, b"type").as_deref() == Some("nil") {
+            Some(0.)
+        } else {
+            attr(e, b"w")
+                .and_then(|x| x.parse::<f32>().ok())
+                .filter(|x| x.is_finite())
+                .map(|x| (x / 20.).max(0.))
+        };
+        if v.is_some() {
+            self.margins[i] = v;
+        }
+    }
+    fn border(&mut self, name: &[u8], e: &BytesStart<'_>, theme: &Theme) {
+        let i = match name {
+            b"top" => 0,
+            b"left" | b"start" => 1,
+            b"bottom" => 2,
+            b"right" | b"end" => 3,
+            b"insideH" => 4,
+            b"insideV" => 5,
+            _ => return,
+        };
+        self.borders[i] = Some(table_border_stroke(e, theme));
+    }
+    fn property(&mut self, name: &[u8], e: &BytesStart<'_>) {
+        match name {
+            b"vAlign" => {
+                self.valign = Some(match attr(e, b"val").as_deref() {
+                    Some("center") => VAlign::Center,
+                    Some("bottom") => VAlign::Bottom,
+                    _ => VAlign::Top,
+                })
+            }
+            b"shd" => {
+                self.shade = Some(if attr(e, b"val").as_deref() == Some("nil") {
+                    None
+                } else {
+                    attr(e, b"fill")
+                        .filter(|v| v != "auto")
+                        .and_then(|v| parse_color(&v))
+                })
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Declared table properties; unset values inherit and explicit zero/auto wins.
+#[derive(Debug, Clone, Default)]
+pub struct TableProps {
+    cell_spacing: Option<f32>,
+    width: Option<(Option<f32>, Option<f32>)>,
+    indent: Option<f32>,
+    jc: Option<String>,
+    fixed: Option<bool>,
+    pad_l: Option<f32>,
+    pad_r: Option<f32>,
+    pad_top: Option<f32>,
+    pad_bottom: Option<f32>,
+    row_band: Option<u8>,
+    col_band: Option<u8>,
+    // Top, left, bottom, right, insideH, insideV. Keep edges distinct while
+    // cascading so a direct nil removes the corresponding inherited edge.
+    borders: [Option<BorderStroke>; 6],
+    named_style: bool,
+}
+
+pub(crate) fn table_cell_spacing(e: &BytesStart<'_>) -> Option<f32> {
+    // Word treats percentage and auto as an explicit zero.
+    if matches!(attr(e, b"type").as_deref(), Some("pct" | "auto" | "nil")) {
+        return Some(0.0);
+    }
+    attr(e, b"w")
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|v| v.is_finite())
+        .map(|v| (v / 20.0).clamp(0.0, 1584.0))
+}
+
+impl TableProps {
+    pub(crate) fn property(&mut self, name: &[u8], e: &BytesStart<'_>) {
+        let twips = || {
+            attr(e, b"w")
+                .and_then(|x| x.parse::<f32>().ok())
+                .filter(|v| v.is_finite())
+                .map(|v| v / 20.0)
+        };
+        match name {
+            b"tblW" => match attr(e, b"type").as_deref() {
+                Some("pct") => {
+                    if let Some(p) = attr(e, b"w")
+                        .and_then(|v| v.parse::<f32>().ok())
+                        .filter(|v| v.is_finite() && *v > 0.0)
+                    {
+                        self.width = Some((None, Some(p / 5000.0)));
+                    }
+                }
+                Some("auto" | "nil") => self.width = Some((None, None)),
+                _ => {
+                    if let Some(w) = twips().filter(|w| *w > 0.0) {
+                        self.width = Some((Some(w), None));
+                    }
+                }
+            },
+            b"tblInd" if attr(e, b"type").as_deref() != Some("pct") => {
+                if let Some(v) = twips() {
+                    self.indent = Some(v);
+                }
+            }
+            b"jc" => {
+                if let Some(v) = attr(e, b"val") {
+                    self.jc = Some(v);
+                }
+            }
+            b"tblLayout" => self.fixed = Some(attr(e, b"type").as_deref() == Some("fixed")),
+            b"tblCellSpacing" => self.cell_spacing = table_cell_spacing(e),
+            b"tblStyleRowBandSize" | b"tblStyleColBandSize" => {
+                if let Some(v) = attr(e, b"val")
+                    .and_then(|x| x.parse::<i32>().ok())
+                    .map(|x| x.clamp(0, 3) as u8)
+                {
+                    if name == b"tblStyleRowBandSize" {
+                        self.row_band = Some(v)
+                    } else {
+                        self.col_band = Some(v)
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn margin(&mut self, name: &[u8], e: &BytesStart<'_>) {
+        if let Some(v) = attr(e, b"w")
+            .and_then(|x| x.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+        {
+            let v = (v / 20.0).max(0.0);
+            match name {
+                b"left" | b"start" => self.pad_l = Some(v),
+                b"right" | b"end" => self.pad_r = Some(v),
+                b"top" => self.pad_top = Some(v),
+                b"bottom" => self.pad_bottom = Some(v),
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn border(&mut self, name: &[u8], stroke: BorderStroke) {
+        let i = match name {
+            b"top" => 0,
+            b"left" | b"start" => 1,
+            b"bottom" => 2,
+            b"right" | b"end" => 3,
+            b"insideH" => 4,
+            b"insideV" => 5,
+            _ => return,
+        };
+        self.borders[i] = Some(stroke);
+    }
+
+    pub(crate) fn overlay(&mut self, other: &Self) {
+        macro_rules! inherit {
+            ($($field:ident),+) => { $(if other.$field.is_some() { self.$field = other.$field.clone(); })+ };
+        }
+        inherit!(
+            width,
+            indent,
+            jc,
+            fixed,
+            pad_l,
+            pad_r,
+            pad_top,
+            pad_bottom,
+            row_band,
+            col_band,
+            cell_spacing
+        );
+        for (a, b) in self.borders.iter_mut().zip(other.borders) {
+            if b.is_some() {
+                *a = b;
+            }
+        }
+    }
+
+    pub(crate) fn bands(&self) -> (usize, usize) {
+        // Word [MS-OI29500] 17.7.6.5/.7 uses zero when no size is declared.
+        (
+            self.row_band.unwrap_or(0) as usize,
+            self.col_band.unwrap_or(0) as usize,
+        )
+    }
+    pub(crate) fn apply(self, table: &mut Table) {
+        if let Some((width, pct)) = self.width {
+            table.width = width;
+            table.pct = pct;
+        }
+        table.cell_spacing = self.cell_spacing;
+        table.indent = self.indent;
+        table.jc = self.jc;
+        if let Some(v) = self.fixed {
+            table.fixed_layout = v;
+        }
+        // Word's explicit custom table styles with no margin declarations
+        // start at zero, whereas its implicit unnamed fallback is 0.5 pt.
+        let default_pad = if self.named_style { 0.0 } else { 0.5 };
+        table.cell_pad_l = self.pad_l.unwrap_or(default_pad);
+        table.cell_pad_r = self.pad_r.unwrap_or(default_pad);
+        table.cell_pad_top = self.pad_top;
+        table.cell_pad_bottom = self.pad_bottom;
+        if let (Some(t), Some(b)) = (self.pad_top, self.pad_bottom) {
+            if t == b {
+                table.cell_pad_tb = t;
+            }
+        }
+        let widths = self
+            .borders
+            .map(|w| w.map(BorderStroke::effective_width).unwrap_or(0.0));
+        table.border_strokes = self.borders.map(|s| s.filter(|s| s.needs_paint()));
+        let max_width = |edges: &[f32]| edges.iter().copied().fold(0.0, f32::max);
+        table.border = Border {
+            outer: max_width(&widths[..4]),
+            inner: max_width(&widths[4..]),
+            inner_h_explicit: self.borders[4].is_some(),
+        };
+        table.border_edges = Some(widths);
+    }
+}
+
+/// Resolve WordprocessingML theme aliases. Explicit RGB is the fallback;
+/// Word supplies the effective cached RGB for most tinted theme borders.
+fn border_color(e: &BytesStart<'_>, theme: &Theme) -> u32 {
+    let cached = attr(e, b"color").and_then(|s| parse_color(&s));
+    let key = attr(e, b"themeColor");
+    let base = key.as_deref().and_then(|v| {
+        theme.scheme_color(match v {
+            "dark1" | "text1" => "dk1",
+            "light1" | "background1" => "lt1",
+            "dark2" | "text2" => "dk2",
+            "light2" | "background2" => "lt2",
+            "hyperlink" => "hlink",
+            "followedHyperlink" => "folHlink",
+            x => x,
+        })
+    });
+    let tint = attr(e, b"themeTint").and_then(|s| u8::from_str_radix(&s, 16).ok());
+    let shade = attr(e, b"themeShade").and_then(|s| u8::from_str_radix(&s, 16).ok());
+    if let Some(rgb) = base {
+        if tint.is_some() || shade.is_some() {
+            let (h, s, mut l) = crate::doc::rgb_to_hsl(rgb);
+            if let Some(t) = tint {
+                l = 1.0 - (1.0 - l) * (t as f32 / 255.0);
+            }
+            if let Some(t) = shade {
+                l *= t as f32 / 255.0;
+            }
+            return crate::doc::pack_rgb_channels(crate::doc::hsl_to_rgb(h, s, l));
+        }
+        rgb
+    } else {
+        cached.unwrap_or(0)
+    }
+}
+
+pub(crate) fn table_border_stroke(e: &BytesStart<'_>, theme: &Theme) -> BorderStroke {
+    use BorderKind::*;
+    let val = attr(e, b"val");
+    let kind = match val.as_deref() {
+        None | Some("nil" | "none" | "single") => Solid,
+        Some("thick") => Thick,
+        Some("dashed") => Dashed,
+        Some("dotted") => Dotted,
+        Some("dotDash") => DotDash,
+        Some("dotDotDash") => DotDotDash,
+        Some("dashSmallGap") => DashSmallGap,
+        Some("double") => Double,
+        Some("triple") => Triple,
+        Some("thinThickSmallGap") => ThinThickSmall,
+        Some("thickThinSmallGap") => ThickThinSmall,
+        Some("thinThickThinSmallGap") => ThinThickThinSmall,
+        Some("thinThickMediumGap") => ThinThickMedium,
+        Some("thickThinMediumGap") => ThickThinMedium,
+        Some("thinThickThinMediumGap") => ThinThickThinMedium,
+        Some("thinThickLargeGap") => ThinThickLarge,
+        Some("thickThinLargeGap") => ThickThinLarge,
+        Some("thinThickThinLargeGap") => ThinThickThinLarge,
+        Some("wave") => Wave,
+        Some("doubleWave") => DoubleWave,
+        Some("dashDotStroked") => DashDotStroked,
+        _ => Unsupported,
+    };
+    let width = if matches!(val.as_deref(), Some("none" | "nil")) {
+        0.0
+    } else {
+        attr(e, b"sz")
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+            .map(|v| (v / 8.0).clamp(0.0, 96.0))
+            .unwrap_or(0.5)
+    };
+    BorderStroke {
+        kind,
+        width,
+        color: border_color(e, theme),
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -28,6 +382,8 @@ pub struct StyleDef {
     pub para: ParaFormat,
     pub kind: Option<StyleKind>,
     pub conds: HashMap<String, CondProps>,
+    pub table: TableProps,
+    pub cell: CellStyleProps,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -226,6 +582,57 @@ impl StyleTable {
         out
     }
 
+    /// Table geometry is inherited root-to-leaf, separately from paragraph/run styles.
+    pub(crate) fn resolve_table(&self, id: Option<&str>) -> TableProps {
+        let mut chain = Vec::new();
+        let mut cur = id
+            .filter(|c| self.defs.contains_key(*c))
+            .or(self.default_table.as_deref());
+        while let Some(c) = cur {
+            if chain.len() >= 13 {
+                break;
+            }
+            let Some(d) = self.defs.get(c) else {
+                break;
+            };
+            chain.push(&d.table);
+            cur = d.based_on.as_deref();
+        }
+        let mut out = TableProps {
+            named_style: !chain.is_empty(),
+            ..TableProps::default()
+        };
+        for p in chain.into_iter().rev() {
+            // A nonempty style tblBorders replaces the inherited group (Word
+            // omits unspecified sides); empty groups inherit and direct formatting merges sides.
+            if p.borders.iter().any(Option::is_some) {
+                out.borders = [None; 6];
+            }
+            out.overlay(p);
+        }
+        out
+    }
+
+    pub(crate) fn resolve_cell_style(&self, id: &str) -> CellStyleProps {
+        let mut chain = Vec::new();
+        let mut cur = Some(id);
+        while let Some(c) = cur {
+            if chain.len() >= 13 {
+                break;
+            }
+            let Some(d) = self.defs.get(c) else {
+                break;
+            };
+            chain.push(&d.cell);
+            cur = d.based_on.as_deref();
+        }
+        let mut result = CellStyleProps::default();
+        for p in chain.into_iter().rev() {
+            result.overlay(p);
+        }
+        result
+    }
+
     /// Table conditional styles along `basedOn` from root to leaf; child properties win within each region.
     pub fn resolve_conds(&self, id: &str) -> HashMap<String, CondProps> {
         let mut chain = Vec::new();
@@ -249,7 +656,13 @@ impl StyleTable {
             for (k, v) in m {
                 let e = out.entry(k.clone()).or_default();
                 e.fmt.overlay(&v.fmt);
-                if v.shade.is_some() {
+                // Word replaces the inherited conditional tcPr group if a child
+                // supplies a nonempty cell-property group. Empty/rPr-only children
+                // retain the inherited cell declarations.
+                if !v.cell.is_empty() {
+                    e.cell = v.cell.clone();
+                    e.shade = v.shade;
+                } else if v.shade.is_some() {
                     e.shade = v.shade;
                 }
             }
@@ -259,6 +672,7 @@ impl StyleTable {
 }
 
 struct Ctx {
+    in_pbdr: bool,
     theme: Theme,
     in_defaults: bool,
     /// Sits in `docDefaults/pPrDefault` or inside a style `pPr`.
@@ -268,11 +682,70 @@ struct Ctx {
     /// Active `tblStylePr` region type while collecting its conditional properties.
     cur_cond: Option<(String, CondProps)>,
     cond_rpr: bool,
+    tbl_pr: bool,
+    tbl_mar: bool,
+    tbl_borders: bool,
+    tc_pr: bool,
+    tc_mar: bool,
+    tc_borders: bool,
     depth: usize,
+}
+
+/// Word nil leaves an inherited backdrop unchanged; clear/auto removes it.
+pub fn parse_paragraph_shade(e: &BytesStart<'_>) -> Option<ParagraphShade> {
+    let val = attr(e, b"val");
+    if val.as_deref() == Some("nil") {
+        return None;
+    }
+    if val.as_deref() != Some("clear")
+        || attr(e, b"themeFill").is_some()
+        || attr(e, b"themeFillTint").is_some()
+        || attr(e, b"themeFillShade").is_some()
+    {
+        return Some(ParagraphShade::Unsupported);
+    }
+    match attr(e, b"fill").as_deref() {
+        None | Some("auto") => Some(ParagraphShade::Clear),
+        Some(s) => Some(
+            parse_color(s)
+                .map(ParagraphShade::Solid)
+                .unwrap_or(ParagraphShade::Unsupported),
+        ),
+    }
+}
+
+pub(crate) fn paragraph_border(
+    b: &mut ParagraphBorders,
+    name: &[u8],
+    e: &BytesStart<'_>,
+    theme: &Theme,
+) {
+    let i = match name {
+        b"top" => 0,
+        b"left" | b"start" => 1,
+        b"bottom" => 2,
+        b"right" | b"end" => 3,
+        b"between" => 4,
+        b"bar" => 5,
+        _ => return,
+    };
+    b.edges[i] = Some(ParagraphEdge {
+        stroke: table_border_stroke(e, theme),
+        space: attr(e, b"space")
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.)
+            .clamp(0., 31.),
+    });
 }
 
 pub fn apply_ppr(pf: &mut ParaFormat, name: &[u8], e: &BytesStart<'_>) {
     match name {
+        b"shd" => {
+            if let Some(shade) = parse_paragraph_shade(e) {
+                pf.shade = Some(shade);
+            }
+        }
         b"spacing" => {
             if let Some(v) = attr(e, b"before").and_then(|v| v.parse::<f32>().ok()) {
                 pf.before = Some(v / 20.0);
@@ -374,20 +847,70 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
     if let Some((_, cp)) = ctx.cur_cond.as_mut() {
         match name {
             b"rPr" => ctx.cond_rpr = true,
-            b"shd" if !ctx.cond_rpr && attr(e, b"val").as_deref() != Some("nil") => {
-                cp.shade = attr(e, b"fill")
-                    .filter(|v| v != "auto")
-                    .and_then(|v| parse_color(&v));
-            }
             _ if ctx.cond_rpr => {
                 let theme = ctx.theme.clone();
                 apply_rpr(&mut cp.fmt, name, e, &theme);
+            }
+            b"tcPr" => ctx.tc_pr = true,
+            b"tcMar" if ctx.tc_pr => ctx.tc_mar = true,
+            b"tcBorders" if ctx.tc_pr => ctx.tc_borders = true,
+            _ if ctx.tc_mar => cp.cell.margin(name, e),
+            _ if ctx.tc_borders => cp.cell.border(name, e, &ctx.theme),
+            _ if ctx.tc_pr => {
+                cp.cell.property(name, e);
+                if let Some(shade) = cp.cell.shade {
+                    cp.shade = shade;
+                }
             }
             _ => {}
         }
         return;
     }
+    if name == b"tcPr" && ctx.cur.is_some() {
+        ctx.tc_pr = true;
+        return;
+    }
+    if ctx.tc_pr {
+        if let Some((_, d)) = ctx.cur.as_mut() {
+            match name {
+                b"tcMar" => ctx.tc_mar = true,
+                // Word ignores unconditional table-style tcBorders.
+                b"tcBorders" => ctx.tc_borders = true,
+                _ if ctx.tc_mar => d.cell.margin(name, e),
+                _ if ctx.tc_borders => {}
+                _ => d.cell.property(name, e),
+            }
+        }
+        return;
+    }
+    // A conditional region has already returned above; only the style's
+    // unconditional tblPr contributes to table-wide geometry.
+    if name == b"tblPr" && ctx.cur.is_some() {
+        ctx.tbl_pr = true;
+        return;
+    }
+    if ctx.tbl_pr {
+        if let Some((_, d)) = ctx.cur.as_mut() {
+            match name {
+                b"tblCellMar" => ctx.tbl_mar = true,
+                b"tblBorders" => ctx.tbl_borders = true,
+                _ if ctx.tbl_mar => d.table.margin(name, e),
+                _ if ctx.tbl_borders => d.table.border(name, table_border_stroke(e, &ctx.theme)),
+                _ => d.table.property(name, e),
+            }
+        }
+        return;
+    }
+    if ctx.in_pbdr {
+        let p = match ctx.cur.as_mut() {
+            Some((_, d)) => &mut d.para,
+            None => &mut table.para_defaults,
+        };
+        paragraph_border(&mut p.borders, name, e, &ctx.theme);
+        return;
+    }
     match name {
+        b"pBdr" if ctx.in_ppr => ctx.in_pbdr = true,
         b"rPrDefault" => {
             table.has_rpr_default = true;
             ctx.in_defaults = true;
@@ -453,6 +976,8 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
                     para: ParaFormat::default(),
                     kind,
                     conds: HashMap::new(),
+                    table: TableProps::default(),
+                    cell: CellStyleProps::default(),
                 },
             ));
             ctx.depth += 1;
@@ -467,8 +992,8 @@ fn on_element(table: &mut StyleTable, ctx: &mut Ctx, name: &[u8], e: &BytesStart
                 d.name = Some(v);
             }
         }
-        b"spacing" | b"ind" | b"jc" | b"contextualSpacing" | b"widowControl" | b"keepNext"
-        | b"keepLines" | b"snapToGrid" | b"overflowPunct" | b"pageBreakBefore"
+        b"shd" | b"spacing" | b"ind" | b"jc" | b"contextualSpacing" | b"widowControl"
+        | b"keepNext" | b"keepLines" | b"snapToGrid" | b"overflowPunct" | b"pageBreakBefore"
             if ctx.in_ppr =>
         {
             let tgt = match ctx.cur.as_mut() {
@@ -495,10 +1020,17 @@ pub fn parse_styles(xml: &str, theme: &Theme) -> StyleTable {
         theme: theme.clone(),
         in_defaults: false,
         in_ppr: false,
+        in_pbdr: false,
         in_numpr: false,
         cur: None,
         cur_cond: None,
         cond_rpr: false,
+        tbl_pr: false,
+        tbl_mar: false,
+        tbl_borders: false,
+        tc_pr: false,
+        tc_mar: false,
+        tc_borders: false,
         depth: 0,
     };
     let mut r = reader(xml);
@@ -512,13 +1044,25 @@ pub fn parse_styles(xml: &str, theme: &Theme) -> StyleTable {
                 if e.local_name().as_ref() != b"tblStylePr" {
                     let name = e.local_name().as_ref().to_vec();
                     let cond_rpr = ctx.cond_rpr;
+                    let in_pbdr = ctx.in_pbdr;
+                    let tbl_scope = (ctx.tbl_pr, ctx.tbl_mar, ctx.tbl_borders);
+                    let tc_scope = (ctx.tc_pr, ctx.tc_mar, ctx.tc_borders);
                     on_element(&mut table, &mut ctx, &name, &e);
                     ctx.cond_rpr = cond_rpr;
+                    ctx.in_pbdr = in_pbdr;
+                    (ctx.tbl_pr, ctx.tbl_mar, ctx.tbl_borders) = tbl_scope;
+                    (ctx.tc_pr, ctx.tc_mar, ctx.tc_borders) = tc_scope;
                 }
             }
             Event::End(e) => {
                 let name = local_end(e.name().as_ref());
                 match name.as_slice() {
+                    b"tblPr" if ctx.cur_cond.is_none() => ctx.tbl_pr = false,
+                    b"tblCellMar" if ctx.cur_cond.is_none() => ctx.tbl_mar = false,
+                    b"tblBorders" if ctx.cur_cond.is_none() => ctx.tbl_borders = false,
+                    b"tcPr" => ctx.tc_pr = false,
+                    b"tcMar" => ctx.tc_mar = false,
+                    b"tcBorders" => ctx.tc_borders = false,
                     b"rPrDefault" => ctx.in_defaults = false,
                     b"pPrDefault" => ctx.in_ppr = false,
                     b"tblStylePr" => {
@@ -530,7 +1074,9 @@ pub fn parse_styles(xml: &str, theme: &Theme) -> StyleTable {
                         ctx.cond_rpr = false;
                     }
                     b"rPr" => ctx.cond_rpr = false,
+                    b"pBdr" => ctx.in_pbdr = false,
                     b"pPr" => {
+                        ctx.in_pbdr = false;
                         ctx.in_ppr = false;
                         ctx.in_numpr = false;
                     }
@@ -571,6 +1117,7 @@ pub fn apply_rpr(fmt: &mut Format, name: &[u8], e: &BytesStart<'_>, theme: &Them
         }
         b"strike" => fmt.strike = attr_bool(e),
         b"caps" => fmt.caps = attr_bool(e),
+        b"vanish" => fmt.hidden = attr_bool(e),
         b"vertAlign" => {
             fmt.vert = match attr(e, b"val").as_deref() {
                 Some("superscript") => Some(Vert::Superscript),
@@ -593,6 +1140,28 @@ pub fn apply_rpr(fmt: &mut Format, name: &[u8], e: &BytesStart<'_>, theme: &Them
             if let Some(v) = attr(e, b"val").and_then(|s| s.parse::<u16>().ok()) {
                 fmt.size_hp = Some(v);
             }
+        }
+        b"highlight" => {
+            fmt.highlight = Some(match attr(e, b"val").as_deref() {
+                Some("none") => Highlight::Clear,
+                Some("black") => Highlight::Rgb(0x000000),
+                Some("blue") => Highlight::Rgb(0x0000ff),
+                Some("cyan") => Highlight::Rgb(0x00ffff),
+                Some("green") => Highlight::Rgb(0x00ff00),
+                Some("magenta") => Highlight::Rgb(0xff00ff),
+                Some("red") => Highlight::Rgb(0xff0000),
+                Some("yellow") => Highlight::Rgb(0xffff00),
+                Some("white") => Highlight::Rgb(0xffffff),
+                Some("darkBlue") => Highlight::Rgb(0x000080),
+                Some("darkCyan") => Highlight::Rgb(0x008080),
+                Some("darkGreen") => Highlight::Rgb(0x008000),
+                Some("darkMagenta") => Highlight::Rgb(0x800080),
+                Some("darkRed") => Highlight::Rgb(0x800000),
+                Some("darkYellow") => Highlight::Rgb(0x808000),
+                Some("darkGray") => Highlight::Rgb(0x808080),
+                Some("lightGray") => Highlight::Rgb(0xc0c0c0),
+                _ => Highlight::Unsupported,
+            });
         }
         b"color" => {
             if let Some(v) = attr(e, b"val") {

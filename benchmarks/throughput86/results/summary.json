@@ -1,0 +1,105 @@
+{
+  "ream": {
+    "binary_bytes": 1639936,
+    "attempts": 258,
+    "ordinary_valid_outputs": 258,
+    "invalid_or_process_failed": 0,
+    "timeouts": 0,
+    "rc_counts": {
+      "0": 258
+    },
+    "known_partial_attempts": 6,
+    "known_no_omission_valid_outputs": 252,
+    "aggregate_engine_elapsed_s": 37.35016630095197,
+    "attempts_per_s": 6.907599765986161,
+    "ordinary_valid_outputs_per_s": 6.907599765986161,
+    "known_no_omission_valid_outputs_per_s": 6.746957910963227,
+    "wall_ms_all_attempts": {
+      "n": 258,
+      "p50": 136.87600000412203,
+      "p95": 201.50190502754413
+    },
+    "wall_ms_ordinary_valid": {
+      "n": 258,
+      "p50": 136.87600000412203,
+      "p95": 201.50190502754413
+    },
+    "main_process_cpu_ms_all_available": {
+      "n": 258,
+      "p50": 62.5,
+      "p95": 140.625
+    },
+    "main_process_cpu_ms_valid_available": {
+      "n": 258,
+      "p50": 62.5,
+      "p95": 140.625
+    },
+    "peak_working_set_bytes_all_available": {
+      "n": 258,
+      "p50": 119240704.0,
+      "p95": 128840294.39999999
+    },
+    "peak_working_set_bytes_valid_available": {
+      "n": 258,
+      "p50": 119240704.0,
+      "p95": 128840294.39999999
+    },
+    "deterministic_pdf_cases": 86,
+    "partial_note": "rc0 and valid PDF is not proof of complete/correct content; Office2pdf comparable strict coverage unknown"
+  },
+  "office2pdf": {
+    "binary_bytes": 72211968,
+    "attempts": 258,
+    "ordinary_valid_outputs": 258,
+    "invalid_or_process_failed": 0,
+    "timeouts": 0,
+    "rc_counts": {
+      "0": 258
+    },
+    "known_partial_attempts": null,
+    "known_no_omission_valid_outputs": null,
+    "aggregate_engine_elapsed_s": 112.04142360080732,
+    "attempts_per_s": 2.3027197594278066,
+    "ordinary_valid_outputs_per_s": 2.3027197594278066,
+    "known_no_omission_valid_outputs_per_s": null,
+    "wall_ms_all_attempts": {
+      "n": 258,
+      "p50": 423.80304998368956,
+      "p95": 593.5496600315672
+    },
+    "wall_ms_ordinary_valid": {
+      "n": 258,
+      "p50": 423.80304998368956,
+      "p95": 593.5496600315672
+    },
+    "main_process_cpu_ms_all_available": {
+      "n": 258,
+      "p50": 203.125,
+      "p95": 296.875
+    },
+    "main_process_cpu_ms_valid_available": {
+      "n": 258,
+      "p50": 203.125,
+      "p95": 296.875
+    },
+    "peak_working_set_bytes_all_available": {
+      "n": 258,
+      "p50": 45285376.0,
+      "p95": 51172147.2
+    },
+    "peak_working_set_bytes_valid_available": {
+      "n": 258,
+      "p50": 45285376.0,
+      "p95": 51172147.2
+    },
+    "deterministic_pdf_cases": 86,
+    "partial_note": "rc0 and valid PDF is not proof of complete/correct content; Office2pdf comparable strict coverage unknown"
+  },
+  "comparison": {
+    "median_wall_ratio_office2pdf_over_ream_all": 3.096255369611376,
+    "throughput_ratio_ream_over_office2pdf_ordinary_valid": 2.999757021107337,
+    "scope": "all 516 attempts incl failures; successful-only shown separately; not new blind quality or universal speed claim; measured warm CLI launch+conversion, default fonts, main process counters only; peak working set null if post-exit unsupported; CPU coarsely quantized on Windows",
+    "pdf_validation": "PyMuPDF opens and enumerates page geometry; not visual/text fidelity",
+    "pymupdf": "2.3"
+  }
+}

@@ -12,7 +12,7 @@ readme = "../../README.md"
 
 [dependencies]
 zip = { version = "2", default-features = false, features = ["deflate"] }
-quick-xml = "0.37"
+quick-xml = "0.41"
 ttf-parser = "0.25"
 miniz_oxide = "0.9"
 

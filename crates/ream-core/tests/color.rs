@@ -71,7 +71,8 @@ fn subsets_for(lo: &ream_core::layout::Layout, set: &FontSet) -> Vec<ream_core::
     used.iter()
         .enumerate()
         .map(|(k, gids)| match set.face(k) {
-            Some(face) => ream_core::subset::subset(&face, face.units_per_em(), gids),
+            Some(face) => ream_core::subset::subset(&face, face.units_per_em(), gids)
+                .expect("test face permits subset outline embedding"),
             None => (Vec::new(), BTreeMap::new()),
         })
         .collect()
@@ -226,6 +227,7 @@ fn toc_hyperlink_rstyle_keeps_paragraph_ink_but_direct_color_wins() {
 fn tbl_style_cond_first_row_and_bands_apply() {
     let styles = r#"
       <w:style w:type="table" w:styleId="GridBand">
+        <w:tblPr><w:tblStyleRowBandSize w:val="1"/></w:tblPr>
         <w:tblStylePr w:type="firstRow">
           <w:rPr><w:color w:val="FFFFFF"/><w:b/></w:rPr>
           <w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="000000"/></w:tcPr>

@@ -13,3 +13,7 @@
 *.ttf binary
 *.ttc binary
 *.otf binary
+# Preserve hash-pinned evidence bytes across checkout platforms.
+benchmarks/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# Upstream license text is preserved verbatim, including a trailing space.
+benchmarks/heldout86/upstream/licenses/Apache-2.0-MiniPdf.txt -whitespace

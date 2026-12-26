@@ -1,0 +1,17 @@
+# Dependency audit policy for Ream (cargo-audit 0.23+).
+# Each exception below is documented with exact call-site reachability in docs/dependency-audit.md.
+# Review exceptions before each release and remove them when the dependency is upgraded.
+
+[advisories]
+ignore = [
+    # zip: Ream only uses ZipArchive by_index/by_name memory reads with deflate, never extract/symlink/AES.
+    "RUSTSEC-2026-0367",
+    "RUSTSEC-2026-0368",
+    "RUSTSEC-2026-0369",
+    "RUSTSEC-2026-0429",
+    "RUSTSEC-2026-0545",
+    "RUSTSEC-2026-0548",
+
+]
+
+# Informational advisories remain visible with cargo-audit default reporting.

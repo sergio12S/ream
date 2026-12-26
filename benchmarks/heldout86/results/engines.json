@@ -1,0 +1,12 @@
+{
+  "ream": {
+    "version": "ream 0.1.0",
+    "sha256": "13ee861ab4e25abb2a4af0c668fdfa7bf4006576bfb5d91431a50b7c99357ff2",
+    "binary_bytes": 1639936
+  },
+  "office2pdf": {
+    "version": "office2pdf 0.12.1",
+    "sha256": "6e85c5fb5c9b143f78256e1fbf567fb3478e2b09005e8e88a74bd48a7d0f79dc",
+    "binary_bytes": 72211968
+  }
+}

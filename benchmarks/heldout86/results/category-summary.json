@@ -1,0 +1,106 @@
+{
+  "ream": {
+    "list": {
+      "attempts": 4,
+      "success": 4,
+      "page_exact": 4,
+      "ink_dice_padded": 0.8646832713011703,
+      "block_ssim_padded": 0.9903556555509567,
+      "word_recall": 1.0,
+      "word_precision": 1.0,
+      "word_order_seq_ratio": 1.0
+    },
+    "mixed-template-general": {
+      "attempts": 44,
+      "success": 43,
+      "page_exact": 43,
+      "ink_dice_padded": 0.8452439934025721,
+      "block_ssim_padded": 0.9564877962975791,
+      "word_recall": 0.9763918252290346,
+      "word_precision": 0.9760582928521859,
+      "word_order_seq_ratio": 0.9762237762237762
+    },
+    "section-field-layout": {
+      "attempts": 4,
+      "success": 4,
+      "page_exact": 4,
+      "ink_dice_padded": 0.9486432424266802,
+      "block_ssim_padded": 0.9878977537155151,
+      "word_recall": 1.0,
+      "word_precision": 1.0,
+      "word_order_seq_ratio": 1.0
+    },
+    "table-border": {
+      "attempts": 20,
+      "success": 19,
+      "page_exact": 19,
+      "ink_dice_padded": 0.9054015360801686,
+      "block_ssim_padded": 0.9423724800348282,
+      "word_recall": 0.95,
+      "word_precision": 0.95,
+      "word_order_seq_ratio": 0.95
+    },
+    "typography": {
+      "attempts": 14,
+      "success": 14,
+      "page_exact": 14,
+      "ink_dice_padded": 0.7947131230402114,
+      "block_ssim_padded": 0.9718284460963035,
+      "word_recall": 1.0,
+      "word_precision": 1.0,
+      "word_order_seq_ratio": 1.0
+    }
+  },
+  "office2pdf": {
+    "list": {
+      "attempts": 4,
+      "success": 4,
+      "page_exact": 4,
+      "ink_dice_padded": 0.3932504176525184,
+      "block_ssim_padded": 0.9160186052322388,
+      "word_recall": 1.0,
+      "word_precision": 1.0,
+      "word_order_seq_ratio": 1.0
+    },
+    "mixed-template-general": {
+      "attempts": 44,
+      "success": 44,
+      "page_exact": 44,
+      "ink_dice_padded": 0.5372899708826289,
+      "block_ssim_padded": 0.8982108133760366,
+      "word_recall": 0.9977633161931588,
+      "word_precision": 0.9972452741391482,
+      "word_order_seq_ratio": 0.9974991776393353
+    },
+    "section-field-layout": {
+      "attempts": 4,
+      "success": 4,
+      "page_exact": 4,
+      "ink_dice_padded": 0.7389389046352663,
+      "block_ssim_padded": 0.9370672702789307,
+      "word_recall": 0.9759615384615384,
+      "word_precision": 1.0,
+      "word_order_seq_ratio": 0.9873737373737373
+    },
+    "table-border": {
+      "attempts": 20,
+      "success": 20,
+      "page_exact": 20,
+      "ink_dice_padded": 0.4415501212770737,
+      "block_ssim_padded": 0.9012787997722626,
+      "word_recall": 1.0,
+      "word_precision": 1.0,
+      "word_order_seq_ratio": 1.0
+    },
+    "typography": {
+      "attempts": 14,
+      "success": 14,
+      "page_exact": 14,
+      "ink_dice_padded": 0.7092762965448526,
+      "block_ssim_padded": 0.9682485080089699,
+      "word_recall": 1.0,
+      "word_precision": 1.0,
+      "word_order_seq_ratio": 1.0
+    }
+  }
+}

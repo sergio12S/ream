@@ -851,3 +851,28 @@ fn continuation_before_depends_on_compat_mode() {
         "before=120 (6pt) must be kept for mode<15 and suppressed for mode>=15: depth12={d12} depth15={d15}"
     );
 }
+
+#[test]
+fn endnote_fast_path_preserves_empty_sections_and_prefixed_references() {
+    let styles = StyleTable::default();
+    let section = sect_xml("upperRoman", 7, "", "nextPage");
+    let plain = format!("<w:p><w:pPr>{section}</w:pPr><w:r><w:t>alpha</w:t></w:r></w:p><w:p><w:r><w:t>beta</w:t></w:r></w:p>");
+    let d = full_doc(&plain, &section, &styles);
+    let lookalike = full_doc(
+        &plain.replace("alpha", "endnoteReference"),
+        &section,
+        &styles,
+    );
+    assert_eq!(d.sections.len(), 2);
+    assert_eq!(d.endnote_sec_ids, vec![Vec::<u32>::new(); 2]);
+    assert!(d.endnote_order.is_empty() && d.endnote_marks.is_empty());
+    assert_eq!(d.endnote_sec_ids, lookalike.endnote_sec_ids);
+    assert_eq!(d.endnote_order, lookalike.endnote_order);
+    assert_eq!(d.endnote_marks, lookalike.endnote_marks);
+
+    let actual = r#"<w:p xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:r><x:endnoteReference x:id="9"/></w:r></w:p>"#;
+    let d = full_doc(actual, &section, &styles);
+    assert_eq!(d.endnote_order, vec![9]);
+    assert_eq!(d.endnote_sec_ids, vec![vec![9]]);
+    assert_eq!(d.endnote_marks.get(&9).map(String::as_str), Some("VII"));
+}

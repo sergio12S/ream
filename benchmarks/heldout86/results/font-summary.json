@@ -1,0 +1,56 @@
+{
+  "system_font_files": 258,
+  "user_font_files": 8,
+  "reference_system": "Microsoft 365 Word on Windows; exact build and complete font inventory not published",
+  "same_local_installation_for_both_engines": true,
+  "installed_microsoft_families": [
+    "Cambria",
+    "Calibri",
+    "Arial",
+    "Times New Roman",
+    "Courier New"
+  ],
+  "families_observed_in_pdfs": {
+    "ream": [
+      "Calibri",
+      "Calibri-Bold",
+      "Calibri-BoldItalic",
+      "Calibri-Italic",
+      "Cambria",
+      "Cambria-Bold",
+      "Cambria-BoldItalic",
+      "Cambria-Italic",
+      "CourierNewPSMT",
+      "SegoeUISymbol",
+      "SymbolMT"
+    ],
+    "office2pdf": [
+      "-",
+      "Calibri",
+      "Calibri-Bold",
+      "Calibri-BoldItalic",
+      "Calibri-Italic",
+      "Cambria",
+      "Cambria-Bold",
+      "Cambria-BoldItalic",
+      "Cambria-Italic",
+      "CourierNewPSMT",
+      "DejaVuSansMono",
+      "DejaVuSansMono-Bold"
+    ]
+  },
+  "reference_pdf_families": [
+    "ArialMT",
+    "Calibri",
+    "Calibri-Bold",
+    "Calibri-BoldItalic",
+    "Calibri-Italic",
+    "Cambria",
+    "Cambria-Bold",
+    "Cambria-BoldItalic",
+    "Cambria-Italic",
+    "CourierNewPSMT",
+    "SegoeUISymbol",
+    "SymbolMT"
+  ]
+}

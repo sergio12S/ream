@@ -6,6 +6,197 @@ use crate::font::FontSet;
 use crate::layout::{
     Layout, PageGraphic, ShapeGeometry, DEC_BOLD, DEC_ITALIC, DEC_STRIKE, DEC_UNDERLINE,
 };
+use crate::model::{BorderKind, BorderStroke};
+
+/// Native interpretation of Word's special border motifs. Word's own PDF
+/// exporter uses fixed-size raster masks (and sometimes blank vertical masks).
+/// Use the measured period and outer envelope, not the source raster tiles.
+/// The clipped local CTM handles both axes and opposite border directions.
+fn special_table_edge(
+    cs: &mut String,
+    coords: [f32; 4],
+    stroke: BorderStroke,
+    outward_positive: bool,
+    period: f32,
+) -> bool {
+    let [x1, y1, x2, y2] = coords;
+    let len = (x2 - x1).hypot(y2 - y1);
+    if stroke.is_unsupported_for_length(len) || len <= 0.001 {
+        return false;
+    }
+    let (ux, uy) = ((x2 - x1) / len, (y2 - y1) / len);
+    // Positive local y is outward; choose a physical normal rather than
+    // rotating both opposing sides in the same direction.
+    let normal = if outward_positive { 1.0 } else { -1.0 };
+    let (nx, ny) = if (y2 - y1).abs() < 0.001 {
+        (0.0, normal)
+    } else {
+        (normal, 0.0)
+    };
+    let h = stroke.effective_width();
+    cs.push_str(&format!(
+        "q {:.5} {:.5} {:.5} {:.5} {:.2} {:.2} cm\n0 {:.3} {:.3} {:.3} re W n\n",
+        ux,
+        uy,
+        nx,
+        ny,
+        x1,
+        y1,
+        -h * 0.5,
+        len,
+        h
+    ));
+    let cycles = (len / period).ceil() as usize;
+    match stroke.kind {
+        BorderKind::Wave | BorderKind::DoubleWave => {
+            let lw = 0.375;
+            // Two same-phase contours share the measured double-wave envelope.
+            let (centers, count) = if stroke.kind == BorderKind::DoubleWave {
+                ([1.125, -1.125], 2)
+            } else {
+                ([0.0, 0.0], 1)
+            };
+            let a = 1.3125;
+            cs.push_str(&format!("{:.3} w 1 J 1 j\n", lw));
+            for center in centers.into_iter().take(count) {
+                cs.push_str(&format!("0 {:.3} m\n", center));
+                for i in 0..cycles {
+                    let x = i as f32 * period;
+                    // Two cubic half-waves. Control ordinates 4A/3 give the
+                    // measured peak A at the midpoint of each half-wave.
+                    let a4 = a * 4.0 / 3.0;
+                    cs.push_str(&format!(
+                        "{:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c\n{:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c\n",
+                        x+period/6.,center+a4,x+period/3.,center+a4,x+period/2.,center,
+                        x+period*2./3.,center-a4,x+period*5./6.,center-a4,x+period,center
+                    ));
+                }
+                cs.push_str("S\n");
+            }
+        }
+        BorderKind::DashDotStroked => {
+            // A repeating stroked dash/dot consists of a separated diagonal
+            // and closely spaced diagonal hatching. Match the 5.76pt motif
+            // period and approximately 1.8pt active outer band from Word.
+            cs.push_str("0.360 w 0 J 0 j\n");
+            for i in 0..=cycles {
+                let x = i as f32 * period;
+                for offset in [0.0, 1.44, 2.16, 2.88, 3.60, 4.32] {
+                    let a = x + offset;
+                    cs.push_str(&format!("{:.3} 1.32 m {:.3} -0.12 l\n", a, a - 1.44));
+                }
+            }
+            cs.push_str("S\n");
+        }
+        _ => unreachable!(),
+    }
+    cs.push_str("Q\n");
+    true
+}
+
+// Native vector paint. Every nondefault stroke isolates its colour and dash
+// state so a coloured/dashed edge cannot affect later black rules or text.
+fn table_edge(cs: &mut String, coords: [f32; 4], stroke: BorderStroke, outward_positive: bool) {
+    use BorderKind::*;
+    let [x1, y1, x2, y2] = coords;
+    if stroke.width <= 0.0 {
+        return;
+    }
+    let c = stroke.color;
+    cs.push_str(&format!(
+        "q {:.3} {:.3} {:.3} RG\n",
+        ((c >> 16) & 255) as f32 / 255.0,
+        ((c >> 8) & 255) as f32 / 255.0,
+        (c & 255) as f32 / 255.0
+    ));
+    if let Some(period) = stroke.special_period() {
+        if special_table_edge(cs, coords, stroke, outward_positive, period) {
+            cs.push_str("Q\n");
+            return;
+        }
+    }
+    let w = stroke.width;
+    let (dash, n) = match stroke.kind {
+        Dashed => ([3., 1., 0., 0., 0., 0.], 2),
+        Dotted => ([1., 1., 0., 0., 0., 0.], 2),
+        DotDash => ([3., 1., 1., 1., 0., 0.], 4),
+        DotDotDash => ([3., 1., 1., 1., 1., 1.], 6),
+        DashSmallGap => ([4., 1., 0., 0., 0., 0.], 2),
+        _ => ([0.; 6], 0),
+    };
+    if n > 0 {
+        cs.push('[');
+        for d in &dash[..n] {
+            cs.push_str(&format!("{:.2} ", d * w));
+        }
+        cs.push_str("] 0 d\n");
+    }
+    let (bands, count) = stroke.bands();
+    let total: f32 = bands[..count].iter().sum();
+    let mut cursor = total * 0.5;
+    let sign = if outward_positive { 1.0 } else { -1.0 };
+    for (i, band) in bands[..count].iter().copied().enumerate() {
+        if i % 2 == 0 && band > 0.0 {
+            let offset = (cursor - band * 0.5) * sign;
+            let (dx, dy) = if (y1 - y2).abs() < 0.001 {
+                (0.0, offset)
+            } else {
+                (offset, 0.0)
+            };
+            cs.push_str(&format!(
+                "{:.2} w {:.2} {:.2} m {:.2} {:.2} l S\n",
+                band,
+                x1 + dx,
+                y1 + dy,
+                x2 + dx,
+                y2 + dy
+            ));
+        }
+        cursor -= band;
+    }
+    cs.push_str("Q\n");
+}
+
+/// A subset glyph may appear with more than one semantic character (for
+/// example, OpenType MATH braces and parentheses share assembly pieces).
+/// Keep the embedded glyph IDs unchanged, allocate additional PDF CIDs
+/// only for actual conflicts, and write a CIDToGIDMap for that font.
+struct CidAliases {
+    next: u32,
+    by_pair: BTreeMap<(u16, char), u16>,
+}
+impl CidAliases {
+    fn new(max_gid: u16) -> Self {
+        Self {
+            next: u32::from(max_gid) + 1,
+            by_pair: BTreeMap::new(),
+        }
+    }
+    fn allocate(&mut self, gid: u16, ch: char) -> Option<u16> {
+        if let Some(cid) = self.by_pair.get(&(gid, ch)) {
+            return Some(*cid);
+        }
+        let cid = u16::try_from(self.next).ok()?;
+        self.next += 1;
+        self.by_pair.insert((gid, ch), cid);
+        Some(cid)
+    }
+    fn resolve(&self, gid: u16, ch: char) -> u16 {
+        self.by_pair.get(&(gid, ch)).copied().unwrap_or(gid)
+    }
+    fn mapping(&self) -> Vec<u8> {
+        // The CID is a two-byte code; at most 65536 entries are allowed.
+        let mut map = Vec::with_capacity(self.next as usize * 2);
+        for cid in 0..self.next {
+            map.extend_from_slice(&(cid as u16).to_be_bytes());
+        }
+        for (&(gid, _), &cid) in &self.by_pair {
+            let i = usize::from(cid) * 2;
+            map[i..i + 2].copy_from_slice(&gid.to_be_bytes());
+        }
+        map
+    }
+}
 
 struct Writer {
     buf: Vec<u8>,
@@ -70,7 +261,21 @@ fn utf16_hex(c: char) -> String {
 /// Subset data and glyph renumbering for one font, indexed like `FontSet` slots.
 pub type Subset = (Vec<u8>, BTreeMap<u16, u16>);
 
+/// Per-document cap on accumulated uncompressed vector form streams.
+/// Reject before retaining a payload; the regular skipped-image counter
+/// reports every placement with no XObject, including strict-mode failure.
+const MAX_VECTOR_STREAM_BYTES: usize = 64 * 1024 * 1024;
+fn reserve_vector_stream(total: &mut usize, bytes: usize) -> bool {
+    if bytes > MAX_VECTOR_STREAM_BYTES.saturating_sub(*total) {
+        return false;
+    }
+    *total += bytes;
+    true
+}
+
 enum Payload {
+    /// Native vector content in the same unit-square space as image XObjects.
+    Vector { stream: Vec<u8>, resources: String },
     /// JPEG embeds as DCTDecode without decoding.
     Jpeg {
         w: u32,
@@ -106,7 +311,7 @@ fn page_annots(
     anchors: &[(Box<str>, u32)],
 ) -> Vec<Annot> {
     let mut out = Vec::new();
-    for line in &page.lines {
+    for line in page.all_lines() {
         let mut i = 0;
         let g = &line.glyphs;
         while i < g.len() {
@@ -166,6 +371,62 @@ fn graphic_path(
     round_radius: f32,
 ) -> String {
     const K: f32 = 0.5522848;
+    if geometry == ShapeGeometry::RightArrow {
+        let neck = x + w - w.min(h) * 0.5;
+        let points = [
+            (x, y + h * 0.25),
+            (neck, y + h * 0.25),
+            (neck, y),
+            (x + w, y + h * 0.5),
+            (neck, y + h),
+            (neck, y + h * 0.75),
+            (x, y + h * 0.75),
+        ];
+        let mut path = String::new();
+        for (i, (px, py)) in points.iter().enumerate() {
+            path.push_str(&format!(
+                "{px:.2} {py:.2} {} ",
+                if i == 0 { "m" } else { "l" }
+            ));
+        }
+        path.push_str("h\n");
+        return path;
+    }
+    if geometry == ShapeGeometry::Star5 {
+        let points: Vec<(f32, f32)> = (0..10)
+            .map(|i| {
+                let a = (i as f32) * std::f32::consts::PI / 5.;
+                let rad = if i % 2 == 0 { 1. } else { 0.381966 };
+                (a.sin() * rad, a.cos() * rad)
+            })
+            .collect();
+        let xmin = points.iter().map(|p| p.0).fold(f32::INFINITY, f32::min);
+        let xmax = points.iter().map(|p| p.0).fold(f32::NEG_INFINITY, f32::max);
+        let ymin = points.iter().map(|p| p.1).fold(f32::INFINITY, f32::min);
+        let ymax = points.iter().map(|p| p.1).fold(f32::NEG_INFINITY, f32::max);
+        let mut path = String::new();
+        for (i, (px, py)) in points.iter().enumerate() {
+            let px = x + w * (px - xmin) / (xmax - xmin);
+            let py = y + h * (py - ymin) / (ymax - ymin);
+            path.push_str(&format!(
+                "{px:.2} {py:.2} {} ",
+                if i == 0 { "m" } else { "l" }
+            ));
+        }
+        path.push_str("h\n");
+        return path;
+    }
+    if geometry == ShapeGeometry::Triangle {
+        return format!(
+            "{:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l h\n",
+            x,
+            y,
+            x + w,
+            y,
+            x + w / 2.0,
+            y + h
+        );
+    }
     if geometry == ShapeGeometry::Rect {
         return format!("{:.2} {:.2} {:.2} {:.2} re\n", x, y, w, h);
     }
@@ -271,6 +532,17 @@ pub fn write_pdf(
     media: &[crate::image::Media],
     out: &Path,
 ) -> std::io::Result<usize> {
+    write_pdf_report(layout, set, subsets, media, out).map(|(bytes, _)| bytes)
+}
+
+/// Report failed image placements alongside bytes written; callers can distinguish partial output.
+pub(crate) fn write_pdf_report(
+    layout: &Layout,
+    set: &FontSet,
+    subsets: &[Subset],
+    media: &[crate::image::Media],
+    out: &Path,
+) -> std::io::Result<(usize, usize)> {
     let n_pages = layout.pages.len();
     let n_slots = subsets.len();
     let annots: Vec<Vec<Annot>> = layout
@@ -288,17 +560,50 @@ pub fn write_pdf(
 
     let mut widths: Vec<BTreeMap<u16, i32>> = vec![BTreeMap::new(); n_slots];
     let mut to_unicode: Vec<BTreeMap<u16, char>> = vec![BTreeMap::new(); n_slots];
+    let mut aliases: Vec<CidAliases> = subsets
+        .iter()
+        .map(|s| CidAliases::new(s.1.values().copied().max().unwrap_or(0)))
+        .collect();
+    let mut math_gids: Vec<std::collections::BTreeSet<u16>> = (0..n_slots)
+        .map(|_| std::collections::BTreeSet::new())
+        .collect();
+    let mut requested = vec![false; set.len()];
+    let mut invalid_slot = false;
+    let mut cid_overflow = false;
     let mut record = |g: &crate::layout::Glyph| {
-        let k = g.slot as usize;
-        if k >= subsets.len() {
+        if g.dec & (crate::layout::MATH_RULE | crate::layout::MATH_EXTENT) != 0 {
             return;
         }
+        let k = g.slot as usize;
+        if k >= requested.len() || k >= subsets.len() {
+            invalid_slot = true;
+            return;
+        }
+        requested[k] = true;
         let map = &subsets[k].1;
         let new = match map.get(&g.gid) {
             Some(v) => *v,
             None => return,
         };
-        if !widths[k].contains_key(&new) {
+        let is_math = g.dec & crate::layout::MATH_GLYPH != 0;
+        let math_conflict = is_math || math_gids[k].contains(&new);
+        if is_math {
+            math_gids[k].insert(new);
+        }
+        // Scope new aliases to occurrences involving a math glyph. Normal
+        // fonts without math semantic conflicts retain identical PDF bytes.
+        let cid = if math_conflict && to_unicode[k].get(&new).is_some_and(|c| *c != g.ch) {
+            match aliases[k].allocate(new, g.ch) {
+                Some(cid) => cid,
+                None => {
+                    cid_overflow = true;
+                    return;
+                }
+            }
+        } else {
+            new
+        };
+        if !widths[k].contains_key(&cid) {
             let upem = match set.face(k) {
                 Some(f) => f.units_per_em() as f32,
                 None => 1000.0,
@@ -310,12 +615,12 @@ pub fn write_pdf(
                 }
                 None => 0.0,
             };
-            widths[k].insert(new, w.round() as i32);
+            widths[k].insert(cid, w.round() as i32);
         }
-        to_unicode[k].entry(new).or_insert(g.ch);
+        to_unicode[k].entry(cid).or_insert(g.ch);
     };
     for page in &layout.pages {
-        for line in &page.lines {
+        for line in page.all_lines() {
             for g in &line.glyphs {
                 record(g);
             }
@@ -327,6 +632,42 @@ pub fn write_pdf(
         }
     }
     drop(record);
+    if cid_overflow {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "math semantic CID capacity exceeded",
+        ));
+    }
+    if invalid_slot {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "invalid font slot",
+        ));
+    }
+    // The public PDF writer also checks requested glyph faces, even when a
+    // supplied subset omits their glyph mapping. Do not bypass the renderer's
+    // embedding restrictions by constructing a raw Subset manually.
+    for (k, used) in requested.into_iter().enumerate() {
+        if !used {
+            continue;
+        }
+        let face = set.face(k).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "missing used font face")
+        })?;
+        if let Some(raw) = crate::subset::embedding_metadata(&face)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::PermissionDenied, e))?
+        {
+            let embedded = ttf_parser::Face::parse(&subsets[k].0, 0)
+                .ok()
+                .and_then(|f| f.raw_face().table(ttf_parser::Tag::from_bytes(b"OS/2")));
+            if embedded != Some(raw) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "subset lost source font embedding metadata",
+                ));
+            }
+        }
+    }
 
     let mut w = Writer::new();
 
@@ -353,16 +694,56 @@ pub fn write_pdf(
     // Image objects follow all font objects; only page-referenced media gets an object number.
     let mut used: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
     for p in &layout.pages {
-        for im in &p.images {
+        for im in p.all_images() {
             used.insert(im.id);
         }
     }
     let mut img_obj: BTreeMap<usize, usize> = BTreeMap::new();
     let mut payload: BTreeMap<usize, Payload> = BTreeMap::new();
     let mut next_obj = first_font + n_slots * 5;
+    let alias_obj: Vec<Option<usize>> = aliases
+        .iter()
+        .map(|a| {
+            if a.by_pair.is_empty() {
+                None
+            } else {
+                let id = next_obj;
+                next_obj += 1;
+                Some(id)
+            }
+        })
+        .collect();
+    let mut vector_bytes = 0usize;
     for id in used {
         let Some(m) = media.get(id) else { continue };
         match m.kind {
+            crate::image::Kind::Chart | crate::image::Kind::Shape => continue,
+            crate::image::Kind::Svg | crate::image::Kind::Emf | crate::image::Kind::Wmf => {
+                let form = match m.kind {
+                    crate::image::Kind::Svg => {
+                        crate::image::svg_form(&m.bytes).map(|f| (f.stream, f.resources))
+                    }
+                    crate::image::Kind::Emf => {
+                        crate::image::emf_form(&m.bytes).map(|s| (s, String::new()))
+                    }
+                    crate::image::Kind::Wmf => {
+                        crate::image::wmf_form(&m.bytes).map(|s| (s, String::new()))
+                    }
+                    _ => unreachable!(),
+                };
+                let Some((stream, resources)) = form else {
+                    continue;
+                };
+                let Some(size) = stream.len().checked_add(resources.len()) else {
+                    continue;
+                };
+                if !reserve_vector_stream(&mut vector_bytes, size) {
+                    continue;
+                }
+                img_obj.insert(id, next_obj);
+                next_obj += 1;
+                payload.insert(id, Payload::Vector { stream, resources });
+            }
             crate::image::Kind::Jpeg => {
                 let Some((w, h, c)) = crate::image::jpeg_info(&m.bytes) else {
                     continue;
@@ -382,8 +763,13 @@ pub fn write_pdf(
                     },
                 );
             }
-            crate::image::Kind::Png => {
-                let Some(d) = crate::image::png_decode(&m.bytes) else {
+            crate::image::Kind::Png | crate::image::Kind::Gif => {
+                let decoded = match m.kind {
+                    crate::image::Kind::Png => crate::image::png_decode(&m.bytes),
+                    crate::image::Kind::Gif => crate::image::gif_decode(&m.bytes),
+                    _ => unreachable!(),
+                };
+                let Some(d) = decoded else {
                     continue;
                 };
                 let (rgb, alpha) = if d.channels == 4 {
@@ -425,7 +811,7 @@ pub fn write_pdf(
     let mut gs_obj: BTreeMap<u32, usize> = BTreeMap::new();
     for page in &layout.pages {
         let mut alphas: Vec<f32> = page.marks.iter().map(|m| m.alpha).collect();
-        for g in &page.graphics {
+        for g in page.all_graphics() {
             match g {
                 PageGraphic::Rect { fill, stroke, .. } => {
                     if let Some((_, a)) = fill {
@@ -435,7 +821,10 @@ pub fn write_pdf(
                         alphas.push(*a);
                     }
                 }
-                PageGraphic::Line { alpha, .. } => alphas.push(*alpha),
+                PageGraphic::Line { alpha, .. } | PageGraphic::Path { alpha, .. } => {
+                    alphas.push(*alpha)
+                }
+                PageGraphic::TableEdge { .. } => {}
             }
         }
         for a in alphas {
@@ -452,7 +841,7 @@ pub fn write_pdf(
     for (i, page) in layout.pages.iter().enumerate() {
         let mut xres = String::new();
         let mut seen = std::collections::BTreeSet::new();
-        for im in &page.images {
+        for im in page.all_images() {
             if let Some(&obj) = img_obj.get(&im.id) {
                 if seen.insert(im.id) {
                     xres.push_str(&format!("/Im{} {} 0 R ", im.id, obj));
@@ -467,7 +856,7 @@ pub fn write_pdf(
         let mut gs_res = String::new();
         let mut seen_gs = std::collections::BTreeSet::new();
         let mut want_gs: Vec<f32> = page.marks.iter().map(|m| m.alpha).collect();
-        for g in &page.graphics {
+        for g in page.all_graphics() {
             match g {
                 PageGraphic::Rect { fill, stroke, .. } => {
                     if let Some((_, a)) = fill {
@@ -477,7 +866,10 @@ pub fn write_pdf(
                         want_gs.push(*a);
                     }
                 }
-                PageGraphic::Line { alpha, .. } => want_gs.push(*alpha),
+                PageGraphic::Line { alpha, .. } | PageGraphic::Path { alpha, .. } => {
+                    want_gs.push(*alpha)
+                }
+                PageGraphic::TableEdge { .. } => {}
             }
         }
         for alpha in want_gs {
@@ -517,9 +909,25 @@ pub fn write_pdf(
         ));
         w.end();
         let mut cs = String::new();
-        for im in &page.images {
+        let push_fill_stroke = |cs: &mut String, col: u32| {
+            if col == 0 {
+                cs.push_str("0 g 0 G\n");
+            } else {
+                let (rr, gg, bb) = ((col >> 16) & 0xff, (col >> 8) & 0xff, col & 0xff);
+                cs.push_str(&format!(
+                    "{:.3} {:.3} {:.3} rg {:.3} {:.3} {:.3} RG\n",
+                    rr as f32 / 255.0,
+                    gg as f32 / 255.0,
+                    bb as f32 / 255.0,
+                    rr as f32 / 255.0,
+                    gg as f32 / 255.0,
+                    bb as f32 / 255.0
+                ));
+            }
+        };
+        let paint_image = |cs: &mut String, im: &crate::layout::PlacedImage| {
             if !img_obj.contains_key(&im.id) {
-                continue;
+                return;
             }
             let px = page.setup.margin_left + im.x;
             let py = im.y;
@@ -532,7 +940,7 @@ pub fn write_pdf(
                     "q {:.2} 0 0 {:.2} {:.2} {:.2} cm /Im{} Do Q\n",
                     w, h, px, py, im.id
                 ));
-                continue;
+                return;
             }
             cs.push_str("q\n");
             if rotated {
@@ -565,13 +973,352 @@ pub fn write_pdf(
                 ));
             }
             cs.push_str("Q\n");
+        };
+        let paint_graphic = |cs: &mut String, g: &PageGraphic| match g {
+            PageGraphic::Rect {
+                x,
+                y,
+                w: rw,
+                h: rh,
+                geometry,
+                round_radius,
+                rotation,
+                fill,
+                stroke,
+            } => {
+                let tf = if rotation.abs() > 0.0001 {
+                    let (sr, cr) = rotation.to_radians().sin_cos();
+                    let (a, b, c, d) = (cr, -sr, sr, cr);
+                    let cx = x + rw * 0.5;
+                    let cy = y + rh * 0.5;
+                    let e = cx - a * cx - c * cy;
+                    let f = cy - b * cx - d * cy;
+                    format!("{:.5} {:.5} {:.5} {:.5} {:.2} {:.2} cm\n", a, b, c, d, e, f)
+                } else {
+                    String::new()
+                };
+                if let Some((col, alpha)) = fill {
+                    let (rr, gg, bb) = (
+                        ((col >> 16) & 0xff) as f32 / 255.0,
+                        ((col >> 8) & 0xff) as f32 / 255.0,
+                        (col & 0xff) as f32 / 255.0,
+                    );
+                    cs.push_str("q\n");
+                    if *alpha < 0.999 {
+                        cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
+                    }
+                    cs.push_str(&format!(
+                        "{:.3} {:.3} {:.3} rg\n{}{}f\nQ\n",
+                        rr,
+                        gg,
+                        bb,
+                        tf,
+                        graphic_path(*geometry, *x, *y, *rw, *rh, *round_radius)
+                    ));
+                }
+                if let Some((col, alpha, lw)) = stroke {
+                    let (rr, gg, bb) = (
+                        ((col >> 16) & 0xff) as f32 / 255.0,
+                        ((col >> 8) & 0xff) as f32 / 255.0,
+                        (col & 0xff) as f32 / 255.0,
+                    );
+                    cs.push_str("q\n");
+                    if *alpha < 0.999 {
+                        cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
+                    }
+                    cs.push_str(&format!(
+                        "{:.3} {:.3} {:.3} RG\n{:.2} w\n{}{}S\nQ\n",
+                        rr,
+                        gg,
+                        bb,
+                        lw,
+                        tf,
+                        graphic_path(*geometry, *x, *y, *rw, *rh, *round_radius)
+                    ));
+                }
+            }
+            PageGraphic::Path {
+                commands,
+                fill,
+                stroke,
+                alpha,
+            } => {
+                use crate::layout::PathCommand;
+                cs.push_str("q\n");
+                if *alpha < 0.999 {
+                    cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
+                }
+                if let Some(c) = fill {
+                    push_fill_stroke(cs, *c);
+                }
+                if let Some((c, w)) = stroke {
+                    let (r, g, b) = (
+                        ((c >> 16) & 255) as f32 / 255.,
+                        ((c >> 8) & 255) as f32 / 255.,
+                        (c & 255) as f32 / 255.,
+                    );
+                    cs.push_str(&format!("{r:.3} {g:.3} {b:.3} RG {w:.2} w 1 j 1 J\n"));
+                }
+                for cmd in commands {
+                    match cmd {
+                        PathCommand::Move(x, y) => cs.push_str(&format!("{x:.2} {y:.2} m\n")),
+                        PathCommand::Line(x, y) => cs.push_str(&format!("{x:.2} {y:.2} l\n")),
+                        PathCommand::Cubic(x1, y1, x2, y2, x3, y3) => cs.push_str(&format!(
+                            "{x1:.2} {y1:.2} {x2:.2} {y2:.2} {x3:.2} {y3:.2} c\n"
+                        )),
+                        PathCommand::Close => cs.push_str("h\n"),
+                    }
+                }
+                cs.push_str(match (fill, stroke) {
+                    (Some(_), Some(_)) => "B\n",
+                    (Some(_), None) => "f\n",
+                    (None, Some(_)) => "S\n",
+                    _ => "n\n",
+                });
+                cs.push_str("Q\n");
+            }
+            PageGraphic::TableEdge {
+                x1,
+                y1,
+                x2,
+                y2,
+                stroke,
+                outward_positive,
+            } => {
+                table_edge(cs, [*x1, *y1, *x2, *y2], *stroke, *outward_positive);
+            }
+            PageGraphic::Line {
+                x1,
+                y1,
+                x2,
+                y2,
+                color,
+                alpha,
+                width,
+            } => {
+                let (rr, gg, bb) = (
+                    ((color >> 16) & 0xff) as f32 / 255.0,
+                    ((color >> 8) & 0xff) as f32 / 255.0,
+                    (color & 0xff) as f32 / 255.0,
+                );
+                cs.push_str("q\n");
+                if *alpha < 0.999 {
+                    cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
+                }
+                cs.push_str(&format!(
+                    "{:.3} {:.3} {:.3} RG\n{:.2} w {:.2} {:.2} m {:.2} {:.2} l S\nQ\n",
+                    rr, gg, bb, width, x1, y1, x2, y2
+                ));
+            }
+        };
+        let paint_lines = |cs: &mut String, lines: &[crate::layout::Line]| {
+            let mut decos: Vec<(f32, f32, f32, f32, f32, u32)> = Vec::new();
+            let mut cur_color = 0u32;
+            // Paint highlight bands before any text, using the final justified positions
+            // and the actual line-box height, not the individual glyph's font size.
+            for line in lines {
+                let Some([top, bottom]) = line.box_offsets else {
+                    continue;
+                };
+                let mut i = 0;
+                while i < line.glyphs.len() {
+                    let g = &line.glyphs[i];
+                    let Some(color) = g.highlight else {
+                        i += 1;
+                        continue;
+                    };
+                    let left = g.x;
+                    let mut right = g.x + g.adv;
+                    i += 1;
+                    while i < line.glyphs.len() {
+                        let next = &line.glyphs[i];
+                        if next.highlight != Some(color) {
+                            break;
+                        }
+                        right = right.max(next.x + next.adv);
+                        i += 1;
+                    }
+                    if right > left && top > bottom {
+                        let r = ((color >> 16) & 255) as f32 / 255.;
+                        let g = ((color >> 8) & 255) as f32 / 255.;
+                        let b = (color & 255) as f32 / 255.;
+                        cs.push_str("q ");
+                        if r == g && g == b {
+                            // Word writes neutral highlights using PDF DeviceGray.
+                            cs.push_str(&format!("{:.3} g ", r));
+                        } else {
+                            cs.push_str(&format!("{:.3} {:.3} {:.3} rg ", r, g, b));
+                        }
+                        cs.push_str(&format!(
+                            "{:.2} {:.2} {:.2} {:.2} re f Q\n",
+                            page.setup.margin_left + left,
+                            line.baseline + bottom,
+                            right - left,
+                            top - bottom
+                        ));
+                    }
+                }
+            }
+            cs.push_str("BT\n");
+            for line in lines {
+                if line.glyphs.is_empty() {
+                    continue;
+                }
+                let mut i = 0;
+                let g = &line.glyphs;
+                while i < g.len() {
+                    let size = g[i].size;
+                    let dec = g[i].dec;
+                    let slot = g[i].slot;
+                    let rise = g[i].rise;
+                    let col = g[i].color.unwrap_or(0);
+                    let start = i;
+                    while i < g.len()
+                        && g[i].size == size
+                        && g[i].dec == dec
+                        && g[i].slot == slot
+                        && g[i].rise == rise
+                        && g[i].color.unwrap_or(0) == col
+                    {
+                        i += 1;
+                    }
+                    let seg = &g[start..i];
+                    if dec & crate::layout::MATH_EXTENT != 0 {
+                        continue;
+                    }
+                    if dec & crate::layout::MATH_RULE != 0 {
+                        for gl in seg {
+                            let x = page.setup.margin_left + gl.x;
+                            let y = line.baseline + gl.rise;
+                            let dy = if gl.gid == crate::layout::MATH_SEGMENT_GID {
+                                gl.pos_rise
+                            } else {
+                                0.
+                            };
+                            decos.push((x, y, x + gl.adv, y + dy, gl.size, col));
+                        }
+                        continue;
+                    }
+                    let map = match subsets.get(slot as usize) {
+                        Some(s) => &s.1,
+                        None => continue,
+                    };
+                    let wk = &widths[slot as usize];
+                    let mut tj = String::from("[");
+                    let mut prev: Option<(f32, f32)> = None;
+                    let mut n = 0;
+                    for gl in seg {
+                        let Some(&gid) = map.get(&gl.gid) else {
+                            continue;
+                        };
+                        let gid = aliases[slot as usize].resolve(gid, gl.ch);
+                        if let Some((px, padv)) = prev {
+                            // TJ offsets absorb the gap between layout position and cumulative advance; tab jumps ride on this.
+                            let adj = -(gl.x - (px + padv)) * 1000.0 / size;
+                            if adj.abs() >= 0.5 {
+                                tj.push_str(&format!("{:.1} ", adj));
+                            }
+                        }
+                        tj.push_str(&format!("<{:04X}> ", gid));
+                        let adv = wk.get(&gid).copied().unwrap_or(0) as f32 / 1000.0 * size;
+                        prev = Some((gl.x, adv));
+                        n += 1;
+                    }
+                    if n == 0 {
+                        continue;
+                    }
+                    if col != cur_color {
+                        push_fill_stroke(cs, col);
+                        cur_color = col;
+                    }
+                    tj.push_str("] TJ\n");
+                    let bold = dec & DEC_BOLD != 0;
+                    let shear = if dec & DEC_ITALIC != 0 { 0.21 } else { 0.0 };
+                    let x0 = page.setup.margin_left + seg[0].x;
+                    let baseline = line.baseline + rise;
+                    cs.push_str(&format!("/F{} {:.2} Tf\n", slot + 1, size));
+                    cs.push_str(&format!("{} Tr\n", if bold { 2 } else { 0 }));
+                    if bold {
+                        cs.push_str(&format!("{:.4} w\n", (size / 35.0).max(0.2)));
+                    }
+                    cs.push_str(&format!(
+                        "1 0 {:.3} 1 {:.2} {:.2} Tm\n{}",
+                        shear, x0, baseline, tj
+                    ));
+                    let tail = &seg[seg.len() - 1];
+                    let x1 = page.setup.margin_left + tail.x + tail.adv;
+                    let lw = (size * 0.06).max(0.4);
+                    if dec & DEC_UNDERLINE != 0 {
+                        let y = baseline - size * 0.13;
+                        decos.push((x0, y, x1, y, lw, col));
+                    }
+                    if dec & DEC_STRIKE != 0 {
+                        let y = baseline + size * 0.26;
+                        decos.push((x0, y, x1, y, lw, col));
+                    }
+                }
+            }
+            cs.push_str("0 Tr\nET\n");
+            if !decos.is_empty() {
+                cs.push_str("q 0 G\n");
+                let mut dcol = 0u32;
+                for (x0, y0, x1, y1, lw, col) in &decos {
+                    if *col != dcol {
+                        if *col == 0 {
+                            cs.push_str("0 G\n");
+                        } else {
+                            let (rr, gg, bb) =
+                                ((*col >> 16) & 0xff, (*col >> 8) & 0xff, *col & 0xff);
+                            cs.push_str(&format!(
+                                "{:.3} {:.3} {:.3} RG\n",
+                                rr as f32 / 255.0,
+                                gg as f32 / 255.0,
+                                bb as f32 / 255.0
+                            ));
+                        }
+                        dcol = *col;
+                    }
+                    cs.push_str(&format!(
+                        "{:.2} w {:.2} {:.2} m {:.2} {:.2} l S\n",
+                        lw, x0, y0, x1, y1
+                    ));
+                }
+                cs.push_str("Q\n");
+            }
+        };
+        let paint_layer = |cs: &mut String, layer: &crate::layout::ShapeLayer| {
+            cs.push_str("q\n0 g 0 G\n");
+            for g in &layer.graphics {
+                paint_graphic(cs, g);
+            }
+            for im in &layer.images {
+                paint_image(cs, im);
+            }
+            if !layer.lines.is_empty() {
+                paint_lines(cs, &layer.lines);
+            }
+            cs.push_str("Q\n");
+        };
+        for layer in page.shape_layers.iter().filter(|l| l.behind) {
+            paint_layer(&mut cs, layer);
         }
-        // Shading fills first and borders stroke after; both sit under the text.
+        // Table/cell background fills sit behind placed images and text.
         if page.rects.iter().any(|r| r.fill.is_some()) {
             cs.push_str("q\n");
             for r in &page.rects {
                 if let Some(c) = r.fill {
                     let (rr, gg, bb) = ((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
+                    if r.paragraph_band && rr == gg && gg == bb {
+                        cs.push_str(&format!(
+                            "{:.3} g {:.2} {:.2} {:.2} {:.2} re f\n",
+                            rr as f32 / 255.0,
+                            page.setup.margin_left + r.x,
+                            r.y,
+                            r.w,
+                            r.h
+                        ));
+                        continue;
+                    }
                     cs.push_str(&format!(
                         "{:.3} {:.3} {:.3} rg {:.2} {:.2} {:.2} {:.2} re f\n",
                         rr as f32 / 255.0,
@@ -586,6 +1333,9 @@ pub fn write_pdf(
             }
             cs.push_str("Q\n");
         }
+        for im in &page.images {
+            paint_image(&mut cs, im);
+        }
         if page.rects.iter().any(|r| r.lw > 0.0) {
             cs.push_str("q 0 G\n");
             for r in &page.rects {
@@ -593,7 +1343,14 @@ pub fn write_pdf(
                     continue;
                 }
                 let x = page.setup.margin_left + r.x;
-                if r.h == 0.0 || r.w == 0.0 {
+                if let Some((stroke, outward_positive)) = r.border_paint {
+                    table_edge(
+                        &mut cs,
+                        [x, r.y, x + r.w, r.y + r.h],
+                        stroke,
+                        outward_positive,
+                    );
+                } else if r.h == 0.0 || r.w == 0.0 {
                     cs.push_str(&format!(
                         "{:.2} w {:.2} {:.2} m {:.2} {:.2} l S\n",
                         r.lw,
@@ -611,112 +1368,8 @@ pub fn write_pdf(
             }
             cs.push_str("Q\n");
         }
-        let push_fill_stroke = |cs: &mut String, col: u32| {
-            if col == 0 {
-                cs.push_str("0 g 0 G\n");
-            } else {
-                let (rr, gg, bb) = ((col >> 16) & 0xff, (col >> 8) & 0xff, col & 0xff);
-                cs.push_str(&format!(
-                    "{:.3} {:.3} {:.3} rg {:.3} {:.3} {:.3} RG\n",
-                    rr as f32 / 255.0,
-                    gg as f32 / 255.0,
-                    bb as f32 / 255.0,
-                    rr as f32 / 255.0,
-                    gg as f32 / 255.0,
-                    bb as f32 / 255.0
-                ));
-            }
-        };
-        let mut decos: Vec<(f32, f32, f32, f32, u32)> = Vec::new();
-        // Floating header/footer rectangles and rules sit above background fills, below text.
         for g in &page.graphics {
-            match g {
-                PageGraphic::Rect {
-                    x,
-                    y,
-                    w: rw,
-                    h: rh,
-                    geometry,
-                    round_radius,
-                    rotation,
-                    fill,
-                    stroke,
-                } => {
-                    let tf = if rotation.abs() > 0.0001 {
-                        let (sr, cr) = rotation.to_radians().sin_cos();
-                        let (a, b, c, d) = (cr, -sr, sr, cr);
-                        let cx = x + rw * 0.5;
-                        let cy = y + rh * 0.5;
-                        let e = cx - a * cx - c * cy;
-                        let f = cy - b * cx - d * cy;
-                        format!("{:.5} {:.5} {:.5} {:.5} {:.2} {:.2} cm\n", a, b, c, d, e, f)
-                    } else {
-                        String::new()
-                    };
-                    if let Some((col, alpha)) = fill {
-                        let (rr, gg, bb) = (
-                            ((col >> 16) & 0xff) as f32 / 255.0,
-                            ((col >> 8) & 0xff) as f32 / 255.0,
-                            (col & 0xff) as f32 / 255.0,
-                        );
-                        cs.push_str("q\n");
-                        if *alpha < 0.999 {
-                            cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
-                        }
-                        cs.push_str(&format!(
-                            "{:.3} {:.3} {:.3} rg\n{}{}f\nQ\n",
-                            rr,
-                            gg,
-                            bb,
-                            tf,
-                            graphic_path(*geometry, *x, *y, *rw, *rh, *round_radius)
-                        ));
-                    }
-                    if let Some((col, alpha, lw)) = stroke {
-                        let (rr, gg, bb) = (
-                            ((col >> 16) & 0xff) as f32 / 255.0,
-                            ((col >> 8) & 0xff) as f32 / 255.0,
-                            (col & 0xff) as f32 / 255.0,
-                        );
-                        cs.push_str("q\n");
-                        if *alpha < 0.999 {
-                            cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
-                        }
-                        cs.push_str(&format!(
-                            "{:.3} {:.3} {:.3} RG\n{:.2} w\n{}{}S\nQ\n",
-                            rr,
-                            gg,
-                            bb,
-                            lw,
-                            tf,
-                            graphic_path(*geometry, *x, *y, *rw, *rh, *round_radius)
-                        ));
-                    }
-                }
-                PageGraphic::Line {
-                    x1,
-                    y1,
-                    x2,
-                    y2,
-                    color,
-                    alpha,
-                    width,
-                } => {
-                    let (rr, gg, bb) = (
-                        ((color >> 16) & 0xff) as f32 / 255.0,
-                        ((color >> 8) & 0xff) as f32 / 255.0,
-                        (color & 0xff) as f32 / 255.0,
-                    );
-                    cs.push_str("q\n");
-                    if *alpha < 0.999 {
-                        cs.push_str(&format!("/GS{} gs\n", alpha_key(*alpha)));
-                    }
-                    cs.push_str(&format!(
-                        "{:.3} {:.3} {:.3} RG\n{:.2} w {:.2} {:.2} m {:.2} {:.2} l S\nQ\n",
-                        rr, gg, bb, width, x1, y1, x2, y2
-                    ));
-                }
-            }
+            paint_graphic(&mut cs, g);
         }
         // Text watermarks sit behind the page text, rotated and horizontally fitted to their shape.
         for mark in &page.marks {
@@ -754,6 +1407,7 @@ pub fn write_pdf(
                     let Some(&gid) = map.get(&gl.gid) else {
                         continue;
                     };
+                    let gid = aliases[slot as usize].resolve(gid, gl.ch);
                     if let Some((px, padv)) = prev {
                         let adj = -(gl.x - (px + padv)) * 1000.0 / mark.size;
                         if adj.abs() >= 0.5 {
@@ -796,112 +1450,9 @@ pub fn write_pdf(
             }
             cs.push_str("0 Tr\nET\nQ\n");
         }
-        let mut cur_color = 0u32;
-        cs.push_str("BT\n");
-        for line in &page.lines {
-            if line.glyphs.is_empty() {
-                continue;
-            }
-            let mut i = 0;
-            let g = &line.glyphs;
-            while i < g.len() {
-                let size = g[i].size;
-                let dec = g[i].dec;
-                let slot = g[i].slot;
-                let rise = g[i].rise;
-                let col = g[i].color.unwrap_or(0);
-                let start = i;
-                while i < g.len()
-                    && g[i].size == size
-                    && g[i].dec == dec
-                    && g[i].slot == slot
-                    && g[i].rise == rise
-                    && g[i].color.unwrap_or(0) == col
-                {
-                    i += 1;
-                }
-                let seg = &g[start..i];
-                let map = match subsets.get(slot as usize) {
-                    Some(s) => &s.1,
-                    None => continue,
-                };
-                let wk = &widths[slot as usize];
-                let mut tj = String::from("[");
-                let mut prev: Option<(f32, f32)> = None;
-                let mut n = 0;
-                for gl in seg {
-                    let Some(&gid) = map.get(&gl.gid) else {
-                        continue;
-                    };
-                    if let Some((px, padv)) = prev {
-                        // TJ offsets absorb the gap between layout position and cumulative advance; tab jumps ride on this.
-                        let adj = -(gl.x - (px + padv)) * 1000.0 / size;
-                        if adj.abs() >= 0.5 {
-                            tj.push_str(&format!("{:.1} ", adj));
-                        }
-                    }
-                    tj.push_str(&format!("<{:04X}> ", gid));
-                    let adv = wk.get(&gid).copied().unwrap_or(0) as f32 / 1000.0 * size;
-                    prev = Some((gl.x, adv));
-                    n += 1;
-                }
-                if n == 0 {
-                    continue;
-                }
-                if col != cur_color {
-                    push_fill_stroke(&mut cs, col);
-                    cur_color = col;
-                }
-                tj.push_str("] TJ\n");
-                let bold = dec & DEC_BOLD != 0;
-                let shear = if dec & DEC_ITALIC != 0 { 0.21 } else { 0.0 };
-                let x0 = page.setup.margin_left + seg[0].x;
-                let baseline = line.baseline + rise;
-                cs.push_str(&format!("/F{} {:.2} Tf\n", slot + 1, size));
-                cs.push_str(&format!("{} Tr\n", if bold { 2 } else { 0 }));
-                if bold {
-                    cs.push_str(&format!("{:.4} w\n", (size / 35.0).max(0.2)));
-                }
-                cs.push_str(&format!(
-                    "1 0 {:.3} 1 {:.2} {:.2} Tm\n{}",
-                    shear, x0, baseline, tj
-                ));
-                let tail = &seg[seg.len() - 1];
-                let x1 = page.setup.margin_left + tail.x + tail.adv;
-                let lw = (size * 0.06).max(0.4);
-                if dec & DEC_UNDERLINE != 0 {
-                    decos.push((x0, x1, baseline - size * 0.13, lw, col));
-                }
-                if dec & DEC_STRIKE != 0 {
-                    decos.push((x0, x1, baseline + size * 0.26, lw, col));
-                }
-            }
-        }
-        cs.push_str("0 Tr\nET\n");
-        if !decos.is_empty() {
-            cs.push_str("q 0 G\n");
-            let mut dcol = 0u32;
-            for (x0, x1, y, lw, col) in &decos {
-                if *col != dcol {
-                    if *col == 0 {
-                        cs.push_str("0 G\n");
-                    } else {
-                        let (rr, gg, bb) = ((*col >> 16) & 0xff, (*col >> 8) & 0xff, *col & 0xff);
-                        cs.push_str(&format!(
-                            "{:.3} {:.3} {:.3} RG\n",
-                            rr as f32 / 255.0,
-                            gg as f32 / 255.0,
-                            bb as f32 / 255.0
-                        ));
-                    }
-                    dcol = *col;
-                }
-                cs.push_str(&format!(
-                    "{:.2} w {:.2} {:.2} m {:.2} {:.2} l S\n",
-                    lw, x0, y, x1, y
-                ));
-            }
-            cs.push_str("Q\n");
+        paint_lines(&mut cs, &page.lines);
+        for layer in page.shape_layers.iter().filter(|l| !l.behind) {
+            paint_layer(&mut cs, layer);
         }
         w.begin(first_content + i);
         let packed = miniz_oxide::deflate::compress_to_vec_zlib(cs.as_bytes(), 6);
@@ -1006,8 +1557,24 @@ pub fn write_pdf(
         for (gid, width) in &widths[k] {
             w.raw(&format!("{} [{}] ", gid, width));
         }
-        w.raw("] >>\n");
+        if let Some(obj) = alias_obj[k] {
+            w.raw(&format!("] /CIDToGIDMap {} 0 R >>\n", obj));
+        } else {
+            w.raw("] >>\n");
+        }
         w.end();
+        if let Some(obj) = alias_obj[k] {
+            let map = aliases[k].mapping();
+            let packed = miniz_oxide::deflate::compress_to_vec_zlib(&map, 6);
+            w.begin(obj);
+            w.raw(&format!(
+                "<< /Length {} /Filter /FlateDecode >>\nstream\n",
+                packed.len()
+            ));
+            w.buf.extend_from_slice(&packed);
+            w.raw("\nendstream\n");
+            w.end();
+        }
 
         let face = match face {
             Some(f) => f,
@@ -1089,6 +1656,17 @@ pub fn write_pdf(
             None => continue,
         };
         match p {
+            Payload::Vector { stream, resources } => {
+                let packed = miniz_oxide::deflate::compress_to_vec_zlib(stream, 6);
+                w.begin(obj);
+                w.raw(&format!(
+                    "<< /Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 1 1] /Resources << {resources}>> /Filter /FlateDecode /Length {} >>\nstream\n",
+                    packed.len()
+                ));
+                w.buf.extend_from_slice(&packed);
+                w.raw("\nendstream\n");
+                w.end();
+            }
             Payload::Jpeg {
                 w: jw,
                 h: jh,
@@ -1156,5 +1734,52 @@ pub fn write_pdf(
     let bytes = w.finish();
     let mut f = std::fs::File::create(out)?;
     f.write_all(&bytes)?;
-    Ok(bytes.len())
+    let skipped = layout
+        .pages
+        .iter()
+        .flat_map(|p| p.all_images())
+        .filter(|im| !img_obj.contains_key(&im.id))
+        .count();
+    Ok((bytes.len(), skipped))
+}
+
+#[cfg(test)]
+mod vector_budget_tests {
+    use super::*;
+
+    #[test]
+    fn total_vector_form_stream_budget_is_exact_and_overflow_safe() {
+        let mut total = 0;
+        assert!(reserve_vector_stream(
+            &mut total,
+            MAX_VECTOR_STREAM_BYTES - 1
+        ));
+        assert!(!reserve_vector_stream(&mut total, 2));
+        assert_eq!(total, MAX_VECTOR_STREAM_BYTES - 1);
+        assert!(reserve_vector_stream(&mut total, 1));
+        assert!(!reserve_vector_stream(&mut total, usize::MAX));
+        assert!(!reserve_vector_stream(&mut total, 1));
+        assert_eq!(total, MAX_VECTOR_STREAM_BYTES);
+    }
+}
+
+#[cfg(test)]
+mod math_cid_alias_tests {
+    use super::*;
+    #[test]
+    fn aliases_are_reused_and_map_back_to_original_subset_glyph() {
+        let mut a = CidAliases::new(4);
+        assert_eq!(a.resolve(2, '\u{23df}'), 2);
+        assert_eq!(a.allocate(2, '\u{23dd}'), Some(5));
+        assert_eq!(a.allocate(2, '\u{23dd}'), Some(5));
+        assert_eq!(a.allocate(2, '\u{200b}'), Some(6));
+        assert_eq!(a.resolve(2, '\u{23df}'), 2);
+        assert_eq!(a.resolve(2, '\u{23dd}'), 5);
+        let v = a.mapping();
+        let (words, remainder) = v.as_chunks::<2>();
+        assert!(remainder.is_empty());
+        let gids: Vec<_> = words.iter().map(|x| u16::from_be_bytes(*x)).collect();
+        assert_eq!(gids, vec![0, 1, 2, 3, 4, 2, 2]);
+        assert!(CidAliases::new(u16::MAX).allocate(2, 'x').is_none());
+    }
 }

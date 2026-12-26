@@ -461,32 +461,18 @@ impl NumState {
             format!("%{}.", ilvl + 1)
         };
         let raw_text = lvl.text.clone().unwrap_or(default_text);
-        let mut text = expand_template(&raw_text, &cur_vals, num_id, &self.numbering);
-        if fmt_name == "bullet" {
-            let font = lvl.fmt_run.font_ascii.as_deref();
-            text = text.chars().map(|c| bullet_char(c, font)).collect();
-            if text.is_empty() {
-                return;
-            }
+        let text = expand_template(&raw_text, &cur_vals, num_id, &self.numbering);
+        if fmt_name == "bullet" && text.is_empty() {
+            return;
         }
-
         let suff = lvl.suff.unwrap_or(Suff::Tab);
-        match suff {
-            Suff::Tab => text.push('\t'),
-            Suff::Space => text.push(' '),
-            Suff::Nothing => {}
-        }
-
+        let suffix = match suff {
+            Suff::Tab => "\t",
+            Suff::Space => " ",
+            Suff::Nothing => "",
+        };
         let mut fmt = p.mark.clone();
         fmt.overlay(&lvl.fmt_run);
-        if fmt_name == "bullet"
-            && matches!(
-                fmt.font_ascii.as_deref(),
-                Some("Symbol" | "Wingdings" | "Wingdings 2" | "OpenSymbol")
-            )
-        {
-            fmt.font_ascii = None;
-        }
         fmt.caps = None;
 
         if !left_set {
@@ -519,19 +505,39 @@ impl NumState {
             p.tabs.sort_by(|a, b| a.pos.total_cmp(&b.pos));
         }
 
-        p.runs.insert(
-            0,
-            Run {
-                text,
-                run_rpr: fmt.clone(),
-                format: fmt,
-                image: None,
-                link: None,
-                page_ref: None,
-                page_ref_fmt: None,
-                note: None,
-            },
-        );
+        let label_run = |text: String, format: Format| Run {
+            text,
+            run_rpr: format.clone(),
+            format,
+            ..Run::default()
+        };
+        if fmt_name == "bullet" && is_legacy_symbol_font(fmt.font_ascii.as_deref()) {
+            // A label may contain several legacy glyph codes. Preserve each one
+            // independently instead of conflating different Dingbats into a bullet.
+            let mut runs: Vec<Run> = text
+                .chars()
+                .map(|ch| {
+                    let mut format = fmt.clone();
+                    let semantic = bullet_char(ch, fmt.font_ascii.as_deref());
+                    format.legacy_symbol = legacy_code(ch).map(|code| (semantic, code));
+                    label_run(semantic.to_string(), format)
+                })
+                .collect();
+            if let Some(last) = runs.last_mut() {
+                last.text.push_str(suffix);
+            }
+            p.runs.splice(0..0, runs);
+        } else {
+            let mut text = if fmt_name == "bullet" {
+                text.chars()
+                    .map(|c| bullet_char(c, fmt.font_ascii.as_deref()))
+                    .collect()
+            } else {
+                text
+            };
+            text.push_str(suffix);
+            p.runs.insert(0, label_run(text, fmt));
+        }
     }
 }
 
@@ -630,26 +636,60 @@ fn ordinal(n: i32) -> String {
     format!("{n}{suffix}")
 }
 
-/// Map Symbol/Wingdings private-use bullet codes to Unicode bullet characters.
+/// Legacy symbol fonts have a Microsoft symbol cmap in the F000–F0FF range.
+fn is_legacy_symbol_font(font: Option<&str>) -> bool {
+    font.is_some_and(|f| {
+        ["Symbol", "Wingdings", "Wingdings 2", "Wingdings 3"]
+            .iter()
+            .any(|name| f.eq_ignore_ascii_case(name))
+    })
+}
+fn legacy_code(ch: char) -> Option<char> {
+    match ch as u32 {
+        0x20..=0xff => char::from_u32(0xf000 + ch as u32),
+        0xf000..=0xf0ff => Some(ch),
+        _ => None,
+    }
+}
+
+/// Preserve explicitly named legacy symbol glyphs and their known Unicode semantics.
+/// Unlike list bullets, arbitrary nonlegacy symbols must not be converted to bullets.
+pub(crate) fn explicit_symbol(ch: char, font: &str) -> (char, Option<(char, char)>) {
+    if is_legacy_symbol_font(Some(font)) {
+        let semantic = bullet_char(ch, Some(font));
+        (semantic, legacy_code(ch).map(|code| (semantic, code)))
+    } else {
+        (ch, None)
+    }
+}
+
+/// Known semantic mappings follow the Word output; unrecognized dingbats
+/// retain their private-use code (instead of being falsely extracted as •).
 fn bullet_char(ch: char, font: Option<&str>) -> char {
-    let code = ch as u32;
-    if !(0xE000..=0xF8FF).contains(&code) {
-        return match (font, ch) {
-            (Some("Symbol"), '·') => '•',
-            (Some("Wingdings"), '§') => '▪',
-            _ => ch,
+    if is_legacy_symbol_font(font) {
+        let Some(code) = legacy_code(ch) else {
+            return ch;
+        };
+        let f = font.unwrap_or_default();
+        return match (
+            f.eq_ignore_ascii_case("Symbol"),
+            f.eq_ignore_ascii_case("Wingdings"),
+            code as u32,
+        ) {
+            (true, _, 0xf0b7) => '\u{2022}',
+            (_, true, 0xf0a7) => '\u{25aa}',
+            (_, true, 0xf0d8) => '\u{27a2}',
+            (_, true, 0xf0fc) => '\u{2713}',
+            (_, true, 0xf06c) => '\u{26ab}',
+            (_, true, 0xf06e) => '\u{25fc}',
+            _ => code,
         };
     }
-    let low = code & 0xFF;
-    match (font, low) {
-        (Some("Wingdings"), 0xA7) => '▪',
-        (Some("Wingdings"), 0xA8) => '▫',
-        (Some("Wingdings"), 0x6E | 0x6C) => '●',
-        (Some("Wingdings"), 0xD8) => '▪',
-        (Some("Wingdings"), 0xFC) => '✓',
-        (Some("Wingdings 2"), 0xA7) => '▪',
-        (_, 0xB7) => '•',
-        (_, 0x2D) => '-',
-        _ => '•',
+    // A non-legacy font (e.g. OpenSymbol) can carry a Unicode or generic PUA bullet.
+    match ch as u32 {
+        0xf0b7 => '\u{2022}',
+        0xf02d => '-',
+        0xe000..=0xf8ff => '\u{2022}',
+        _ => ch,
     }
 }

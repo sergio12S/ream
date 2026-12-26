@@ -8,7 +8,7 @@
 
 純 Rust 排版引擎、TrueType/CFF 子集化器與 PDF 1.7 寫出器，不依賴 Office、LibreOffice 或瀏覽器執行環境。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速開始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-1005.5%20KiB-blue)](#實測數據) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速開始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,13 +19,17 @@
 
 ---
 
-Ream 以 **1,029,632 B（1005.5 KiB）** 的單一精簡二進位檔將 `.docx` 轉換為 PDF 1.7。容器解析、樣式層疊、字型解析、排版、子集化與 PDF 寫出皆位於 `ream-core`，僅連結 **4 個直接依賴**（`zip` 僅啟用 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依賴樹共 16 個外部 crate）。全工作區 `unsafe_code = "forbid"`，搭配 `BTreeSet`/`BTreeMap` 有序迭代，相同輸入與相同字型檔重複轉換會產生逐位元組相同的 PDF。
+Ream 以單一精簡原生二進位檔將 `.docx` 轉換為 PDF 1.7。容器解析、樣式層疊、字型解析、排版、子集化與 PDF 寫出皆位於 `ream-core`，僅連結 **4 個直接依賴**（`zip` 僅啟用 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依賴樹共 16 個外部 crate）。全工作區 `unsafe_code = "forbid"`，搭配 `BTreeSet`/`BTreeMap` 有序迭代，相同輸入與相同字型檔重複轉換會產生逐位元組相同的 PDF。 各平台的最新實測大小請參閱[英文版 README](../../README.md#benchmarks)。
+
+Ream 在寫出 PDF 前會確認實際使用的字型面是否允許嵌入。若不允許輪廓嵌入、子集化，或無法確認授權資訊，將回報錯誤，而不會悄悄替換字型。請參閱[字型嵌入權限與舊式字型的限制](../font-embedding.md)。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
 左：Word `ExportAsFixedFormat` 匯出的參照 PDF。右：不傳 `--font`、使用預設字型解析的 Ream 發布執行檔。兩頁的非空白字元完全一致，`zh-10p` 全部 14 頁頁數一致。
 
 ## 功能範圍
+
+下方詳細說明包含早期開發階段的驗證結果；完整的最新驗證範圍請參閱[英文版 README](../../README.md#capabilities)與[變更紀錄](../../CHANGELOG.md)。
 
 | 範圍 | 支援內容 |
 |---|---|
@@ -36,10 +40,15 @@ Ream 以 **1,029,632 B（1005.5 KiB）** 的單一精簡二進位檔將 `.docx` 
 | 清單與編號 | `word/numbering.xml` 的 `abstractNum`/`num` 層級、`lvlOverride` 合併、`w:numPr` 標籤範本、縮排與 `suff` 分隔符；支援 `decimal`、`decimalZero`、大小寫 `Letter`、大小寫 `Roman` 與 `ordinal` 格式。 |
 | 間距與分頁 | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）格線對齊與段落級 `w:snapToGrid` 開關、寡行控制、`w:keepNext` 與 `w:keepLines` 分頁、同頁相鄰段落 `max(after, before)`、左/中/右/左右對齊、定位點與導前字元。 缺省的 `w:after` 與 `w:line` 在存在 `pPrDefault` 時按其種子預設（段後 0 pt、單倍行距）播種，缺省 `pPrDefault` 時按內建 8 pt 段後與 `line="278"` 自動行距播種；未定義或非段落類型的 `w:pStyle` 回退到預設段落樣式。級聯後仍缺 `w:sz` 或 `w:rFonts` 時，預設值取決於 `w:rPrDefault`：存在 `w:rPrDefault` 時預設字號 10 pt、西文字型 Times New Roman；不存在時預設字號 11 pt、西文字型取佈景主題次要西文字型（無主題時為等線），東亞文字回退到佈景主題東亞字型對應或等線。 兩端對齊列出現輕微整詞超寬時按比例小幅度壓縮空格而非提前折列，跨頁表格列切片在儲存格段落內套用孤行/寡行控制。 |
 | 頁首頁尾與欄位 | 預設、首頁、奇偶頁頁首頁尾（`titlePg`、`evenAndOddHeaders`），正文或表格儲存格內引用的註腳排在參照頁底部，尾註區（`endnotes.xml`）支援文件末或節末位置（`docEnd`/`sectEnd`）、節級 `endnotePr` 的 `numFmt`/`numStart`/`numRestart` 以及跨頁續排分隔段，以及 `PAGE`、`NUMPAGES`、`PAGEREF` 欄位。腳註與尾註標號（`footnoteReference`、`footnoteRef`、`endnoteReference`、`endnoteRef`）的 `w:vertAlign` 取自 run 與字元樣式級聯而非強制上標，未透過 `rStyle`（如 `FootnoteReference`/`EndnoteReference`）或直接 `vertAlign` 宣告上標的標號按 run 自身字號排在註文同一基線上。 相鄰註腳之間按前一則註腳末段的 `after` 與後一則註腳首段的 `before` 取 `max(after, before)` 分隔，且末則註腳的段後 `after` 計入底對齊註腳區塊高度。 當 `endnotes.xml` 缺少分隔段時，合成的預設分隔段行盒按級聯預設字號（`defaults.size_hp`：有 `rPrDefault` 時 10 pt、無 `rPrDefault` 時 11 pt）定高，而非正文預設段落字號。 頁首頁尾 `PAGE` 遵循 `pgNumType` 重啟與格式，`NUMPAGES` 為十進位實體總頁數，`SECTIONPAGES` 為本節十進位頁數，`titlePg` 在每節起始頁生效，`PAGEREF` 支援 `\* arabic`/`roman`/`ROMAN`/`alphabetic`/`ALPHABETIC` 格式開關。 頁首頁尾中的 VML 文字浮水印（`v:shape` 與 `v:textpath`，含經典字寬擬合與 `fitpath` 墨跡擬合）在對應選取頁面上繪製為置中於版心或頁面、帶填色與透明度的旋轉文字。 頁首頁尾中的浮動 DrawingML 圖案（`wp:anchor`）可繪製圖片、帶填色與外框線的矩形、直線連接符號以及含段落排版與垂直錨定的文字方塊，並依頁面、頁邊距、欄或段落基準框定位。 浮動圖案記錄所屬頁首/頁尾頂層段落，多段頁首頁尾依對應段落行框定位；頁首末段的段後距也計入正文避讓。 新增 ellipse 與 roundRect 預設幾何的三次貝茲路徑繪製（roundRect 預設圓角半徑為短邊的 1/6）；同時讀取舊式 VML rect/line、oval 與 roundrect，DrawingML 選擇分支優先於 VML 回退。 |
-| 影像 | JPEG 不經解碼直接以 DCTDecode 嵌入；8 位元非交錯 PNG（RGB/RGBA）解碼後嵌入。 |
+| 影像與向量媒體 | JPEG 直接嵌入；支援灰階、Alpha、不同位元深度及交錯 PNG。GIF 取第一個影格；支援的靜態 SVG 路徑、限定範圍的 EMF 與 placeable WMF 以原生 PDF Form XObject 輸出。GDI 路徑、裁剪及虛線限定於已驗證的子集。 |
+| 原生圖案與圖表 | 支援的圖表種類、WPS 圖案、文字方塊、連接線、行內物件及相對於頁面的四周型／上下型文字環繞；支援的物件保留原生向量及可擷取的文字。 |
+| 節內分欄 | 等寬與不等寬、明確的分欄／分頁符號、支援範圍內的連續分節欄高平衡，以及等寬分欄的註腳與續排。 |
+| OMML 數學公式 | 分數、上下標、根式、矩陣、n 元運算子、常見重音符號、函數、極限及前置上下標；在字型提供相關資料時採用真正的 OpenType MATH 變體及組合字形。 |
 | PDF 輸出 | PDF 1.7，FlateDecode 壓縮內容流，每個實際繪製的字型面產生獨立 Type0 CID 子集（`glyf` 輪廓，CFF 轉 TrueType 二次曲線），寫入 PostScript `BaseFont` 名稱與 6 字母子集前綴，附 URI 與錨點連結註釋。 |
 
-**明確不支援的範圍：** VBA 巨集、加密文件套件、修訂標記原樣呈現、OMML 數學公式排版、浮動圖案與文字環繞、EMF/WMF/GIF 影像、雙向文字重排以及阿拉伯文／印度文複雜整形。
+**已知限制：** 不執行 VBA 巨集，亦不支援加密文件套件。修訂追蹤的呈現、任意圖表／DrawingML／GDI 功能、複雜的文字環繞／分節／表格組合、部分 OMML 結構及多種文字系統的雙向處理與情境字形塑形尚不完整。`--strict` 遇到已知缺漏或不支援的版面配置時傳回非零結束代碼，並保留部分 PDF；結束代碼為零不代表完全還原 Word 版面。詳見[變更紀錄](../../CHANGELOG.md)。
+
+已驗證的功能子集、已知限制及 `--strict` 的意義，請參閱 [DOCX 相容性說明（英文）](../compatibility.md)。
 
 `w:hyperlink` 會在文字矩形上產生 URI 連結註釋；錨點連結（`w:anchor` 與目錄書籤）連結到書籤所在頁面。
 
@@ -59,7 +68,8 @@ Ream 以 **1,029,632 B（1005.5 KiB）** 的單一精簡二進位檔將 `.docx` 
 | `font.rs` | 別名表、行程級共享字型位元組快取與備忘 stem 索引、`rFonts` 回退、`themeFontLang` 腳本查詢，以及各字型面的度量（`em_height`、`ascent`、`descender`、`line_gap`）。 |
 | `layout.rs` | 斷行、避頭點禁則、網格吸附、行距與左右對齊、分頁、表格、註腳、定位點、前導符與基線定位。 |
 | `subset.rs` | TrueType `glyf` 子集化與誤差 1/500 em 的 CFF 三次曲線轉二次曲線，輸出純 TrueType 輪廓。 |
-| `image.rs` · `pdf.rs` | JPEG/PNG 偵測與解碼、PDF 1.7 物件圖、內容串流、Type0 CID 字型嵌入與連結註釋。 |
+| `image.rs` · `pdf.rs` | 點陣影像解碼、限定範圍的原生向量媒體、PDF 1.7 資源與內容串流、Type0 CID 字型嵌入與連結註釋。 |
+| `chart.rs` · `math.rs` · `layout/math.rs` | 原生圖表模型、OMML 解析及運用字型度量、變體與組合字形的公式排版。 |
 
 ### 設計不變量
 
@@ -98,14 +108,15 @@ ream --version
 | `--font <path>` | 基礎字型檔案（`.ttf`、`.ttc`、`.otf`）。優先順序：`--font` > 環境變數 `REAM_FONT` > 平台候選清單。 |
 | `--size <pt>` | 文件未宣告字級時的預設字級，預設為 `10.5` pt。 |
 | `--single` | 強制所有字元使用同一字型，用於與 Word 做字形級對照。 |
+| `--strict` | 遇到已知缺漏或不支援的文字排版時傳回非零結束代碼，並保留部分 PDF 以便檢視。 |
 | `--out-dir <dir>` | 批次轉換的輸出目錄。傳入多個輸入檔或資料夾時必需；資料夾展開為其直接子層的 `.docx` 檔（不遞迴，依路徑排序）。相同主檔名輸出為 `name-2.pdf`、`name-3.pdf` 以避免覆寫。 |
 | `--jobs <n>` | 批次模式的工作執行緒數（`n >= 1`），預設取可用 CPU 平行度與任務數的較小值。單檔 `convert <input> <output>` 維持單執行緒執行。 |
 
 平台候選字型檔依以下順序檢查：Windows 為 DengXian / Microsoft YaHei / SimSun / SimHei，macOS 為 PingFang / Hiragino Sans GB / Arial Unicode，Linux 為 Noto Sans CJK / WenQuanYi Micro Hei / WenQuanYi Zen Hei。`parse` 只輸出結構統計（段落、表格、run、字元、字型名稱、字級、顏色），不寫出 PDF。
 
-批次模式在同一行程內跨檔案共用已載入的字型位元組與 stem 查詢結果。結果列一律依輸入順序輸出，與完成先後無關。單一檔案失敗不會中斷其餘任務，該列輸出 `ERR`，已產生的 PDF 保留。結束代碼：`0` 全部成功、`1` 至少一個輸入失敗、`2` 參數錯誤或找不到 `.docx` 檔。
+批次模式在同一行程內跨檔案共用已載入的字型位元組與 stem 查詢結果。結果列一律依輸入順序輸出，與完成先後無關。單一檔案失敗不會中斷其餘任務，該列輸出 `ERR`，已產生的 PDF 保留。結束代碼：`0` 全部成功、`1` 至少一個輸入失敗、`2` 參數錯誤或找不到 `.docx` 檔。 啟用 `--strict` 時，已知的部分轉換也視為失敗（結束代碼 `1`）；未指定此選項時，部分轉換可能傳回 `0`。不允許的字型嵌入一律在寫入前回報錯誤。
 
-單次執行的原始輸出範例（每個指令列印一行含產物計數與各階段毫秒耗時的統計；下方為方便閱讀折行，逐次耗時會波動，中位數見實測數據一節）：
+舊版單次執行的輸出範例 （每個指令列印一行含產物計數與各階段毫秒耗時的統計；下方為方便閱讀折行，逐次耗時會波動，中位數見實測數據一節）：
 
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
@@ -175,11 +186,13 @@ fn main() {
 
 ## 實測數據
 
+**較早開發版本在 Windows 上的歷史實測數據。** 下列數據不是目前版本的最新結果，也不是跨平台比較。最新的回歸比較與測量限制請參閱[英文版 README](../../README.md#benchmarks)。
+
 ### 二進位檔、記憶體與產物大小
 
 | 指標 | 實測值 | 測量口徑 |
 |---|---|---|
-| 精簡後的發布二進位檔 | 1,029,632 B (1005.5 KiB) | Windows x86_64 上的 `cargo build --release`（`opt-level="z"`、LTO、`strip`） |
+| 精簡後的發布二進位檔 | [最新實測值](../../README.md#benchmarks) | 因平台與建置版本而異 |
 | 直接 / 外部常規依賴 crate 數 | 4 / 16 | `cargo tree -p ream-core --edges normal`（不含 `ream-core` 本身） |
 | 峰值常駐記憶體（`zh-10p`） | 143.5 MB | `zh-10p` 在 4 次預熱與 10 次實測間的最大 `PeakWorkingSetSize`（預設字型，含預先載入的粗斜體變體字型面） |
 | 程序牆鐘耗時（18 份手工樣本） | 180.8–285.8 ms | 各樣本在 4 次預熱後 10 次執行的行程牆鐘時間中位數（含行程建立與結束） |
@@ -246,7 +259,7 @@ cargo build --release
 target/release/ream convert samples/manual/zh-10p.docx out.pdf
 ```
 
-先執行 `cargo build --release`，再執行 `target/release/ream`（Windows 為 `target/release/ream.exe`）。字元重合率是以 Sørensen–Dice 係數比較 Ream PDF 某頁非空白字元多重集與 `samples/word-ref/manual/` 內對應 Word 參照 PDF 頁面的非空白字元多重集。頁數一致性要求 18 份帶參照的手寫樣本頁數全部相等（`zh-scripts.docx` 無參照 PDF，因阿拉伯文與印度文複雜 shaping 不在範圍內）。耗時數據為發行二進位檔預熱 4 次後實測 10 次的中位數。不入庫的公開語料檔名清單見 `samples/corpus.txt`（來自 `apache/poi` 儲存庫 `test-data/document`，`trunk` 分支，可下載至 `samples/corpus/`）；`samples/word-ref/corpus/` 內 15 份本機 Word 參照 PDF 為選用目錄。各樣本驗證的行為見 `samples/README.md`。
+先執行 `cargo build --release`，再執行 `target/release/ream`（Windows 為 `target/release/ream.exe`）。字元重合率是以 Sørensen–Dice 係數比較 Ream PDF 某頁非空白字元多重集與 `samples/word-ref/manual/` 內對應 Word 參照 PDF 頁面的非空白字元多重集。頁數一致性要求 18 份帶參照的手寫樣本頁數全部相等（`zh-scripts.docx` 無參照 PDF，因該早期版本未涵蓋阿拉伯文與印度文字系統的複雜字形塑形）。耗時數據為發行二進位檔預熱 4 次後實測 10 次的中位數。不入庫的公開語料檔名清單見 `samples/corpus.txt`（來自 `apache/poi` 儲存庫 `test-data/document`，`trunk` 分支，可下載至 `samples/corpus/`）；`samples/word-ref/corpus/` 內 15 份本機 Word 參照 PDF 為選用目錄。各樣本驗證的行為見 `samples/README.md`。
 
 ## 字型
 
@@ -289,7 +302,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 表格欄寬 | 固基於內容的自動適應（`tblLayout="auto"`）綜合儲存格內容最小寬與首選寬、`tcW`（`dxa`/`pct`）、`tblW` 及 `tblGrid` 比例解析欄寬；在儲存格內邊距一致的探針上，73 組自動佈局探針的欄框線位置全部與 Word 相差不超過 1 pt（最大 0.67 pt），73 組全部不超過 3 pt；跨欄儲存格（`dxa` 跨欄按未滿足的餘量抬高末欄，自動跨欄按比例縮放各覆蓋欄）、百分比與自動混排欄及全百分比自動表遵循同一模型，另有 39 組跨欄探針與 Word 儲存的 `gridCol` 寬度相差不超過 0.1 pt，20 組 `tblInd` 探針左邊界與 Word 相差不超過 0.3 pt。 |
 | 頁尾基線 | 頁尾末行線框底對齊 `pgMar.footer`；與 Word 的頁尾基線差（頁頂向下 y 差，Ream 減 Word）為：`zh-header` 與 `zh-header-logo` −0.19 pt，`zh-sections` −0.13 至 −0.15 pt，`zh-first-even` −0.09 pt。 |
 | 文字浮水印 | VML 文字浮水印（`v:shape` 內含 `v:textpath`）以填色與透明度按旋轉文字繪製，置中於版心或頁面，並依經典模式（形狀高度與字寬）或 `fitpath`（字形墨跡框）調整尺寸。 |
-| 頁首頁尾圖案 | 段落相對錨點依頁首/頁尾頂層段落分別記錄，包含行框位移以及 Word 對段落對齊採用的段頂語義；頁首末段的段後距計入正文避讓。 頁首頁尾部件中的浮動 DrawingML 圖案（`wp:anchor`）可繪製圖片（順時針旋轉與 `a:srcRect` 裁剪）、矩形（`rect`，含純色填色、外框線、透明度與旋轉）、直線連接符號（`line`）與文字方塊（含內距、垂直錨定的段落排版），錨點依頁面、頁邊距、欄或段落基準框以位移或對齊（計入 `wp:effectExtent`）解析定位。填色與外框線色彩可解析 `srgbClr`、主題 `schemeClr`（含 `tx1`/`bg1`/`tx2`/`bg2` 別名）與 `sysClr`，並套用 `tint`、`shade`、`lumMod`/`lumOff`、`satMod`/`satOff` 與 `alpha`。除 ellipse/roundRect 外的其他預設幾何、圖片翻轉與旋轉文字方塊仍略過；舊式 VML rect/line、oval 與 roundrect 已支援。 |
+| 頁首頁尾圖案 | 段落相對錨點依頁首/頁尾頂層段落分別記錄，包含行框位移以及 Word 對段落對齊採用的段頂語義；頁首末段的段後距計入正文避讓。 頁首頁尾部件中的浮動 DrawingML 圖案（`wp:anchor`）可繪製圖片（順時針旋轉與 `a:srcRect` 裁剪）、矩形（`rect`，含純色填色、外框線、透明度與旋轉）、直線連接符號（`line`）與文字方塊（含內距、垂直錨定的段落排版），錨點依頁面、頁邊距、欄或段落基準框以位移或對齊（計入 `wp:effectExtent`）解析定位。填色與外框線色彩可解析 `srgbClr`、主題 `schemeClr`（含 `tx1`/`bg1`/`tx2`/`bg2` 別名）與 `sysClr`，並套用 `tint`、`shade`、`lumMod`/`lumOff`、`satMod`/`satOff` 與 `alpha`。其他預設幾何與變形組合的支援仍有限；舊式 VML rect/line、oval 與 roundrect 屬於已驗證的子集。 |
 | 跨頁垂直合併儲存格 | 縱向合併儲存格中超出頁底的文字列在下一頁首個續列中繼續；跨頁的垂直對齊與列帶間距按各頁列切片解析，而非按跨頁整體合併框統一計算。 |
 
 純數字編號樣本名（`bug65649`、`55966`）對應外部語料清單 [samples/corpus.txt](../../samples/corpus.txt) 中的檔名（來自 Apache POI `test-data/document`）；`zh-*` 樣本名對應 [samples/README.md](../../samples/README.md) 中索引的手工建構樣本。

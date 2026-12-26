@@ -8,7 +8,7 @@
 
 순수 Rust 레이아웃 엔진, TrueType/CFF 서브셋터, PDF 1.7 라이터 — Office, LibreOffice, 브라우저 런타임이 필요 없다.
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#빠른-시작) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-1005.5%20KiB-blue)](#측정값) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#빠른-시작) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어**<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,13 +19,17 @@
 
 ---
 
-Ream은 **1,029,632 B(1005.5 KiB)** 크기의 단일 스트립 릴리스 바이너리 하나로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다.
+Ream은 하나의 스트립된 네이티브 바이너리로 `.docx`를 PDF 1.7로 변환합니다. 컨테이너 파싱, 스타일 캐스케이드, 글꼴 해석, 레이아웃, 서브셋팅, PDF 출력이 모두 `ream-core`에 있으며 **4개 직접 크레이트**(`zip`은 `deflate`만 활성화, `quick-xml`, `ttf-parser`, `miniz_oxide`. 일반 의존 트리에서 외부 크레이트 16개)만 사용합니다. 워크스페이스 전체에서 `unsafe_code = "forbid"`를 적용하고 `BTreeSet`/`BTreeMap`의 정렬된 순회를 사용하므로 같은 입력과 같은 글꼴로 반복 변환한 PDF는 바이트 단위로 동일합니다. 플랫폼별 최신 측정값은 [영문 README](../../README.md#benchmarks)를 참고하세요.
+
+Ream은 출력하기 전에 실제 사용된 글꼴의 임베딩 권한을 확인합니다. 윤곽선 임베딩이나 서브셋팅이 허용되지 않거나 권한을 확인할 수 없으면 임의로 다른 글꼴로 바꾸지 않고 오류를 반환합니다. [글꼴 임베딩 권한 및 이전 형식 글꼴의 제약](../font-embedding.md)을 참고하세요.
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
 왼쪽은 Word `ExportAsFixedFormat`으로 낸 기준 PDF이고, 오른쪽은 `--font` 없이 기본 글꼴 해석을 사용한 Ream 릴리스 바이너리다. 두 페이지의 비공백 문자가 같으며 `zh-10p`는 14페이지 전부 페이지 수가 일치한다.
 
 ## 지원 범위
+
+아래 상세 내용에는 이전 개발 단계의 검증 결과도 포함됩니다. 최신 검증 범위는 [영문 README](../../README.md#capabilities) 및 [변경 내역](../../CHANGELOG.md)을 참고하세요.
 
 | 영역 | 지원 내용 |
 |---|---|
@@ -36,10 +40,15 @@ Ream은 **1,029,632 B(1005.5 KiB)** 크기의 단일 스트립 릴리스 바이�
 | 목록과 번호 매기기 | `word/numbering.xml`의 `abstractNum`/`num` 수준, `lvlOverride` 병합, `w:numPr` 레이블 템플릿, 들여쓰기와 `suff` 구분자. `decimal`, `decimalZero`, 대소문자 `Letter`, 대소문자 `Roman`, `ordinal` 형식을 지원합니다. |
 | 간격과 페이지 나눔 | `w:spacing` `auto`/`atLeast`/`exact`, `docGrid`(`type="lines"`) 행 간격 스냅과 문단별 `w:snapToGrid` 설정, 미말이띄기·고아행 제어, `w:keepNext`·`w:keepLines` 페이지 유지, 같은 페이지 인접 문단 사이 `max(after, before)`, 왼쪽/중앙/오른쪽/양쪽 맞춤, 탭과 점선 리더. 생략된 `w:after`와 `w:line`은 `pPrDefault`가 있으면 해당 시드 기본값(문단 후 0 pt, 배수 1.0)을, 없으면 내장 기본값(문단 후 8 pt, `line="278"` 자동 줄 간격)을 적용하며, 정의되지 않았거나 단락이 아닌 `w:pStyle`은 기본 단락 스타일로 돌아갑니다. 캐스케이드 후에도 `w:sz`나 `w:rFonts`가 없으면 기본값은 `w:rPrDefault` 존재 여부에 따라 달라집니다. `w:rPrDefault`가 있으면 글자 크기 10 pt, 라틴 글꼴 Times New Roman이고, 없으면 11 pt, 라틴 글꼴은 테마 minor 라틴 서체(테마가 없으면 DengXian)이며 동아시아 글꼴은 테마 동아시아 매핑 또는 DengXian으로 돌아갑니다. 양쪽 맞춤 줄에서 마지막 단어가 조금만 너비를 초과하면 미리 줄을 바꾸는 대신 공백을 비율 내에서 적게 압축하며, 페이지를 넘는 표 행 분할은 셀 문단 안에 고아행/미망인행 제어를 적용합니다. |
 | 머리글·바닥글과 필드 | 기본·첫 페이지·짝수/홀수 페이지 머리글과 바닥글(`titlePg`, `evenAndOddHeaders`), 본문이나 표 셀에서 참조된 각주를 참조 페이지 하단에 배치, 미주 영역(`endnotes.xml`)은 문서 끝·섹션 끝(`docEnd`/`sectEnd`), 섹션별 `endnotePr`(`numFmt`/`numStart`/`numRestart`) 및 페이지 넘김 계속 구분 문단 지원, `PAGE`·`NUMPAGES`·`PAGEREF` 필드. 각주·미주 표시(`footnoteReference`, `footnoteRef`, `endnoteReference`, `endnoteRef`)의 `w:vertAlign`은 강제 위 첨자가 아니라 run과 문자 스타일 캐스케이드에서 가져오며, `rStyle`(`FootnoteReference`/`EndnoteReference` 등)이나 직접 `vertAlign`으로 위 첨자가 지정되지 않으면 표시는 run 자체 크기로 주석 본문과 같은 기준선에 놓입니다. 인접한 각주 사이 간격은 앞 각주 마지막 단락의 `after`와 뒤 각주 첫 단락의 `before` 중 큰 값(`max(after, before)`)을 적용하고, 마지막 각주의 `after`도 아래쪽 정렬 각주 블록 높이에 포함됩니다. `endnotes.xml`에 구분선 단락이 없을 때 합성되는 기본 구분선 단락의 줄 상자는 본문 기본 단락 크기가 아니라 캐스케이드된 기본 글자 크기(`defaults.size_hp`: `rPrDefault`가 있으면 10 pt, 없으면 11 pt)로 정해집니다. 머리글·바닥글 `PAGE`는 `pgNumType` 다시 시작 및 형식을 따르고, `NUMPAGES`는 십진수 물리 총 페이지 수, `SECTIONPAGES`는 섹션의 십진수 페이지 수이며 `titlePg`는 각 섹션의 첫 페이지에 적용되고 `PAGEREF`는 `\* arabic`/`roman`/`ROMAN`/`alphabetic`/`ALPHABETIC` 스위치를 지원합니다. 머리글/바닥글의 VML 텍스트 워터마크(`v:shape`와 `v:textpath`, 클래식 전진 폭 맞춤 및 `fitpath` 잉크 맞춤)를 선택된 페이지마다 본문 영역 또는 페이지 중앙에 채우기 색과 투명도를 갖는 회전 텍스트로 그립니다. 머리글/바닥글의 떠 있는 DrawingML 도형(`wp:anchor`)은 그림, 채우기·외곽선이 있는 사각형, 직선 연결선, 단락 레이아웃과 세로 앵커가 있는 텍스트 상자를 그리며 페이지·여백·단·단락 기준 상자에 맞춰 배치합니다. 각 떠 있는 도형은 속한 머리글/바닥글 최상위 단락을 기록하여 여러 단락 앵커를 해당 단락의 줄 상자에 맞추며, 머리글 마지막 단락의 뒤 여백도 본문 회피 거리에 포함합니다. ellipse와 roundRect 프리셋을 3차 베지어 경로로 렌더링하며 roundRect의 기본 반경은 짧은 변의 1/6입니다. 레거시 VML rect/line, oval, roundrect도 읽고 DrawingML Choice를 VML 대체본보다 우선합니다. |
-| 이미지 | JPEG는 디코딩하지 않고 DCTDecode로 바로 임베드하며, 8비트 비인터레이스 PNG(RGB/RGBA)는 디코딩해 임베드한다. |
+| 이미지 및 벡터 미디어 | JPEG 직접 임베딩, 회색조·알파·다양한 비트 깊이·인터레이스 PNG 지원. GIF의 첫 프레임, 지원되는 정적 SVG 경로 및 제한된 EMF와 placeable WMF를 네이티브 PDF Form XObject로 출력합니다. GDI 경로·클리핑·점선은 검증된 범위로 제한됩니다. |
+| 네이티브 도형 및 차트 | 지원되는 차트 유형, WPS 도형, 텍스트 상자, 연결선, 인라인 개체, 페이지 기준 사각형/위아래 텍스트 배치. 지원 개체는 벡터 및 추출 가능한 텍스트를 유지합니다. |
+| 구역의 단 | 같은 폭과 서로 다른 폭, 명시적 단/페이지 나누기, 지원되는 연속 구역의 단 균형 맞춤, 같은 폭의 단에서 각주와 이어지는 각주. |
+| OMML 수식 | 분수, 위첨자/아래첨자, 근호, 행렬, n항 연산자, 일반 악센트, 함수, 극한, 왼쪽 위첨자/아래첨자. 가능한 경우 실제 OpenType MATH 변형 글리프 및 조립 글리프를 사용합니다. |
 | PDF 출력 | FlateDecode 압축 콘텐츠 스트림을 사용하는 PDF 1.7. 실제로 글자를 그리는 서체 하나당 Type0 CID 서브셋 1개를 생성하고(`glyf` 윤곽, CFF는 TrueType 2차 곡선으로 변환) PostScript `BaseFont` 이름과 6글자 서브셋 접두사를 기록하며 URI·앵커 링크 주석을 지원합니다. |
 
-**설계상 지원하지 않는 범위:** VBA 매크로, 암호화된 패키지, 변경 추적 마크의 있는 그대로 렌더링, OMML 수식 조판, 부동 도형과 텍스트 줄바꿈, EMF/WMF/GIF 이미지, 양방향 텍스트 재배열 및 아랍어·인도 문자 복합 셰이핑.
+**알려진 제약:** VBA 실행과 암호화된 패키지는 지원 범위 밖입니다. 변경 내용 추적의 렌더링, 임의 차트/DrawingML/GDI 기능, 복잡한 텍스트 배치·구역·표 조합, 일부 OMML 구조, 여러 문자 체계의 양방향 처리 및 문맥적 셰이핑은 아직 불완전합니다. `--strict`는 알려진 누락이나 미지원 레이아웃을 종료 코드 0이 아닌 값으로 보고하고 부분 PDF를 보존합니다. 종료 코드 0은 Word와의 완전한 일치를 보증하지 않습니다. [변경 내역](../../CHANGELOG.md)을 참고하세요.
+
+검증된 지원 범위, 알려진 제약 및 `--strict`의 의미는 [DOCX 호환성 안내(영문)](../compatibility.md)를 참고하세요.
 
 `w:hyperlink`은 텍스트 사각형 위에 URI 링크 주석을 만들고, 앵커 링크(`w:anchor`와 목차 북마크)는 북마크가 있는 페이지로 연결한다.
 
@@ -59,7 +68,8 @@ Ream은 **1,029,632 B(1005.5 KiB)** 크기의 단일 스트립 릴리스 바이�
 | `font.rs` | 별칭 테이블, 프로세스 전체가 공유하는 글꼴 바이트 캐시와 메모이즈된 stem 인덱스, `rFonts` 폴리백, `themeFontLang` 스크립트 조회, 글꼴 면(face)별 `Metrics`(`em_height`, `ascent`, `descender`, `line_gap`). |
 | `layout.rs` | 줄 나눔, 금칙 규칙, 그리드 스냅, 줄 간격과 양쪽 정렬, 페이지 분할, 표, 각주, 탭, 리더, 기준선 배치. |
 | `subset.rs` | TrueType `glyf` 서브셋팅과 1/500 em 허용 오차의 CFF 3차 곡선→2차 곡선 변환(출력은 TrueType 윤곽선). |
-| `image.rs` · `pdf.rs` | JPEG/PNG 판별과 디코딩, PDF 1.7 객체 그래프, 콘텐츠 스트림, Type0 CID 글꼴 임베딩과 링크 주석. |
+| `image.rs` · `pdf.rs` | 래스터 이미지 디코딩, 제한적인 네이티브 벡터 미디어, PDF 1.7 리소스 및 콘텐츠 스트림, Type0 CID 임베딩과 링크 주석. |
+| `chart.rs` · `math.rs` · `layout/math.rs` | 네이티브 차트 모델, OMML 파싱 및 글꼴 메트릭·변형·조립 글리프를 활용한 수식 레이아웃. |
 
 ### 설계 불변 조건
 
@@ -98,14 +108,15 @@ ream --version
 | `--font <path>` | 기본 글꼴 파일(`.ttf`, `.ttc`, `.otf`). 우선순위는 `--font` > `REAM_FONT` 환경 변수 > OS별 후보 목록 순이다. |
 | `--size <pt>` | 문서에 크기가 지정되지 않았을 때 쓰는 크기이며 기본값은 `10.5` pt다. |
 | `--single` | 모든 글자를 하나의 글꼴로 그린다(Word와 글리프 단위로 비교할 때 사용). |
+| `--strict` | 알려진 누락이나 미지원 텍스트 레이아웃이 있으면 0이 아닌 종료 코드를 반환하며 확인용 부분 PDF는 보존합니다. |
 | `--out-dir <dir>` | 일괄 변환 출력 디렉터리. 입력 파일을 여러 개 지정하거나 디렉터리를 입력할 때 필요하다. 디렉터리는 바로 아래 `.docx` 파일만 대상으로 하며 하위 디렉터리까지 재귀하지 않고 경로순으로 정렬한다. 같은 stem이 있으면 `name-2.pdf`, `name-3.pdf`로 저장해 덮어쓰기를 막는다. |
 | `--jobs <n>` | 일괄 모드의 작업 스레드 수(`n >= 1`). 기본값은 사용 가능한 CPU 병렬도와 작업 수 중 더 작은 값이다. 단일 파일 `convert <input> <output>`은 기존처럼 단일 스레드로 실행된다. |
 
 플랫폼 후보 파일은 다음 순서로 확인합니다. Windows는 DengXian / Microsoft YaHei / SimSun / SimHei, macOS는 PingFang / Hiragino Sans GB / Arial Unicode, Linux는 Noto Sans CJK / WenQuanYi Micro Hei / WenQuanYi Zen Hei입니다. `parse`는 PDF를 쓰지 않고 구조 통계(문단·표·run·문자 수·글꼴 이름·크기·색상)만 출력합니다.
 
-일괄 모드는 한 프로세스 안에서 읽어들인 글꼴 바이트와 stem 조회 결과를 파일들끼리 공유한다. 결과 줄은 끝난 순서와 상관없이 입력 순서대로 출력된다. 어떤 입력이 실패하면 그 줄에 `ERR`을 출력하고 나머지 작업을 계속하며, 성공한 PDF는 지우지 않는다. 종료 코드: `0` 전부 성공, `1` 하나 이상 실패, `2` 인자 오류 또는 `.docx` 파일을 찾지 못함.
+일괄 모드는 한 프로세스 안에서 읽어들인 글꼴 바이트와 stem 조회 결과를 파일들끼리 공유한다. 결과 줄은 끝난 순서와 상관없이 입력 순서대로 출력된다. 어떤 입력이 실패하면 그 줄에 `ERR`을 출력하고 나머지 작업을 계속하며, 성공한 PDF는 지우지 않는다. 종료 코드: `0` 전부 성공, `1` 하나 이상 실패, `2` 인자 오류 또는 `.docx` 파일을 찾지 못함. `--strict`에서는 알려진 부분 변환도 실패(종료 코드 `1`)로 처리합니다. 지정하지 않으면 부분 변환에서 `0`이 반환될 수 있습니다. 허용되지 않은 글꼴 임베딩은 옵션과 무관하게 출력 전에 실패합니다.
 
-1회 실행의 원본 출력 예시입니다(각 명령은 출력 건수와 단계별 밀리초 시간을 한 줄로 출력하며 아래는 보기 편하게 줄을 바꿨습니다. 실행마다 시간이 달라지므로 중앙값은 벤치마크 절을 참고하세요):
+이전 빌드의 출력 예시 (각 명령은 출력 건수와 단계별 밀리초 시간을 한 줄로 출력하며 아래는 보기 편하게 줄을 바꿨습니다. 실행마다 시간이 달라지므로 중앙값은 벤치마크 절을 참고하세요):
 
 ```text
 $ ream convert samples/manual/zh-10p.docx out.pdf
@@ -175,11 +186,13 @@ fn main() {
 
 ## 측정값
 
+**이전 개발 빌드에서 Windows로 측정한 참고 수치입니다.** 현재 빌드의 측정값도, 플랫폼 간 비교 결과도 아닙니다. [영문 README의 최신 회귀 비교](../../README.md#benchmarks)에서 현재 수치와 한계를 확인하세요.
+
 ### 바이너리, 메모리, 출력 크기
 
 | 항목 | 실측값 | 측정 기준 |
 |---|---|---|
-| 스트립된 릴리스 바이너리 | 1,029,632 B (1005.5 KiB) | Windows x86_64의 `cargo build --release`(`opt-level="z"`, LTO, `strip`) |
+| 스트립된 릴리스 바이너리 | [최신 측정값](../../README.md#benchmarks) | 플랫폼 및 빌드에 따라 달라짐 |
 | 직접 / 외부 일반 의존성 크레이트 수 | 4 / 16 | `cargo tree -p ream-core --edges normal`(`ream-core` 자체 제외) |
 | 최대 상주 메모리(`zh-10p`) | 143.5 MB | `zh-10p`에서 예열 4회와 실측 10회 동안의 최대 `PeakWorkingSetSize`(기본 글꼴, 미리 로드한 굵기·기울임 글꼴 포함) |
 | 프로세스 실제 경과 시간(수기 18개 샘플) | 180.8–285.8 ms | 샘플별로 예열 4회 후 실측 10회 실행한 프로세스 실시간 중앙값(프로세스 생성과 종료 포함) |
@@ -246,7 +259,7 @@ cargo build --release
 target/release/ream convert samples/manual/zh-10p.docx out.pdf
 ```
 
-`cargo build --release`로 빌드한 뒤 `target/release/ream`(Windows는 `target/release/ream.exe`)을 실행하세요. 문자 일치율은 Ream PDF 각 페이지에서 추출한 비공백 문자 다중집합과 `samples/word-ref/manual/`에 추적된 대응 Word 참조 PDF 페이지의 비공백 문자 다중집합 사이의 Sørensen–Dice 지수입니다. 페이지 수 일치는 참조 PDF가 있는 18개 수기 샘플의 페이지 수가 모두 같은지로 판정합니다(`zh-scripts.docx`는 아랍어·인도 문자군 복잡 조형이 범위 밖이라 참조 PDF가 없음). 시간은 릴리스 바이너리를 4회 예열한 뒤 10회 측정한 중앙값입니다. Git에 추적되지 않는 공개 코퍼스 파일명 목록은 `samples/corpus.txt`에 있으며 (`apache/poi` 저장소 `test-data/document`의 `trunk` 브랜치 파일들로 `samples/corpus/`에 남겨 받음), `samples/word-ref/corpus/`의 15개 로컬 Word 참조 PDF는 선택 사항입니다. 샘플별 검증 동작은 `samples/README.md`에 정리돼 있습니다.
+`cargo build --release`로 빌드한 뒤 `target/release/ream`(Windows는 `target/release/ream.exe`)을 실행하세요. 문자 일치율은 Ream PDF 각 페이지에서 추출한 비공백 문자 다중집합과 `samples/word-ref/manual/`에 추적된 대응 Word 참조 PDF 페이지의 비공백 문자 다중집합 사이의 Sørensen–Dice 지수입니다. 페이지 수 일치는 참조 PDF가 있는 18개 수기 샘플의 페이지 수가 모두 같은지로 판정합니다(`zh-scripts.docx`는 해당 이전 빌드에서는 아랍어 및 인도 문자 복합 셰이핑을 다루지 않았으므로 참조 PDF가 없음). 시간은 릴리스 바이너리를 4회 예열한 뒤 10회 측정한 중앙값입니다. Git에 추적되지 않는 공개 코퍼스 파일명 목록은 `samples/corpus.txt`에 있으며 (`apache/poi` 저장소 `test-data/document`의 `trunk` 브랜치 파일들로 `samples/corpus/`에 남겨 받음), `samples/word-ref/corpus/`의 15개 로컬 Word 참조 PDF는 선택 사항입니다. 샘플별 검증 동작은 `samples/README.md`에 정리돼 있습니다.
 
 ## 글꼴
 
@@ -289,7 +302,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 | 표 열 너비 | 고정 너비 수기 표(`zh-table`, `zh-table2`)의 세로 테두리는 Word와 0.15 pt 이내로 일치합니다. 호환 모드별 `tblInd`와 `w:jc` 배치로 `bug65649` 100쪽 테두리 편차는 0.18–0.33 pt, 중앙 정렬 표의 바깥 테두리 편차는 0.12 pt 이하입니다. 콘텐츠 기반 자동 맞춤(`tblLayout="auto"`)은 셀 콘텐츠 최소·선호 너비와 `tcW`(`dxa`/`pct`), `tblW`, `tblGrid` 비율을 함께 고려해 열 너비를 계산합니다. 셀 여백이 일치하는 조건에서 73개 자동 레이아웃 프로브 모두 열 테두리 위치가 Word와 1 pt 이내(최대 0.67 pt), 73개 모두 3 pt 이내로 일치합니다. 병합 셀(`dxa` 병합은 부족분만큼 마지막 열을 올리고 자동 병합은 대상 열을 비례 확대), 백분율·자동 혼합 열, 전체 백분율 자동 표도 같은 모델을 따르며, 별도 39개 병합 셀 프로브는 Word가 저장한 `gridCol` 너비와 0.1 pt 이내, 20개 `tblInd` 프로브는 왼쪽 테두리가 Word와 0.3 pt 이내로 일치합니다. |
 | 바닥글 기준선 | 바닥글의 마지막 줄 상자 바닥은 `pgMar.footer`에 정렬됩니다. Word와의 기준선 차이(페이지 상단에서 아래로 y 차이, Ream 빼기 Word)는 `zh-header`와 `zh-header-logo` −0.19 pt, `zh-sections` −0.13~−0.15 pt, `zh-first-even` −0.09 pt입니다. |
 | 텍스트 워터마크 | VML 텍스트 워터마크(`v:shape` 내 `v:textpath`)를 채우기 색과 투명도가 있는 회전 텍스트로 그리며, 본문 영역 또는 페이지 중앙에 배치하고 클래식 방식(도형 높이와 전진 폭) 또는 `fitpath`(글리프 잉크 상자)에 맞춰 크기를 조정합니다. |
-| 머리글/바닥글 도형 | 단락 기준 앵커는 머리글/바닥글 최상위 단락별로 추적되며 줄 상자 오프셋과 Word의 단락 정렬 맨 위 의미를 지원합니다. 머리글 마지막 단락의 뒤 여백은 본문 회피 거리에 포함됩니다. 머리글/바닥글 파트의 떠 있는 DrawingML 도형(`wp:anchor`)은 그림(시계 방향 회전과 `a:srcRect` 자르기), 사각형(`rect`, 단색 채우기·외곽선·투명도·회전 포함), 직선 연결선(`line`), 텍스트 상자(여백과 세로 앵커가 있는 단락 레이아웃)를 렌더링하며, 앵커는 오프셋 또는 정렬(`wp:effectExtent` 포함)로 페이지·여백·단·단락 기준 상자에 맞춰 계산됩니다. 채우기와 외곽선 색은 `srgbClr`, 테마 `schemeClr`(`tx1`/`bg1`/`tx2`/`bg2` 별칭 포함), `sysClr`을 해석하고 `tint`, `shade`, `lumMod`/`lumOff`, `satMod`/`satOff`, `alpha`를 적용합니다. ellipse/roundRect 외의 프리셋 도형, 그림 뒤집기, 회전된 텍스트 상자는 계속 생략하지만 레거시 VML rect/line, oval, roundrect는 지원합니다. |
+| 머리글/바닥글 도형 | 단락 기준 앵커는 머리글/바닥글 최상위 단락별로 추적되며 줄 상자 오프셋과 Word의 단락 정렬 맨 위 의미를 지원합니다. 머리글 마지막 단락의 뒤 여백은 본문 회피 거리에 포함됩니다. 머리글/바닥글 파트의 떠 있는 DrawingML 도형(`wp:anchor`)은 그림(시계 방향 회전과 `a:srcRect` 자르기), 사각형(`rect`, 단색 채우기·외곽선·투명도·회전 포함), 직선 연결선(`line`), 텍스트 상자(여백과 세로 앵커가 있는 단락 레이아웃)를 렌더링하며, 앵커는 오프셋 또는 정렬(`wp:effectExtent` 포함)로 페이지·여백·단·단락 기준 상자에 맞춰 계산됩니다. 채우기와 외곽선 색은 `srgbClr`, 테마 `schemeClr`(`tx1`/`bg1`/`tx2`/`bg2` 별칭 포함), `sysClr`을 해석하고 `tint`, `shade`, `lumMod`/`lumOff`, `satMod`/`satOff`, `alpha`를 적용합니다. 그 밖의 프리셋 도형과 변환 조합은 제한적으로 지원됩니다. 레거시 VML rect/line, oval, roundrect는 검증된 범위에 포함됩니다. |
 | 페이지를 가로지르는 세로 병합 셀 | 페이지 하단을 넘는 `vMerge` 셀의 줄은 다음 페이지의 첫 번째 연속 행에서 이어집니다. 페이지를 가로지르는 세로 정렬과 행 간격은 하나의 교차 페이지 병합 상자가 아닌 행 슬라이스별로 결정됩니다. |
 
 숫자 번호 샘플 이름(`bug65649`, `55966`)은 외부 코퍼스 목록 [samples/corpus.txt](../../samples/corpus.txt)의 파일 이름(Apache POI `test-data/document`)을 가리키며, `zh-*` 이름은 [samples/README.md](../../samples/README.md)에 색인된 수동 픽스처를 가리킵니다.

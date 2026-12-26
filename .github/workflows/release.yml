@@ -3,9 +3,10 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -20,32 +21,44 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
+            arch: X64
+            toolchain: 1.100.1-x86_64-unknown-linux-gnu
             target: x86_64-unknown-linux-musl
             asset: ream-linux-x86_64
             archive: tar.gz
-          - os: windows-latest
+          - os: windows-2025
+            arch: X64
+            toolchain: 1.100.1-x86_64-pc-windows-msvc
             target: x86_64-pc-windows-msvc
             asset: ream-windows-x86_64
             archive: zip
-          - os: macos-latest
+          - os: macos-15
+            arch: ARM64
+            toolchain: 1.100.1-aarch64-apple-darwin
             target: aarch64-apple-darwin
             asset: ream-macos-aarch64
             archive: tar.gz
-          - os: macos-latest
+          - os: macos-15-intel
+            arch: X64
+            toolchain: 1.100.1-x86_64-apple-darwin
             target: x86_64-apple-darwin
             asset: ream-macos-x86_64
             archive: tar.gz
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: ${{ matrix.toolchain }}
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
 
       - name: Verify tag matches workspace version
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           tag="${GITHUB_REF#refs/tags/}"
@@ -61,34 +74,32 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y musl-tools fonts-noto-cjk
 
+      - name: Verify native runner and report compiler
+        shell: bash
+        run: |
+          test "$RUNNER_ARCH" = "${{ matrix.arch }}"
+          printf 'os=%s arch=%s image=%s version=%s\n' "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+          rustc -Vv
+          cargo -V
+          rustup show active-toolchain
+          python --version
+          rustup_toolchain="${{ matrix.toolchain }}"
+          test "$(rustc -Vv | tr -d '\r' | sed -n 's/^host: //p')" = "${rustup_toolchain#*-}"
+          test "$(rustc -Vv | tr -d '\r' | sed -n 's/^release: //p')" = "${rustup_toolchain%%-*}"
+
       - name: Build release binary
         run: cargo build --release --locked -p ream-cli --target ${{ matrix.target }}
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
 
-      - name: Smoke test native binary
+      - name: Verify third-party license inventory
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            arch=$(uname -m)
-            if [ "$arch" = "arm64" ] && [ "${{ matrix.target }}" != "aarch64-apple-darwin" ]; then
-              echo "cross-compiled target on arm64 host; native smoke runs on aarch64 leg"
-              exit 0
-            fi
-            if [ "$arch" != "arm64" ] && [ "${{ matrix.target }}" != "x86_64-apple-darwin" ]; then
-              echo "cross-compiled target on $arch host; native smoke runs on x86_64 leg"
-              exit 0
-            fi
-          fi
-          bin="target/${{ matrix.target }}/release/ream"
-          if [ "$RUNNER_OS" = "Windows" ]; then bin="${bin}.exe"; fi
-          "$bin" --version
-          mkdir -p target/smoke
-          "$bin" convert samples/manual/zh-sample.docx target/smoke/single.pdf
-          "$bin" convert samples/manual/zh-sample.docx samples/manual/zh-toc.docx --out-dir target/smoke/batch --jobs 2
-          for f in target/smoke/single.pdf target/smoke/batch/zh-sample.pdf target/smoke/batch/zh-toc.pdf; do
-            test "$(head -c 4 "$f")" = "%PDF"
-          done
+          set -euo pipefail
+          expected=$(tr -d '\r' < THIRD_PARTY_LICENSES.txt | awk '/^BEGIN DEPENDENCY INVENTORY$/{seen=1; next} /^END DEPENDENCY INVENTORY$/{seen=0; end=1; next} seen {print} END {if (!end) exit 1}' | LC_ALL=C sort -u)
+          actual=$(cargo tree --locked --offline -p ream-cli -e normal,build --target "${{ matrix.target }}" --prefix none --format '{p}' | tr -d '\r' | awk '$1 != "ream-cli" && $1 != "ream-core" && $2 ~ /^v[0-9]/ {sub(/^v/,"",$2); print $1 " " $2}' | LC_ALL=C sort -u)
+          test -n "$expected"
+          diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")
 
       - name: Verify binary size, linkage and architecture
         shell: bash
@@ -106,6 +117,9 @@ jobs:
               exit 1
             fi
           fi
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            file "$bin" | grep -Eq "PE32\+.*x86-64|PE32\+.*x86_64"
+          fi
           if [ "$RUNNER_OS" = "macOS" ]; then
             file "$bin"
             if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
@@ -115,6 +129,11 @@ jobs:
             fi
           fi
 
+      - name: Collect Rust standard library notices
+        shell: bash
+        run: |
+          python .github/scripts/collect_rust_notices.py collect "${{ matrix.toolchain }}" "${{ matrix.target }}" target/rust-runtime-notices
+
       - name: Package tar.gz
         if: matrix.archive == 'tar.gz'
         shell: bash
@@ -122,7 +141,11 @@ jobs:
           stage="target/pkg/${{ matrix.asset }}"
           mkdir -p "$stage" target/dist
           cp "target/${{ matrix.target }}/release/ream" "$stage/ream"
-          cp LICENSE-MIT LICENSE-APACHE README.md "$stage/"
+          cp LICENSE-MIT LICENSE-APACHE README.md THIRD_PARTY_LICENSES.txt "$stage/"
+          mkdir -p "$stage/docs/i18n"
+          cp docs/font-embedding.md docs/compatibility.md "$stage/docs/"
+          cp docs/i18n/README.zh-CN.md "$stage/docs/i18n/"
+          cp -R target/rust-runtime-notices "$stage/docs/"
           tar -czf "target/dist/${{ matrix.asset }}.tar.gz" -C target/pkg "${{ matrix.asset }}"
 
       - name: Package zip
@@ -133,10 +156,153 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           New-Item -ItemType Directory -Force -Path "target/dist" | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/ream.exe" $stage
-          Copy-Item "LICENSE-MIT", "LICENSE-APACHE", "README.md" $stage
+          Copy-Item "LICENSE-MIT", "LICENSE-APACHE", "README.md", "THIRD_PARTY_LICENSES.txt" $stage
+          New-Item -ItemType Directory -Force -Path "$stage/docs/i18n" | Out-Null
+          Copy-Item "docs/font-embedding.md", "docs/compatibility.md" "$stage/docs/"
+          Copy-Item "docs/i18n/README.zh-CN.md" "$stage/docs/i18n/"
+          Copy-Item -Recurse "target/rust-runtime-notices" "$stage/docs/"
           Compress-Archive -Path "$stage/*" -DestinationPath "target/dist/${{ matrix.asset }}.zip" -Force
 
-      - uses: actions/upload-artifact@v4
+      - name: Unpack release archive and verify packaged executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="target/dist/${{ matrix.asset }}.${{ matrix.archive }}"
+          mkdir -p target/unpacked
+          built="target/${{ matrix.target }}/release/ream"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            built="${built}.exe"
+            python -m zipfile -e "$archive" target/unpacked
+            root=target/unpacked
+            bin="$root/ream.exe"
+          else
+            tar -xzf "$archive" -C target/unpacked
+            root="target/unpacked/${{ matrix.asset }}"
+            bin="$root/ream"
+            test -x "$bin"
+          fi
+          cmp "$built" "$bin"
+          python .github/scripts/collect_rust_notices.py verify target/rust-runtime-notices "$root/docs/rust-runtime-notices"
+          for f in README.md LICENSE-MIT LICENSE-APACHE THIRD_PARTY_LICENSES.txt docs/font-embedding.md docs/compatibility.md docs/i18n/README.zh-CN.md; do
+            cmp "$f" "$root/$f"
+          done
+          size=$(wc -c < "$bin")
+          echo "packaged_executable_bytes=$size"
+          echo "archive_bytes=$(wc -c < "$archive")"
+          test "$size" -le 2097152
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          test "$("$bin" --version | tr -d '\r')" = "ream $version"
+          mkdir -p target/smoke/batch
+          "$bin" convert samples/manual/zh-sample.docx target/smoke/single.pdf --strict
+          "$bin" convert samples/manual/zh-sample.docx samples/manual/zh-toc.docx --out-dir target/smoke/batch --jobs 2 --strict
+          cmp target/smoke/single.pdf target/smoke/batch/zh-sample.pdf
+          python -X utf8 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          MAIN = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+          REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+          MATH = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+          CTYPE = "http://schemas.openxmlformats.org/package/2006/content-types"
+          PKGREL = "http://schemas.openxmlformats.org/package/2006/relationships"
+          def make_docx(path, body, negative=False):
+              with zipfile.ZipFile(path,"w",compression=zipfile.ZIP_DEFLATED) as z:
+                  z.writestr("[Content_Types].xml",f'<Types xmlns="{CTYPE}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="html" ContentType="text/html"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+                  z.writestr("_rels/.rels",f'<Relationships xmlns="{PKGREL}"><Relationship Id="rId1" Type="{REL}/officeDocument" Target="word/document.xml"/></Relationships>')
+                  z.writestr("word/document.xml",f'<w:document xmlns:w="{MAIN}" xmlns:r="{REL}" xmlns:m="{MATH}"><w:body>{body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>')
+                  if negative:
+                      z.writestr("word/_rels/document.xml.rels",f'<Relationships xmlns="{PKGREL}"><Relationship Id="rId1" Type="{REL}/aFChunk" Target="chunk.html"/></Relationships>')
+                      z.writestr("word/chunk.html","<!doctype html><html><body><p>Local HTML chunk intentionally unsupported.</p></body></html>")
+          def para(t): return "<w:p><w:r><w:t>"+t+"</w:t></w:r></w:p>"
+          d=Path("target/smoke")
+          make_docx(d/"native.docx",para("Native formula before")+'<w:p><m:oMath><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath></w:p>'+para("Native formula after"))
+          make_docx(d/"negative.docx",para("Before unsupported chunk")+'<w:altChunk r:id="rId1"/>'+para("After unsupported chunk"),True)
+          PY
+          "$bin" convert target/smoke/native.docx target/smoke/native.pdf --strict
+          if "$bin" convert target/smoke/negative.docx target/smoke/negative.pdf --strict > target/smoke/negative.log 2>&1; then
+            echo "strict incorrectly accepted the unsupported HTML chunk"
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
+          grep -F "PARTIAL output" target/smoke/negative.log
+          grep -F "unsupportedObjects=1" target/smoke/negative.log
+          test -s target/smoke/negative.pdf
+
+      - name: Verify PDF content with independent parser
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'pypdf==7.4.2 --hash=sha256:50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7' > target/smoke/pdf-requirements.txt
+          python -m pip install --no-deps --only-binary=:all: --require-hashes --target target/smoke/testdeps -r target/smoke/pdf-requirements.txt
+          PYTHONPATH=target/smoke/testdeps python -X utf8 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from xml.etree import ElementTree as ET
+          from hashlib import sha256
+          import pypdf
+
+          def norm(value):
+              return "".join(value.split())
+
+          ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+          with ZipFile("samples/manual/zh-sample.docx") as source:
+              document = ET.fromstring(source.read("word/document.xml"))
+              expected = norm("".join(e.text or "" for e in document.findall(".//w:t", ns)))
+          assert len(expected) > 800
+          # The page count of the Chinese samples is dependent on platform fonts;
+          # verify complete ordered text / TOC body markers and log the actual page counts.
+          paths = [Path("target/smoke/single.pdf"),
+                   Path("target/smoke/batch/zh-sample.pdf"),
+                   Path("target/smoke/batch/zh-toc.pdf")]
+          for path in paths:
+              reader = pypdf.PdfReader(path, strict=True)
+              assert len(reader.pages) > 0, path
+              text = norm("".join(page.extract_text() for page in reader.pages))
+              assert "\ufffd" not in text, path
+              if path.name in ("single.pdf", "zh-sample.pdf"):
+                  assert text == expected, f"{path}: extracted text differs from source, got {len(text)}, expected {len(expected)}"
+              else:
+                  assert len(reader.pages) > 1, path
+                  assert len(text) > 3000, path
+                  for section in range(1, 9):
+                      # Check body text, not only the table of contents.
+                      assert norm(f"这是第 {section} 节正文的第 12 段") in text, (path, section)
+              print(path.name, "pages", len(reader.pages), "non-whitespace chars", len(text))
+          # Synthetic formula must render as native text and a nonzero horizontal PDF line,
+          # not an image or a missing fraction. The fixture contains no other drawing.
+          native = pypdf.PdfReader("target/smoke/native.pdf", strict=True)
+          assert len(native.pages) == 1
+          page = native.pages[0]
+          text = norm(page.extract_text())
+          assert "Nativeformulabefore" in text and "Nativeformulaafter" in text, text
+          assert "1" in text and "2" in text, text
+          operations = page.get_contents().operations
+          assert not any(op == b"Do" for _, op in operations), "formula rasterized as XObject"
+          cursor = None
+          line = False
+          strokes = False
+          for args, op in operations:
+              if op == b"m":
+                  cursor = (float(args[0]), float(args[1]))
+                  line = False
+              elif op == b"l" and cursor is not None:
+                  end = (float(args[0]), float(args[1]))
+                  if abs(end[1] - cursor[1]) < 0.01 and abs(end[0] - cursor[0]) > 0.5:
+                      line = True
+                  cursor = end
+              elif op in (b"S", b"s", b"B", b"B*", b"b", b"b*") and line:
+                  strokes = True
+          assert strokes, "fraction bar not emitted as a native stroked line"
+
+          # Strict mode must retain a structurally valid partial document for inspection.
+          partial = pypdf.PdfReader("target/smoke/negative.pdf", strict=True)
+          assert len(partial.pages) == 1
+          assert norm(partial.pages[0].extract_text()) == norm("Before unsupported chunkAfter unsupported chunk")
+          archive = next(Path("target/dist").glob("ream-*"))
+          print("archive_sha256", sha256(archive.read_bytes()).hexdigest())
+          PY
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.asset }}
           path: target/dist/${{ matrix.asset }}.${{ matrix.archive }}
@@ -144,11 +310,14 @@ jobs:
           retention-days: 7
 
   publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: ream-*
           path: assets
@@ -158,11 +327,13 @@ jobs:
         run: |
           cd assets
           ls -la
+          for f in ream-linux-x86_64.tar.gz ream-windows-x86_64.zip ream-macos-aarch64.tar.gz ream-macos-x86_64.tar.gz; do test -f "$f"; done
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 4
           sha256sum ream-*.tar.gz ream-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@a06a81f299ebfbbd350e29487e944778330ba748 # v2
         with:
           files: assets/*
           generate_release_notes: true

@@ -21,6 +21,7 @@ options:
                    tried and REAM_FONT is honoured
   --size <pt>      Size used when the document declares none; defaults to 10.5
   --single         Use one font for every character, for glyph-level comparison with Word
+  --strict         Return nonzero for known omissions or unsupported text layout; retain partial PDF
   --out-dir <dir>  Output directory for batch conversion; required for multiple inputs or folders
   --jobs <n>       Concurrent conversions in batch mode; defaults to available CPU threads";
 
@@ -184,6 +185,7 @@ struct ConvertArgs {
     font: Option<String>,
     size: f32,
     single: bool,
+    strict: bool,
     out_dir: Option<String>,
     jobs: Option<usize>,
 }
@@ -200,6 +202,7 @@ fn parse_convert_args(args: &[String]) -> Result<ConvertArgs, String> {
     let mut font = None;
     let mut size = DEFAULT_PT;
     let mut single = false;
+    let mut strict = false;
     let mut out_dir = None;
     let mut jobs = None;
     let mut i = 0;
@@ -214,6 +217,7 @@ fn parse_convert_args(args: &[String]) -> Result<ConvertArgs, String> {
                 }
             }
             "--single" => single = true,
+            "--strict" => strict = true,
             "--out-dir" => out_dir = Some(flag_value(args, &mut i, "--out-dir")?.to_string()),
             "--jobs" => {
                 let raw = flag_value(args, &mut i, "--jobs")?;
@@ -234,6 +238,7 @@ fn parse_convert_args(args: &[String]) -> Result<ConvertArgs, String> {
         font,
         size,
         single,
+        strict,
         out_dir,
         jobs,
     })
@@ -379,13 +384,14 @@ fn convert_cmd(args: &[String]) -> u8 {
         ) {
             Ok(st) => {
                 println!(
-                    "pages={} lines={} glyphs={} tables={} skippedTables={} images={} skippedImages={} fonts={} font={} bytes pdf={} bytes  load={:.1}ms(scan={:.1},read={:.1}) parse={:.1}ms layout={:.1}ms subset={:.1}ms write={:.1}ms total={:.1}ms",
+                    "pages={} lines={} glyphs={} tables={} skippedTables={} images={} charts={} skippedImages={} fonts={} font={} bytes pdf={} bytes  load={:.1}ms(scan={:.1},read={:.1}) parse={:.1}ms layout={:.1}ms subset={:.1}ms write={:.1}ms total={:.1}ms uncoveredCodepoints={} unsupportedObjects={} unsupportedComplexText={} revisionParts={} dynamicControlParts={}",
                     st.pages,
                     st.lines,
                     st.glyphs,
                     st.tables,
                     st.skipped_tables,
                     st.images,
+                    st.charts,
                     st.skipped_images,
                     st.fonts,
                     st.font_bytes,
@@ -397,8 +403,21 @@ fn convert_cmd(args: &[String]) -> u8 {
                     st.layout_ms,
                     st.subset_ms,
                     st.write_ms,
-                    t0.elapsed().as_secs_f64() * 1000.0
+                    t0.elapsed().as_secs_f64() * 1000.0,
+                    st.uncovered_codepoints,
+                    st.unsupported_objects,
+                    st.unsupported_complex_text,
+                    st.revision_parts,
+                    st.dynamic_control_parts
                 );
+                if st.has_known_omissions() {
+                    eprintln!("convert: PARTIAL output (skipped tables={}, skipped images={}, uncovered codepoints={}, unsupported objects={}, unsupported complex text={}, revision parts={}, dynamic control parts={})",
+                        st.skipped_tables, st.skipped_images, st.uncovered_codepoints, st.unsupported_objects,
+                        st.unsupported_complex_text, st.revision_parts, st.dynamic_control_parts);
+                    if opts.strict {
+                        return 1;
+                    }
+                }
                 return 0;
             }
             Err(e) => {
@@ -428,6 +447,7 @@ fn convert_cmd(args: &[String]) -> u8 {
     let t0 = std::time::Instant::now();
     let results = run_batch(&items, &font, opts.size, opts.single, workers);
     let mut ok = 0usize;
+    let mut partial = 0usize;
     let mut fail = 0usize;
     for ((input, output), (ms, res)) in items.iter().zip(results) {
         let name = input
@@ -436,13 +456,27 @@ fn convert_cmd(args: &[String]) -> u8 {
             .unwrap_or_default();
         match res {
             Ok(st) => {
-                ok += 1;
+                let incomplete = st.has_known_omissions();
+                if incomplete {
+                    partial += 1;
+                } else {
+                    ok += 1;
+                }
                 println!(
-                    "{name}: ok pages={} pdf={} -> {} ({:.1}ms)",
+                    "{name}: {} pages={} pdf={} skippedTables={} skippedImages={} charts={} uncoveredCodepoints={} unsupportedObjects={} unsupportedComplexText={} -> {} ({:.1}ms) revisionParts={} dynamicControlParts={}",
+                    if incomplete { "PARTIAL" } else { "ok" },
                     st.pages,
                     st.pdf_bytes,
+                    st.skipped_tables,
+                    st.skipped_images,
+                    st.charts,
+                    st.uncovered_codepoints,
+                    st.unsupported_objects,
+                    st.unsupported_complex_text,
                     output.display(),
-                    ms
+                    ms,
+                    st.revision_parts,
+                    st.dynamic_control_parts
                 );
             }
             Err(e) => {
@@ -452,14 +486,15 @@ fn convert_cmd(args: &[String]) -> u8 {
         }
     }
     println!(
-        "batch: files={} ok={} fail={} jobs={} elapsed={:.1}ms",
+        "batch: files={} ok={} partial={} fail={} jobs={} elapsed={:.1}ms",
         items.len(),
         ok,
+        partial,
         fail,
         workers,
         t0.elapsed().as_secs_f64() * 1000.0
     );
-    if fail > 0 {
+    if fail > 0 || (opts.strict && partial > 0) {
         1
     } else {
         0
@@ -578,6 +613,18 @@ mod tests {
         assert!(parse_convert_args(&["a.docx".into(), "--jobs".into()]).is_err());
         assert!(parse_convert_args(&["--size".into(), "0".into()]).is_err());
         assert!(parse_convert_args(&["--unknown".into()]).is_err());
+    }
+
+    #[test]
+    fn strict_mode_is_explicit() {
+        let opts =
+            parse_convert_args(&["a.docx".into(), "a.pdf".into(), "--strict".into()]).unwrap();
+        assert!(opts.strict);
+        assert!(
+            !parse_convert_args(&["a.docx".into(), "a.pdf".into()])
+                .unwrap()
+                .strict
+        );
     }
 
     #[test]

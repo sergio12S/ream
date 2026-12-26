@@ -427,3 +427,40 @@ fn larger_whitespace_runs_do_not_stretch_line_boxes() {
         "space-only line inflated across two baselines: {two_spans} vs base {base_pitch}"
     );
 }
+
+#[test]
+fn gridded_multiple_spacing_applies_single_grid_pitch_and_font_minimum() {
+    let Some(font) = common::font_path() else {
+        return;
+    };
+    let set = ream_core::font::FontSet::new(&font).unwrap();
+    let map = HashMap::new();
+    let pitch = |size: u32, line: u32, snap: bool| {
+        let xml = format!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:snapToGrid w:val="{}"/><w:spacing w:before="0" w:after="0" w:line="{line}" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="{size}"/></w:rPr><w:t>Alpha</w:t><w:br/><w:t>Beta</w:t><w:br/><w:t>Gamma</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/><w:docGrid w:type="lines" w:linePitch="312"/></w:sectPr></w:body></w:document>"#,
+            usize::from(snap)
+        );
+        let path = std::env::temp_dir().join(format!(
+            "ream-grid-multiple-{}-{size}-{line}-{snap}.docx",
+            std::process::id()
+        ));
+        write_fixture(&path, &xml).unwrap();
+        let parsed = ream_core::parse_file(&path).unwrap();
+        let _ = std::fs::remove_file(path);
+        let (layout, _) = ream_core::layout::layout(&parsed.doc, &set, &map, 10.5, &HashMap::new());
+        let ls = &layout.pages[0].lines;
+        ls[0].baseline - ls[1].baseline
+    };
+    for size in [22, 38, 52] {
+        let base = pitch(size, 240, true);
+        for line in [192, 216, 264, 278, 360, 480, 600, 720] {
+            let expected = base.max(15.6 * line as f32 / 240.);
+            assert!(
+                (pitch(size, line, true) - expected).abs() < 0.05,
+                "size={size},line={line},expected={expected}"
+            );
+        }
+    }
+    let natural = pitch(22, 240, false);
+    assert!((pitch(22, 278, false) - natural * 278. / 240.).abs() < 0.05);
+}

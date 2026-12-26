@@ -8,7 +8,7 @@
 
 纯 Rust 排版引擎、TrueType/CFF 子集化器与 PDF 1.7 写出器，不依赖 Office、LibreOffice 或浏览器运行时。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速开始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/binary-1005.5%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速开始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/dev%20binary-1495.5%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,11 +19,14 @@
 
 ---
 
-Ream 以 **1,029,632 B（1005.5 KiB）** 的单个精简二进制将 `.docx` 转换为 PDF 1.7。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
+Ream 以单个精简原生二进制将 `.docx` 转换为 PDF 1.7。当前 Windows GNU 开发候选为 **1,531,392 B（1495.5 KiB）**，其他平台分别测量。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
 左：Word `ExportAsFixedFormat` 导出的参照 PDF。右：不传 `--font`、使用默认字体解析的 Ream 发布二进制。两页的非空白字符完全一致，`zh-10p` 全部 14 页页数一致。
+
+
+Ream 在写出 PDF 前检查实际使用字体的嵌入权限，旧字体兼容限制及错误说明见 [字体嵌入权限](../font-embedding.md)。
 
 ## 功能范围
 
@@ -36,10 +39,15 @@ Ream 以 **1,029,632 B（1005.5 KiB）** 的单个精简二进制将 `.docx` 转
 | 列表与编号 | `word/numbering.xml` 的 `abstractNum`/`num` 级别、`lvlOverride` 合并、`w:numPr` 标签模板、缩进与 `suff` 分隔符；支持 `decimal`、`decimalZero`、大小写 `Letter`、大小写 `Roman` 与 `ordinal` 格式。 |
 | 间距与分页 | `w:spacing` `auto`/`atLeast`/`exact`、`docGrid`（`type="lines"`）网格吸附与段落级 `w:snapToGrid` 开关、孤行控制、`w:keepNext` 与 `w:keepLines` 分页、同页相邻段落 `max(after, before)`、左/中/右/两端对齐、制表位与点前导。 缺省的 `w:after` 与 `w:line` 在存在 `pPrDefault` 时按其种子默认（段后 0 pt、单倍行距）播种，缺省 `pPrDefault` 时按内置 8 pt 段后与 `line="278"` 自动行距播种；未定义或非段落类型的 `w:pStyle` 回退到默认段落样式。级联后仍缺 `w:sz` 或 `w:rFonts` 时，默认值取决于 `w:rPrDefault`：存在 `w:rPrDefault` 时默认字号 10 pt、西文字体 Times New Roman；不存在时默认字号 11 pt、西文字体取主题次要西文字体（无主题时为等线），东亚文字回退到主题东亚字体映射或等线。 两端对齐行出现轻微整词超宽时按比例小幅度压缩空格而非提前折行，跨页表格行切片在单元格段落内应用孤行/寡行控制。 |
 | 页眉页脚与域 | 默认、首页、奇偶页页眉页脚（`titlePg`、`evenAndOddHeaders`），正文或表格单元格内引用的脚注排在引用页底部，尾注区（`endnotes.xml`）支持文档末或节末位置（`docEnd`/`sectEnd`）、节级 `endnotePr` 的 `numFmt`/`numStart`/`numRestart` 以及跨页续排分隔段，以及 `PAGE`、`NUMPAGES`、`PAGEREF` 域。脚注与尾注标号（`footnoteReference`、`footnoteRef`、`endnoteReference`、`endnoteRef`）的 `w:vertAlign` 取自 run 与字符样式级联而非强制上标，未通过 `rStyle`（如 `FootnoteReference`/`EndnoteReference`）或直接 `vertAlign` 声明上标的标号按 run 自身字号排在注文同一基线上。 相邻脚注之间按前一条脚注末段的 `after` 与后一条脚注首段的 `before` 取 `max(after, before)` 分隔，且末条脚注的段后 `after` 计入底对齐脚注块高度。 当 `endnotes.xml` 缺少分隔段时，合成的默认分隔段行盒按级联默认字号（`defaults.size_hp`：有 `rPrDefault` 时 10 pt、无 `rPrDefault` 时 11 pt）定高，而非正文默认段落字号。 页眉页脚 `PAGE` 遵循 `pgNumType` 重启与格式，`NUMPAGES` 为十进制物理总页数，`SECTIONPAGES` 为本节十进制页数，`titlePg` 在每节起始页生效，`PAGEREF` 支持 `\* arabic`/`roman`/`ROMAN`/`alphabetic`/`ALPHABETIC` 格式开关。 页眉页脚中的 VML 文字水印（`v:shape` 与 `v:textpath`，含经典字宽拟合与 `fitpath` 墨迹拟合）在对应选中页上绘制为居中于版心或页面、带填充色和透明度的旋转文本。 页眉页脚中的浮动 DrawingML 形状（`wp:anchor`）可绘制图片、带填充与描边的矩形、直线连接符以及含段落排版与垂直锚定的文本框，并按页面、页边距、栏或段落基准框定位。 浮动形状记录所属页眉/页脚顶层段落，多段页眉页脚按对应段落行框定位；页眉末段的段后距也计入正文避让。 新增 ellipse 与 roundRect 预设几何的三次贝塞尔路径绘制（roundRect 默认圆角半径为短边的 1/6）；同时读取旧式 VML rect/line、oval 与 roundrect，DrawingML 选择分支优先于 VML 回退。 |
-| 图像 | JPEG 不经解码直接以 DCTDecode 嵌入；8 位非隔行 PNG（RGB/RGBA）解码后嵌入。 |
+| 图像与矢量媒体 | 灰度/RGB JPEG、静态 PNG、GIF 首帧；有界静态 SVG（含不透明渐变、局部裁剪与基本图形引用）、EMF 和 placeable WMF 几何原生输出为 PDF Form，不任意回放 GDI。 |
+| 原生图形和图表 | 支持基于缓存数据的柱形/条形、折线、饼图/环形、雷达、股票、箱线及旭日图子集；基本 WPS 形状、扁平 WPG 组、文本框及连接符，在已验证的内嵌/浮动版式中原生绘制。 |
+| 多栏 | 等宽、不等宽多栏、显式栏符/页符、可支持的连续节平衡及等宽多栏脚注续排。 |
+| OMML 公式 | 分式、上下标、根式、矩阵、积分求和乘积、常见重音、函数、极限与前置脚标；可用时使用原生 OpenType MATH 字形变体及拼接。 |
 | PDF 输出 | PDF 1.7，FlateDecode 压缩内容流，每个实际绘制的字形面生成独立 Type0 CID 子集（`glyf` 轮廓，CFF 转 TrueType 二次曲线），写入 PostScript `BaseFont` 名与 6 字母子集前缀，附 URI 与锚点链接注释。 |
 
-**明确不支持的范围：** VBA 宏、加密文档包、修订标记原样渲染、OMML 数学公式排版、浮动形状与文字环绕、EMF/WMF/GIF 图像、双向文本重排以及阿拉伯文/印度文复杂整形。
+**已知限制。** 不执行 VBA 宏，不支持加密包。修订文档只提供当前内容近似显示：显式删除/移出的运行内容和旧属性快照不进入渲染，段落、行、单元格等结构修订与原始/批注视图仍不完整，并报告 `revisionParts`。绑定或重复内容控件仅保留缓存并报告 `dynamicControlParts`。任意图表、DrawingML/GDI 特性、复杂绕排/分栏/表格组合、部分 OMML 与多脚本双向/上下文整形仍不完整。`--strict` 对已知遗漏返回非零并保留部分 PDF；退出码为零不保证与 Word 完全一致。可复核范围见 [更新记录](../../CHANGELOG.md)。
+
+已验证的功能子集、已知限制及严格模式语义见 [DOCX 兼容性说明（英文）](../compatibility.md)。
 
 `w:hyperlink` 会在文字矩形上生成 URI 链接注释；锚点链接（`w:anchor` 与目录书签）链接到书签所在的页面。
 
@@ -59,7 +67,8 @@ Ream 以 **1,029,632 B（1005.5 KiB）** 的单个精简二进制将 `.docx` 转
 | `font.rs` | 别名表、进程级共享字体字节缓存与备忘 stem 索引、`rFonts` 回退、`themeFontLang` 脚本查询，以及各字体面的度量（`em_height`、`ascent`、`descender`、`line_gap`）。 |
 | `layout.rs` | 断行、避头尾禁则、网格吸附、行距与两端对齐、分页、表格、脚注、制表位、前导符与基线定位。 |
 | `subset.rs` | TrueType `glyf` 子集化与误差 1/500 em 的 CFF 三次曲线转二次曲线，输出纯 TrueType 轮廓。 |
-| `image.rs` · `pdf.rs` | JPEG/PNG 探测与解码、PDF 1.7 对象图、内容流、Type0 CID 字体嵌入与链接注释。 |
+| `image.rs` · `pdf.rs` | 栅格解码、受限的原生矢量媒体、PDF 1.7 资源及内容流、Type0 CID 字体嵌入与链接注释。 |
+| `chart.rs` · `math.rs` · `layout/math.rs` | 原生图表模型、OMML 解析及使用字体度量、字形变体和拼接的公式排版。 |
 
 ### 设计不变量
 
@@ -71,16 +80,24 @@ Ream 以 **1,029,632 B（1005.5 KiB）** 的单个精简二进制将 `.docx` 转
 
 ### 构建
 
-需要 Rust stable（edition 2021）。在仓库根目录执行：
+源码构建使用 Rust（edition 2021）；CI 与发行构建固定为 Rust **1.100.1**，其他本地工具链结果需独立验证。在仓库根目录执行：
 
 ```sh
-cargo build --release
+cargo build --release --locked
 # target/release/ream (.exe on Windows)
 ```
 
-发布配置设置 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 与 `panic="abort"`。Windows 下项目路径含非 ASCII 字符会导致 lld 链接失败，请在不入库的 `.cargo/config.toml` 中把 `target-dir` 指向纯 ASCII 目录。
+发行 profile 使用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 与 `panic="abort"`。若 Windows GNU/lld 本地构建遇到非 ASCII 路径链接失败，可在不入库的 `.cargo/config.toml` 中将 `target-dir` 指向 ASCII 目录；这不是所有 Windows/MSVC 构建的普遍限制。
 
-推送 `v*` 标签时会将预编译包与 `SHA256SUMS.txt` 发布到 [GitHub Releases](https://github.com/tanlei888/ream/releases)：`ream-linux-x86_64.tar.gz`（musl 静态链接二进制，不依赖目标发行版的 glibc 版本，可直接在任意 Linux 发行版运行）、`ream-windows-x86_64.zip`、`ream-macos-aarch64.tar.gz`（Apple Silicon）与 `ream-macos-x86_64.tar.gz`（Intel）。二进制不内置字体文件：Windows 与 macOS 使用系统字体；Linux 默认在 `/usr/share/fonts`、`/usr/local/share/fonts` 及用户字体目录中查找 Noto Sans CJK 或文泉驿（Debian/Ubuntu 执行 `sudo apt-get install -y fonts-noto-cjk` 安装）。任意平台都可通过 `--font <path>` 或环境变量 `REAM_FONT` 指定字体文件。
+推送与 workspace 版本一致的 `v*` 标签且四个平台的构建、解包和内容检查全部通过后，发行工作流才会发布 [GitHub Releases](https://github.com/tanlei888/ream/releases) 资产及 `SHA256SUMS.txt`。手动运行工作流仅上传测试归档，不发布 Release。
+
+- `ream-linux-x86_64.tar.gz`：静态 x86-64 musl，仍需兼容的 Linux 内核、架构和字体。
+- `ream-windows-x86_64.zip`：x86-64 MSVC，干净 Windows 系统上的运行库要求仍需独立验证。
+- `ream-macos-aarch64.tar.gz` 与 `ream-macos-x86_64.tar.gz`：Apple Silicon 与 Intel；macOS 最低系统版本尚未确定。当前工作流未包含代码签名或公证。
+
+Unix tar.gz 包含与资产同名的顶层目录；Windows zip 在解压根目录放置 `ream.exe`。归档附项目许可证、第三方 crate 许可证、双语 README 和字体嵌入说明；README 其他文档与示例链接以源码仓库为准。2 MiB（2,097,152 字节）限制针对解压后的可执行文件，而非压缩归档。下载后请先比对 `SHA256SUMS.txt`。
+
+字体不随归档分发：Windows/macOS 使用系统字体；Linux 查找 Noto Sans CJK 或文泉驿（Debian/Ubuntu 可安装 `fonts-noto-cjk`）。任何平台均可用 `--font <path>` 或 `REAM_FONT` 指定字体。见[字体嵌入说明](../font-embedding.md)。
 
 ### 命令行
 
@@ -98,6 +115,7 @@ ream --version
 | `--font <path>` | 基础字体文件（`.ttf`、`.ttc`、`.otf`）。优先级：`--font` > 环境变量 `REAM_FONT` > 平台候选列表。 |
 | `--size <pt>` | 文档未声明字号时的默认字号，默认为 `10.5` pt。 |
 | `--single` | 强制所有字符使用同一字体，用于与 Word 做字形级对照。 |
+| `--strict` | 已知遗漏或不支持的文字排版返回非零，保留部分 PDF 供检查。 |
 | `--out-dir <dir>` | 批量转换的输出目录。传入多个输入文件或目录时必需；目录展开为其直接子级中的 `.docx` 文件（不递归，按路径排序）。同名主文件名输出为 `name-2.pdf`、`name-3.pdf` 以避免覆盖。 |
 | `--jobs <n>` | 批量模式的工作线程数（`n >= 1`），默认为可用 CPU 并行度与任务数中的较小值。单文件 `convert <input> <output>` 仍保持单线程运行。 |
 
@@ -175,6 +193,14 @@ fn main() {
 
 ## 实测数据
 
+**同机 CLI 吞吐实测（冻结候选9）：** 固定同一批86份文档各3轮交错执行（516次正式测时，另4次预热），两款普通CLI均生成258/258份有效PDF，零超时。Ream中位/P95耗时136.876/201.502 ms，office2pdf为423.803/593.550 ms；有效PDF吞吐6.908/2.303份每秒，约3倍。Ream有6次已知partial，office2pdf无等价诊断。Ream主进程峰值工作集内存中位113.717 MiB，对方43.188 MiB（Ream高2.63倍）；不是进程树或私有内存。这是固定Windows工作负载的预热单文件CLI实测，不代表新独立盲测或服务端吞吐。[协议、全部明细和限制](../../benchmarks/throughput86/README.md)。
+
+**独立剩余经典样本评估（2026-12-26，冻结候选9）：** 转换前固定全部 86 对此前未评估的生成式 DOCX/Word PDF。相同 Windows x86_64 与本机字体，Ream（1,639,936 B）和 office2pdf 0.12.1（72,211,968 B）的严格汇总墨迹 Dice 为 85.672% / 54.570%，SSIM 为 0.95874 / 0.91296，汇总单词召回率为 97.629% / 99.774%。Ream 严格成功 84/86，两份明确 partial 按零分计；office2pdf 86/86 生成 PDF。两者实际页数均与 86 份 Word 参考一致（102 页）。仅代表固定普通文档语料，不能证明全格式保真。[协议、二进制身份及详细结果](../../benchmarks/heldout86/README.md)。两份 partial 后续用于修复，对更新候选而言此组仅为回归资料。
+
+**开发阶段回归对照（2026-12-26）：** 同一台 Windows 电脑、18 对 SHA 固定的 DOCX/Word PDF、相同本机 Microsoft 字体，串行打乱顺序各跑三轮。Ream 候选2（1,482,240 B，Windows GNU）和 office2pdf 0.12.1（72,211,968 B）均 18/18 转换成功且页数匹配；正文墨迹重合率（Ink Dice）为 83.51%/57.28%，单文件转换墙钟时间中位数 157/485 ms，单词召回率 97.70%/98.08%。此组是参与开发调优的固定回归资料，不是完全独立的泛化评估，也不能证明全面领先。安全升级并增加字体权限检查后的候选为 1,531,392 B，本轮速度测试尚未使用该二进制。
+
+以下详细数据为早期 1,029,632 B 构建的历史 Windows 实测，不代表最新候选或其他平台的表现。
+
 ### 二进制、内存与产物体积
 
 | 指标 | 实测值 | 测量口径 |
@@ -241,8 +267,8 @@ CLI 目录批量（`ream convert <dir> --out-dir <dir>`）：
 ```sh
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
-cargo test --release --all
-cargo build --release
+cargo test --release --locked --all
+cargo build --release --locked
 target/release/ream convert samples/manual/zh-10p.docx out.pdf
 ```
 
@@ -304,7 +330,7 @@ target/release/ream convert samples/manual/zh-10p.docx out.pdf
 
 ## 许可证
 
-采用 MIT 或 Apache-2.0 双许可证，可任选其一。全文见： [LICENSE-MIT](../../LICENSE-MIT) · [LICENSE-APACHE](../../LICENSE-APACHE)<br>
+本项目采用 MIT 或 Apache-2.0 双许可证，二者任选其一。全文见 [LICENSE-MIT](../../LICENSE-MIT) 与 [LICENSE-APACHE](../../LICENSE-APACHE)。上游 crate 的许可证与版权通知见 [THIRD_PARTY_LICENSES.txt](../../THIRD_PARTY_LICENSES.txt)；字体不随发行归档分发。<br>
 Copyright (c) 2026 Tan Lei
 
 ## Star history

@@ -1,11 +1,32 @@
-//! Image size probing and PNG decoding. Output is always 8-bit RGB or RGBA pixels.
+//! Image size probing and raster decoding. Output is always 8-bit RGB or RGBA pixels.
 
-use miniz_oxide::inflate::decompress_to_vec_zlib;
+mod emf;
+mod gif;
+mod png;
+mod svg;
+pub(crate) use emf::{form as emf_form, wmf_form};
+pub use gif::gif_decode;
+pub use png::png_decode;
+pub(crate) use svg::form as svg_form;
+
+// Bound decoded pixels before inflating IDAT so a tiny compressed stream cannot expand into gigabytes.
+const MAX_IMAGE_PIXELS: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
     Jpeg,
     Png,
+    Gif,
+    /// Static SVG compiled into a native PDF Form XObject.
+    Svg,
+    /// Static bounded Enhanced Metafile compiled into a native Form XObject.
+    Emf,
+    /// Static bounded placeable Windows Metafile compiled to a Form XObject.
+    Wmf,
+    /// An internal DrawingML chart XML part, never decoded as a raster image.
+    Chart,
+    /// Native inline shape slot: consumed by layout, never raster decoded.
+    Shape,
 }
 
 impl Kind {
@@ -14,6 +35,8 @@ impl Kind {
             Some(Kind::Jpeg)
         } else if data.len() > 8 && &data[..8] == b"\x89PNG\r\n\x1a\n" {
             Some(Kind::Png)
+        } else if data.len() >= 13 && matches!(&data[..6], b"GIF87a" | b"GIF89a") {
+            Some(Kind::Gif)
         } else {
             None
         }
@@ -61,133 +84,6 @@ pub struct Decoded {
     pub pixels: Vec<u8>,
 }
 
-fn be32(b: &[u8], off: usize) -> u32 {
-    u32::from_be_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]])
-}
-
-/// Accepts 8-bit non-interlaced PNG only; anything else reports `None` and the caller skips the image.
-pub fn png_decode(data: &[u8]) -> Option<Decoded> {
-    if Kind::detect(data) != Some(Kind::Png) {
-        return None;
-    }
-    let mut w = 0u32;
-    let mut h = 0u32;
-    let mut depth = 8u8;
-    let mut ctype = 0u8;
-    let mut interlace = 0u8;
-    let mut plte: Vec<u8> = Vec::new();
-    let mut idat: Vec<u8> = Vec::new();
-
-    let mut i = 8;
-    while i + 8 <= data.len() {
-        let len = be32(data, i) as usize;
-        let end = (i + 8 + len).min(data.len());
-        let body = &data[i + 8..end];
-        match &data[i + 4..i + 8] {
-            b"IHDR" if body.len() >= 13 => {
-                w = be32(body, 0);
-                h = be32(body, 4);
-                depth = body[8];
-                ctype = body[9];
-                interlace = body[12];
-            }
-            b"PLTE" => plte = body.to_vec(),
-            b"IDAT" => idat.extend_from_slice(body),
-            b"IEND" => break,
-            _ => {}
-        }
-        if len > data.len() {
-            break;
-        }
-        i += 12 + len;
-    }
-
-    if depth != 8 || interlace != 0 || w == 0 || h == 0 {
-        return None;
-    }
-    let ch: usize = match ctype {
-        0 => 1,
-        2 => 3,
-        3 => 1,
-        4 => 2,
-        6 => 4,
-        _ => return None,
-    };
-    let raw = decompress_to_vec_zlib(&idat).ok()?;
-    let stride = w as usize * ch;
-    if raw.len() < (stride + 1) * h as usize {
-        return None;
-    }
-
-    let mut out = vec![0u8; stride * h as usize];
-    for y in 0..h as usize {
-        let filter = raw[y * (stride + 1)] as usize;
-        let src = y * (stride + 1) + 1;
-        for x in 0..stride {
-            let a = if x >= ch { out[y * stride + x - ch] } else { 0 };
-            let b = if y > 0 { out[(y - 1) * stride + x] } else { 0 };
-            let c = if y > 0 && x >= ch {
-                out[(y - 1) * stride + x - ch]
-            } else {
-                0
-            };
-            let v = raw[src + x] as i32;
-            let pred = match filter {
-                0 => 0,
-                1 => a as i32,
-                2 => b as i32,
-                3 => (a as i32 + b as i32) / 2,
-                4 => {
-                    let p = a as i32 + b as i32 - c as i32;
-                    let pa = (p - a as i32).abs();
-                    let pb = (p - b as i32).abs();
-                    let pc = (p - c as i32).abs();
-                    if pa <= pb && pa <= pc {
-                        a as i32
-                    } else if pb <= pc {
-                        b as i32
-                    } else {
-                        c as i32
-                    }
-                }
-                _ => return None,
-            };
-            out[y * stride + x] = (v + pred) as u8;
-        }
-    }
-
-    let pixels = match ctype {
-        0 => out.iter().flat_map(|&g| [g, g, g]).collect(),
-        2 => out,
-        3 => {
-            if plte.len() < 3 {
-                return None;
-            }
-            out.iter()
-                .flat_map(|&idx| {
-                    let o = idx as usize * 3;
-
-                    if o + 2 < plte.len() {
-                        [plte[o], plte[o + 1], plte[o + 2]]
-                    } else {
-                        [0, 0, 0]
-                    }
-                })
-                .collect()
-        }
-        4 => out.iter().flat_map(|&v| [v, v, v, v]).collect::<Vec<u8>>(),
-        _ => out,
-    };
-
-    let channels = if ctype == 4 || ctype == 6 { 4 } else { 3 };
-    Some(Decoded {
-        w,
-        h,
-        channels,
-        pixels,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,5 +100,76 @@ mod tests {
         d.extend_from_slice(&[0xFF, 0xE0, 0x00, 0x02]);
         d.extend_from_slice(&[0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x32, 0x00, 0x64, 0x03]);
         assert_eq!(jpeg_info(&d), Some((100, 50, 3)));
+    }
+
+    fn crc32(data: &[u8]) -> u32 {
+        let mut crc = 0xffff_ffffu32;
+        for &b in data {
+            crc ^= b as u32;
+            for _ in 0..8 {
+                crc = (crc >> 1) ^ (0xedb8_8320u32 & 0u32.wrapping_sub(crc & 1));
+            }
+        }
+        !crc
+    }
+
+    fn chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(kind);
+        out.extend_from_slice(data);
+        let mut crc_in = kind.to_vec();
+        crc_in.extend_from_slice(data);
+        out.extend_from_slice(&crc32(&crc_in).to_be_bytes());
+        out
+    }
+
+    fn make_png(w: u32, h: u32, ctype: u8, inflated: &[u8]) -> Vec<u8> {
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&w.to_be_bytes());
+        ihdr.extend_from_slice(&h.to_be_bytes());
+        ihdr.extend_from_slice(&[8, ctype, 0, 0, 0]);
+        png.extend_from_slice(&chunk(b"IHDR", &ihdr));
+        png.extend_from_slice(&chunk(
+            b"IDAT",
+            &miniz_oxide::deflate::compress_to_vec_zlib(inflated, 6),
+        ));
+        png.extend_from_slice(&chunk(b"IEND", &[]));
+        png
+    }
+
+    #[test]
+    fn valid_rgb_png_decodes_with_expected_rgba() {
+        let inflated = [0u8, 255, 0, 0, 0, 255, 0];
+        let png = make_png(2, 1, 2, &inflated);
+        let decoded = png_decode(&png).unwrap();
+        assert_eq!((decoded.w, decoded.h, decoded.channels), (2, 1, 3));
+        assert_eq!(decoded.pixels, [255, 0, 0, 0, 255, 0]);
+    }
+
+    #[test]
+    fn grayscale_alpha_png_preserves_alpha_and_gray() {
+        let png = make_png(2, 1, 4, &[0, 70, 128, 200, 255]);
+        let decoded = png_decode(&png).expect("grayscale alpha PNG");
+        assert_eq!((decoded.w, decoded.h, decoded.channels), (2, 1, 4));
+        assert_eq!(decoded.pixels, [70, 70, 70, 128, 200, 200, 200, 255]);
+    }
+
+    #[test]
+    fn png_zlib_bomb_and_extreme_dimensions_are_bounded() {
+        // IHDR promises 100x100 RGB (30,100 inflated bytes), while IDAT inflates to >5 MiB.
+        // With the IDAT limit in place, inflation stops after ~30 KiB rather than reading 5 MiB.
+        let big_zeros = vec![0u8; 5 * 1024 * 1024];
+        let bomb = make_png(100, 100, 2, &big_zeros);
+        assert!(png_decode(&bomb).is_none());
+
+        let huge_dims = make_png(100_000, 100_000, 6, &[0]);
+        assert!(png_decode(&huge_dims).is_none());
+
+        let mut truncated = b"\x89PNG\r\n\x1a\n".to_vec();
+        truncated.extend_from_slice(&u32::MAX.to_be_bytes());
+        truncated.extend_from_slice(b"IDAT");
+        assert!(png_decode(&truncated).is_none());
     }
 }

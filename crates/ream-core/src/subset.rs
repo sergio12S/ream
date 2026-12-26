@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
-use ttf_parser::{Face, GlyphId, OutlineBuilder};
+use ttf_parser::{Face, GlyphId, OutlineBuilder, Tag};
 
 #[derive(Clone, Copy)]
 struct Pt {
@@ -235,9 +235,112 @@ fn build_glyph(contours: &[Vec<Pt>]) -> (Vec<u8>, i16, i16, i16, i16, u16, u16) 
     )
 }
 
+/// This engine emits subsetted TrueType outline programs, not whole-font or
+/// bitmap-only embedding. Refuse a face whose metadata does not permit this
+/// operation; never silently choose another face after layout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EmbeddingError {
+    MissingOs2,
+    MalformedOs2,
+    UnsupportedVersion(u16),
+    InvalidPermission { version: u16, fs_type: u16 },
+    Restricted { version: u16, fs_type: u16 },
+    NoSubsetting { version: u16, fs_type: u16 },
+    BitmapOnly { version: u16, fs_type: u16 },
+}
+
+impl std::fmt::Display for EmbeddingError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            Self::MissingOs2 => f.write_str("missing OS/2 font embedding metadata"),
+            Self::MalformedOs2 => f.write_str("truncated OS/2 font embedding metadata"),
+            Self::UnsupportedVersion(v) => write!(f,"unsupported OS/2 table version {v}"),
+            Self::InvalidPermission {version,fs_type} => write!(f,"invalid embedding permission (OS/2 v{version}, fsType=0x{fs_type:04X})"),
+            Self::Restricted {version,fs_type} => write!(f,"restricted font embedding (OS/2 v{version}, fsType=0x{fs_type:04X})"),
+            Self::NoSubsetting {version,fs_type} => write!(f,"font disallows subsetting; whole-font embedding is not supported (OS/2 v{version}, fsType=0x{fs_type:04X})"),
+            Self::BitmapOnly {version,fs_type} => write!(f,"font allows bitmap-only embedding; outline embedding is not supported (OS/2 v{version}, fsType=0x{fs_type:04X})"),
+        }
+    }
+}
+impl std::error::Error for EmbeddingError {}
+
+/// Return the original OS/2 permission metadata to preserve, when required.
+/// References: OpenType OS/2 fsType, including its documented legacy semantics
+/// https://learn.microsoft.com/en-us/typography/opentype/spec/os2#fstype
+/// This is a technical permission guard, not a determination of wider license rights.
+pub(crate) fn embedding_metadata<'a>(face: &Face<'a>) -> Result<Option<&'a [u8]>, EmbeddingError> {
+    let raw = face.raw_face();
+    let tag = Tag::from_bytes(b"OS/2");
+    let count = raw
+        .table_records
+        .into_iter()
+        .filter(|r| r.tag == tag)
+        .count();
+    if count == 0 {
+        return Err(EmbeddingError::MissingOs2);
+    }
+    if count != 1 {
+        return Err(EmbeddingError::MalformedOs2);
+    }
+    let table = raw.table(tag).ok_or(EmbeddingError::MalformedOs2)?;
+    let version = u16::from_be_bytes(
+        table
+            .get(..2)
+            .and_then(|s| s.try_into().ok())
+            .ok_or(EmbeddingError::MalformedOs2)?,
+    );
+    // Version 0 can legitimately omit its last five fields (Apple legacy
+    // TrueType layout). All versions have the same fsType offset.
+    let (min, canonical) = match version {
+        0 => (68, 78),
+        1 => (86, 86),
+        2..=4 => (96, 96),
+        5 => (100, 100),
+        v => return Err(EmbeddingError::UnsupportedVersion(v)),
+    };
+    if table.len() < min {
+        return Err(EmbeddingError::MalformedOs2);
+    }
+    let fs_type = u16::from_be_bytes([table[8], table[9]]);
+    if version >= 2 && fs_type & 0xfcf0 != 0 {
+        return Err(EmbeddingError::InvalidPermission { version, fs_type });
+    }
+    let level = fs_type & 0x000f;
+    let allowed = if version <= 2 {
+        // Older versions permit least-restrictive semantics for combined
+        // preview/print and editable bits, even with restricted also set.
+        level == 0 || level & 0x000c != 0
+    } else {
+        matches!(level, 0 | 4 | 8)
+    };
+    if !allowed {
+        if level == 2 || (version <= 2 && level & 2 != 0) {
+            return Err(EmbeddingError::Restricted { version, fs_type });
+        }
+        return Err(EmbeddingError::InvalidPermission { version, fs_type });
+    }
+    // Bits 4 through 15 were reserved and ignored in OS/2 versions 0 and 1.
+    if version >= 2 {
+        if fs_type & 0x0200 != 0 {
+            return Err(EmbeddingError::BitmapOnly { version, fs_type });
+        }
+        if fs_type & 0x0100 != 0 {
+            return Err(EmbeddingError::NoSubsetting { version, fs_type });
+        }
+    }
+    // Preserve nonzero permission metadata verbatim in the subset; omit only
+    // canonical installable (zero) flags, retaining previous compatible output.
+    // Declared table padding is not part of the known OS/2 version.
+    Ok((fs_type != 0).then_some(&table[..table.len().min(canonical)]))
+}
 /// Build a TrueType font holding only the needed glyphs. Returns the bytes and the old-to-new gid map.
 /// Cubic CFF outlines become quadratics here, so output is always TrueType.
-pub fn subset(face: &Face<'_>, upem: u16, used: &BTreeSet<u16>) -> (Vec<u8>, BTreeMap<u16, u16>) {
+pub fn subset(
+    face: &Face<'_>,
+    upem: u16,
+    used: &BTreeSet<u16>,
+) -> Result<(Vec<u8>, BTreeMap<u16, u16>), EmbeddingError> {
+    let metadata = embedding_metadata(face)?;
     let old_gids: Vec<u16> = {
         let mut v: Vec<u16> = used.iter().copied().filter(|g| *g != 0).collect();
         v.sort_unstable();
@@ -392,6 +495,12 @@ pub fn subset(face: &Face<'_>, upem: u16, used: &BTreeSet<u16>) -> (Vec<u8>, BTr
             data: maxp,
         },
     ];
+    if let Some(raw) = metadata {
+        tables.push(Table {
+            tag: *b"OS/2",
+            data: raw.to_vec(),
+        });
+    }
     tables.sort_by_key(|a| a.tag);
 
     let num_tables = tables.len() as u16;
@@ -442,5 +551,5 @@ pub fn subset(face: &Face<'_>, upem: u16, used: &BTreeSet<u16>) -> (Vec<u8>, BTr
         out[head_off + 8..head_off + 12].copy_from_slice(&be32(adjust));
     }
 
-    (out, map)
+    Ok((out, map))
 }

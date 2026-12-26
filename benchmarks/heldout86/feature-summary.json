@@ -1,0 +1,208 @@
+{
+  "tables": {
+    "documents": 57,
+    "instances": 87
+  },
+  "nested_tables": {
+    "documents": 0,
+    "instances": 0
+  },
+  "grid_spans": {
+    "documents": 4,
+    "instances": 20
+  },
+  "vertical_merges": {
+    "documents": 0,
+    "instances": 0
+  },
+  "tbl_borders": {
+    "documents": 1,
+    "instances": 1
+  },
+  "cell_borders": {
+    "documents": 1,
+    "instances": 5
+  },
+  "paragraph_borders": {
+    "documents": 11,
+    "instances": 23
+  },
+  "paragraphs": {
+    "documents": 86,
+    "instances": 2991
+  },
+  "run_formatting": {
+    "documents": 73,
+    "instances": 992
+  },
+  "field_simple": {
+    "documents": 0,
+    "instances": 0
+  },
+  "field_instr": {
+    "documents": 0,
+    "instances": 0
+  },
+  "field_chars": {
+    "documents": 0,
+    "instances": 0
+  },
+  "tabs": {
+    "documents": 0,
+    "instances": 0
+  },
+  "tab_stops_groups": {
+    "documents": 0,
+    "instances": 0
+  },
+  "sections": {
+    "documents": 86,
+    "instances": 86
+  },
+  "multicolumn_sections": {
+    "documents": 0,
+    "instances": 0
+  },
+  "footnote_refs": {
+    "documents": 0,
+    "instances": 0
+  },
+  "endnote_refs": {
+    "documents": 0,
+    "instances": 0
+  },
+  "header_refs": {
+    "documents": 0,
+    "instances": 0
+  },
+  "footer_refs": {
+    "documents": 0,
+    "instances": 0
+  },
+  "bidi": {
+    "documents": 0,
+    "instances": 0
+  },
+  "rtl": {
+    "documents": 0,
+    "instances": 0
+  },
+  "drawings": {
+    "documents": 4,
+    "instances": 6
+  },
+  "inline": {
+    "documents": 4,
+    "instances": 6
+  },
+  "anchor": {
+    "documents": 0,
+    "instances": 0
+  },
+  "pict": {
+    "documents": 0,
+    "instances": 0
+  },
+  "omath": {
+    "documents": 0,
+    "instances": 0
+  },
+  "omath_para": {
+    "documents": 0,
+    "instances": 0
+  },
+  "chart_parts": {
+    "documents": 0,
+    "instances": 0
+  },
+  "diagram_parts": {
+    "documents": 0,
+    "instances": 0
+  },
+  "media_parts": {
+    "documents": 4,
+    "instances": 6
+  },
+  "emf_wmf_parts": {
+    "documents": 0,
+    "instances": 0
+  },
+  "svg_parts": {
+    "documents": 0,
+    "instances": 0
+  },
+  "macro_parts": {
+    "documents": 0,
+    "instances": 0
+  },
+  "external_relationships": {
+    "documents": 0,
+    "instances": 0
+  },
+  "form_field_data": {
+    "documents": 0,
+    "instances": 0
+  },
+  "content_controls": {
+    "documents": 0,
+    "instances": 0
+  },
+  "textboxes": {
+    "documents": 0,
+    "instances": 0
+  },
+  "embedded_objects": {
+    "documents": 0,
+    "instances": 0
+  },
+  "table_styles": {
+    "documents": 54,
+    "instances": 83
+  },
+  "tracked_insertions": {
+    "documents": 0,
+    "instances": 0
+  },
+  "tracked_deletions": {
+    "documents": 0,
+    "instances": 0
+  },
+  "shapes": {
+    "documents": 0,
+    "instances": 0
+  },
+  "custom_geometry": {
+    "documents": 0,
+    "instances": 0
+  },
+  "header_parts": {
+    "documents": 0,
+    "instances": 0
+  },
+  "footer_parts": {
+    "documents": 0,
+    "instances": 0
+  },
+  "has_footnote_part": {
+    "documents": 0,
+    "instances": 0
+  },
+  "has_endnote_part": {
+    "documents": 0,
+    "instances": 0
+  },
+  "arabic_hebrew_text_chars": {
+    "documents": 0,
+    "instances": 0
+  },
+  "indic_text_chars": {
+    "documents": 0,
+    "instances": 0
+  },
+  "cjk_text_chars": {
+    "documents": 0,
+    "instances": 0
+  },
+  "reference_pages": 102,
+  "audit_errors": []
+}

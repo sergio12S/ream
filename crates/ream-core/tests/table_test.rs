@@ -106,7 +106,7 @@ fn borders_default_and_none() {
         &std::collections::HashMap::<String, usize>::new(),
     );
     let b = doc.tables().next().unwrap().border;
-    assert!((b.outer - 0.5).abs() < 0.01 && (b.inner - 0.5).abs() < 0.01);
+    assert_eq!((b.outer, b.inner), (0.0, 0.0));
 
     let no = body(&format!(
         r#"<w:tbl><w:tblPr><w:tblBorders><w:top w:val="none"/><w:insideH w:val="none"/></w:tblBorders></w:tblPr><w:tr><w:tc>{}</w:tc></w:tr></w:tbl>"#,
@@ -149,7 +149,7 @@ fn layout_places_table_rows_and_borders() {
     );
     let doc = parse_document(
         &xml,
-        &StyleTable::default(),
+        &common::grid_styles(),
         &Theme::default(),
         &std::collections::HashMap::<String, usize>::new(),
     );
@@ -276,7 +276,7 @@ fn cant_split_row_moves_whole() {
             tr_pr, cell
         )
     };
-    let styles = StyleTable::default();
+    let styles = common::grid_styles();
     let theme = Theme::default();
     let names = std::collections::HashMap::<String, usize>::new();
     let plain = parse_document(&body(&row("")), &styles, &theme, &names);
@@ -356,7 +356,7 @@ fn table_indent_shifts_cells_without_moving_border() {
     );
     let doc = parse_document(
         &xml,
-        &StyleTable::default(),
+        &common::grid_styles(),
         &Theme::default(),
         &std::collections::HashMap::<String, usize>::new(),
     );
@@ -631,7 +631,7 @@ fn table_indent_compat15_places_border_at_indent() {
     );
     let mut doc = parse_document(
         &xml,
-        &StyleTable::default(),
+        &common::grid_styles(),
         &Theme::default(),
         &std::collections::HashMap::<String, usize>::new(),
     );
@@ -655,35 +655,42 @@ fn table_jc_center_and_right_align_in_body_width() {
             <w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>
             <w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
         ));
-        let doc = parse_document(
+        let mut doc = parse_document(
             &xml,
-            &StyleTable::default(),
+            &common::grid_styles(),
             &Theme::default(),
             &std::collections::HashMap::<String, usize>::new(),
         );
         let body_w = doc.page.body_width();
-        let expected_dx = if jc == "center" {
-            (body_w - 200.0) * 0.5
-        } else {
-            body_w - 200.0
-        };
-        assert_eq!(doc.tables().next().unwrap().jc.as_deref(), Some(jc));
-        let Some((lo, _)) = lay(&doc) else {
-            continue;
-        };
-        let page = &lo.pages[0];
-        let frame = &page.rects[0];
-        let glyph = page.lines[0].glyphs.first().unwrap();
-        assert!(
-            (frame.x - expected_dx).abs() < 0.05,
-            "jc={jc}: frame.x {} expected {expected_dx} (body_w {body_w})",
-            frame.x
-        );
-        assert!(
-            (glyph.x - (expected_dx + 5.4)).abs() < 1.0,
-            "jc={jc}: glyph.x {}",
-            glyph.x
-        );
+        for mode in [14, 15] {
+            doc.compat_mode = mode;
+            // Actual Word aligns legacy right tables by the last cell margin;
+            // modern mode aligns the outside of the right rule.
+            let expected_dx = if jc == "center" {
+                (body_w - 200.0) * 0.5
+            } else if mode == 14 {
+                body_w - 200.0 + 5.4
+            } else {
+                body_w - 200.0 - 0.25
+            };
+            assert_eq!(doc.tables().next().unwrap().jc.as_deref(), Some(jc));
+            let Some((lo, _)) = lay(&doc) else {
+                continue;
+            };
+            let page = &lo.pages[0];
+            let frame = &page.rects[0];
+            let glyph = page.lines[0].glyphs.first().unwrap();
+            assert!(
+                (frame.x - expected_dx).abs() < 0.05,
+                "jc={jc}: frame.x {} expected {expected_dx} (body_w {body_w})",
+                frame.x
+            );
+            assert!(
+                (glyph.x - (expected_dx + 5.4)).abs() < 1.0,
+                "jc={jc}: glyph.x {}",
+                glyph.x
+            );
+        }
     }
 }
 
@@ -733,7 +740,7 @@ fn at_least_split_doc(tr_h_twips: u32, filler_line_twips: u32) -> ream_core::mod
     ));
     parse_document(
         &xml,
-        &StyleTable::default(),
+        &common::grid_styles(),
         &Theme::default(),
         &std::collections::HashMap::<String, usize>::new(),
     )
@@ -758,6 +765,39 @@ fn at_least_row_skips_short_first_slice() {
         "whole row belongs on the next page; page2 rect heights={:?}",
         lo.pages[1].rects.iter().map(|r| r.h).collect::<Vec<_>>()
     );
+}
+
+/// Actual Word's minimum slice rule also applies if the row is framed only
+/// on its top/sides: a nil bottom border is common in vertically merged bands.
+#[test]
+fn at_least_row_with_nil_bottom_respects_minimum_slice() {
+    for (filler, first_lines) in [(13238, 0), (13038, 3)] {
+        let mut doc = at_least_split_doc(720, filler);
+        for block in &mut doc.blocks {
+            if let Block::Table(t) = block {
+                let c = &mut t.row_items[0].cells[0];
+                c.borders[2] = Some(0.0);
+                c.border_strokes[2] = None;
+            }
+        }
+        let Some((lo, st)) = lay(&doc) else { return };
+        assert_eq!(st.pages, 2);
+        let n = lo.pages[0]
+            .lines
+            .iter()
+            .filter(|l| {
+                l.glyphs
+                    .iter()
+                    .map(|g| g.ch)
+                    .collect::<String>()
+                    .starts_with("line ")
+            })
+            .count();
+        assert_eq!(
+            n, first_lines,
+            "Word's first-page line count, filler={filler}"
+        );
+    }
 }
 
 #[test]
@@ -992,7 +1032,7 @@ fn table_auto_layout_distributes_dxa_target_by_content() {
     );
     let doc = parse_document(
         &xml,
-        &StyleTable::default(),
+        &common::grid_styles(),
         &Theme::default(),
         &std::collections::HashMap::<String, usize>::new(),
     );
@@ -1028,7 +1068,7 @@ fn table_auto_layout_respects_dxa_tcw_columns() {
     );
     let doc = parse_document(
         &xml,
-        &StyleTable::default(),
+        &common::grid_styles(),
         &Theme::default(),
         &std::collections::HashMap::<String, usize>::new(),
     );
@@ -1064,7 +1104,7 @@ fn table_auto_tblw_shrinks_to_content_and_honors_jc() {
         ));
         parse_document(
             &xml,
-            &StyleTable::default(),
+            &common::grid_styles(),
             &Theme::default(),
             &std::collections::HashMap::<String, usize>::new(),
         )
@@ -1089,8 +1129,8 @@ fn table_auto_tblw_shrinks_to_content_and_honors_jc() {
         "center offset: {center_x}, w={w}, body_w={body_w}"
     );
     assert!(
-        (right_x - (body_w - w)).abs() < 0.2,
-        "right offset: {right_x}"
+        (right_x - (body_w - w + 5.4)).abs() < 0.2,
+        "legacy right offset includes last-cell margin: {right_x}"
     );
 }
 
@@ -1109,7 +1149,7 @@ fn table_fixed_layout_uses_tcw_over_unequal_grid() {
     );
     let doc = parse_document(
         &xml,
-        &StyleTable::default(),
+        &common::grid_styles(),
         &Theme::default(),
         &std::collections::HashMap::<String, usize>::new(),
     );
@@ -1142,7 +1182,7 @@ fn table_auto_span_cell_expands_group_width() {
     ));
     let doc = parse_document(
         &xml,
-        &StyleTable::default(),
+        &common::grid_styles(),
         &Theme::default(),
         &std::collections::HashMap::<String, usize>::new(),
     );
@@ -1184,7 +1224,7 @@ fn table_fixed_complex_span_preserves_grid_columns() {
     );
     let doc = parse_document(
         &xml,
-        &StyleTable::default(),
+        &common::grid_styles(),
         &Theme::default(),
         &std::collections::HashMap::<String, usize>::new(),
     );
@@ -1234,7 +1274,7 @@ fn table_auto_pct_cells_respect_nonuniform_tblgrid_proportions() {
     );
     let doc = parse_document(
         &xml,
-        &StyleTable::default(),
+        &common::grid_styles(),
         &Theme::default(),
         &std::collections::HashMap::<String, usize>::new(),
     );
@@ -1275,7 +1315,7 @@ fn calibrate_line_pitch() -> Option<f32> {
     );
     let doc = parse_document(
         &xml,
-        &StyleTable::default(),
+        &common::grid_styles(),
         &Theme::default(),
         &std::collections::HashMap::<String, usize>::new(),
     );

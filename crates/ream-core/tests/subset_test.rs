@@ -63,7 +63,8 @@ fn subset_preserves_every_contour() {
         expect.insert(gid, shape(&face, gid));
     }
 
-    let (bytes, map) = subset(&face, face.units_per_em(), &used);
+    let (bytes, map) = subset(&face, face.units_per_em(), &used)
+        .expect("test face permits subset outline embedding");
     let sub = Face::parse(&bytes, 0).unwrap();
     // Cubic CFF outlines become several quadratics, so point counts change; check contours only.
     let cubic = face.tables().glyf.is_none();
@@ -98,7 +99,8 @@ fn subset_advances_match_source() {
             used.insert(g.0);
         }
     }
-    let (bytes, map) = subset(&face, face.units_per_em(), &used);
+    let (bytes, map) = subset(&face, face.units_per_em(), &used)
+        .expect("test face permits subset outline embedding");
     let sub = Face::parse(&bytes, 0).unwrap();
     for old in &used {
         assert_eq!(
@@ -116,7 +118,8 @@ fn empty_set_yields_notdef_only_font() {
         return;
     };
     let face = Face::parse(&data, 0).unwrap();
-    let (bytes, map) = subset(&face, face.units_per_em(), &BTreeSet::new());
+    let (bytes, map) = subset(&face, face.units_per_em(), &BTreeSet::new())
+        .expect("test face permits subset outline embedding");
     let sub = Face::parse(&bytes, 0).unwrap();
     assert_eq!(sub.number_of_glyphs(), 1);
     assert_eq!(map.len(), 1);
