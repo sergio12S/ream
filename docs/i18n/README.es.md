@@ -81,16 +81,16 @@ La conversión sigue una canalización lineal en `ream-core/src`; `lib.rs` coord
 
 ### Compilación
 
-Requiere Rust stable (edition 2021). Desde la raíz del repositorio:
+CI y los binarios de lanzamiento fijan Rust **1.100.1** (edición 2021). Desde la raíz del repositorio:
 
 ```sh
-cargo build --release
+cargo build --release --locked
 # target/release/ream (.exe on Windows)
 ```
 
-El perfil de lanzamiento activa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic="abort"`. En Windows, una ruta de proyecto con caracteres no ASCII impide enlazar con lld; configure `target-dir` en un directorio ASCII dentro de un `.cargo/config.toml` no versionado.
+El perfil de lanzamiento activa `opt-level="z"`, LTO, `codegen-units=1`, `strip` y `panic="abort"`. Si un build local Windows GNU/lld falla con rutas no ASCII, configure `target-dir` con una ruta ASCII en `.cargo/config.toml` no versionado; no es una limitación general de MSVC.
 
-Al empujar una etiqueta `v*` se publican en [GitHub Releases](https://github.com/tanlei888/ream/releases) los paquetes precompilados y `SHA256SUMS.txt`: `ream-linux-x86_64.tar.gz` (binario estático con musl, se ejecuta en cualquier distribución Linux sin restricciones de versión de glibc), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz` (Apple Silicon) y `ream-macos-x86_64.tar.gz` (Intel). El binario no incluye archivos de fuentes: Windows y macOS usan las fuentes del sistema; en Linux la búsqueda predeterminada recorre `/usr/share/fonts`, `/usr/local/share/fonts` y los directorios de fuentes del usuario en busca de Noto Sans CJK o WenQuanYi (Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`). En cualquier plataforma puede usar `--font <path>` o la variable `REAM_FONT` para indicar un archivo de fuente concreto.
+Una etiqueta `v*` que coincide con la versión del workspace publica los archivos solo cuando las cuatro compilaciones nativas pasan las verificaciones; la ejecución manual solo compila. Linux x64 musl, Windows x64 MSVC y macOS ARM64 e Intel: consulte [inicio rápido en inglés](../../README.md#quick-start) y [validación de plataformas](../release-readiness.md) para requisitos y fuentes.
 
 ### CLI
 

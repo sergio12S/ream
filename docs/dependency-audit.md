@@ -1,6 +1,6 @@
 # Dependency audit policy
 
-Ream runs `cargo audit` against `Cargo.lock` in CI (push, pull requests, manual runs and a weekly schedule) and through GitHub Dependabot vulnerability alerts. The policy file is `.cargo/audit.toml`.
+Ream configures `cargo audit` against `Cargo.lock` on push, pull requests and manual security workflow runs. Weekly scheduling and automatic Dependabot version-update PRs are temporarily paused; repository vulnerability alerts and security updates must be confirmed separately. The policy file is `.cargo/audit.toml`.
 
 An ignore entry is **not** a blanket statement that a crate version has no advisories. It is a time-bounded, code-path-specific exception. Every entry below must be removed when the dependency upgrade makes it unnecessary, or revisited when the cited call site changes.
 

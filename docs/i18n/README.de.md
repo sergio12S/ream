@@ -81,16 +81,16 @@ Die Umwandlung folgt einer linearen Pipeline in `ream-core/src`; `lib.rs` orches
 
 ### Bauen
 
-Benötigt Rust stable (edition 2021). Im Wurzelverzeichnis des Repositories:
+Für reproduzierbare CI- und Release-Builds wird Rust **1.100.1** (Edition 2021) verwendet. Im Repository-Stammverzeichnis:
 
 ```sh
-cargo build --release
+cargo build --release --locked
 # target/release/ream (.exe on Windows)
 ```
 
-Das Release-Profil setzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic="abort"`. Unter Windows scheitert das lld-Linken bei Projektpfaden mit Nicht-ASCII-Zeichen; setzen Sie `target-dir` in einer nicht eingecheckten `.cargo/config.toml` auf ein ASCII-Verzeichnis.
+Das Release-Profil nutzt `opt-level="z"`, LTO, `codegen-units=1`, `strip` und `panic="abort"`. Wenn ein lokaler Windows-GNU/lld-Build bei Nicht-ASCII-Pfaden fehlschlägt, kann `target-dir` in der nicht eingecheckten `.cargo/config.toml` auf einen ASCII-Pfad gesetzt werden; das ist keine allgemeine MSVC-Einschränkung.
 
-Beim Push eines `v*`-Tags werden vorgefertigte Archive und `SHA256SUMS.txt` unter [GitHub Releases](https://github.com/tanlei888/ream/releases) veröffentlicht: `ream-linux-x86_64.tar.gz` (statisch gelinktes musl-Binary, läuft auf jeder Linux-Distribution unabhängig von der glibc-Version), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz` (Apple Silicon) und `ream-macos-x86_64.tar.gz` (Intel). Das Binary enthält keine Schriftdateien: Windows und macOS nutzen Systemschriften; unter Linux sucht die Standardsuche in `/usr/share/fonts`, `/usr/local/share/fonts` und den Benutzerschriftverzeichnissen nach Noto Sans CJK oder WenQuanYi (Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`). Auf allen Plattformen lässt sich eine Schriftdatei mit `--font <path>` oder der Variable `REAM_FONT` festlegen.
+Ein zur Workspace-Version passendes `v*`-Tag veröffentlicht nach erfolgreicher Prüfung aller vier nativen Builds die Archive; ein manueller Workflow-Lauf baut nur. Linux x64 musl, Windows x64 MSVC sowie macOS ARM64 und Intel: aktuelle Messwerte, Systemanforderungen und Schriftauflösung siehe [englische Schnellstart-Anleitung](../../README.md#quick-start) und [Plattformprüfung](../release-readiness.md).
 
 ### CLI
 

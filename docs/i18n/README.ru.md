@@ -81,16 +81,16 @@ Ream преобразует `.docx` в PDF 1.7 одним компактным �
 
 ### Сборка
 
-Требуется Rust stable (edition 2021). Из корня репозитория:
+Для CI и релизных сборок закреплён Rust **1.100.1** (edition 2021). Из корня репозитория:
 
 ```sh
-cargo build --release
+cargo build --release --locked
 # target/release/ream (.exe on Windows)
 ```
 
-Релизный профиль задаёт `opt-level="z"`, LTO, `codegen-units=1`, `strip` и `panic="abort"`. В Windows путь проекта с не-ASCII символами ломает линковку lld; укажите `target-dir` в неотслеживаемом `.cargo/config.toml` на каталог из ASCII-символов.
+Релизный профиль задаёт `opt-level="z"`, LTO, `codegen-units=1`, `strip` и `panic="abort"`. Если локальная сборка Windows GNU/lld не связывается из-за не-ASCII пути, укажите ASCII-путь в `target-dir` неотслеживаемого `.cargo/config.toml`; это не общее ограничение MSVC.
 
-При отправке тега `v*` готовые архивы и `SHA256SUMS.txt` публикуются в [GitHub Releases](https://github.com/tanlei888/ream/releases): `ream-linux-x86_64.tar.gz` (статически слинкованный musl-бинарник, запускается на любом дистрибутиве Linux без ограничений по версии glibc), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz` (Apple Silicon) и `ream-macos-x86_64.tar.gz` (Intel). Файлы шрифтов в бинарник не встроены: Windows и macOS используют системные шрифты; в Linux по умолчанию поиск ведётся в `/usr/share/fonts`, `/usr/local/share/fonts` и пользовательских каталогах шрифтов для Noto Sans CJK или WenQuanYi (Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`). На любой платформе можно указать конкретный файл шрифта через `--font <path>` или переменную `REAM_FONT`.
+Тег `v*`, соответствующий версии workspace, публикует архивы только после проверки всех четырёх нативных сборок; ручной запуск только собирает. Linux x64 musl, Windows x64 MSVC и macOS ARM64/Intel: требования и шрифты описаны в [английском руководстве](../../README.md#quick-start) и [результатах проверки платформ](../release-readiness.md).
 
 ### CLI
 

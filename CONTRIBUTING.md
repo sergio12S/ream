@@ -58,7 +58,7 @@ External regression inputs are untracked. `samples/corpus.txt` lists 128 filenam
 - Comments record constraints and reasons: measured Word behaviour, where a field comes from, unit conversions, and why a less obvious form is required. No restating what the next line does, no third-person narration, no decorative prose.
 - Constants describing Word behaviour need a sample and a measured difference against an exported PDF. Values from memory are rejected. Record the sample name and before/after measurements in the commit body and `CHANGELOG.md`.
 - The parse layer converts twips, EMU and half-points to pt; the layout layer works in pt only.
-- Explicit non-goals are listed under Out of scope in the Capabilities section of `README.md` (including VBA, encrypted packages, tracked-change rendering and body floating shapes; header/footer floating shapes are supported separately); known limitations live in Known gaps.
+- See [the compatibility guide](docs/compatibility.md) for tested feature subsets and known limitations. VBA execution and encrypted packages are out of scope; current-content revisions and selected body floating objects have bounded support.
 - Comments, log lines and error messages are English. The Chinese and East Asian font alias tables in `font.rs` are lookup data, not prose, and stay in their native scripts.
 
 ## Documentation

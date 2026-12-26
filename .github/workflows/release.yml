@@ -134,6 +134,12 @@ jobs:
         run: |
           python .github/scripts/collect_rust_notices.py collect "${{ matrix.toolchain }}" "${{ matrix.target }}" target/rust-runtime-notices
 
+      - name: Collect installed Linux musl toolchain notices
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python .github/scripts/collect_musl_notices.py collect "${{ matrix.toolchain }}" "${{ matrix.target }}" target/linux-musl-toolchain-notices
+
       - name: Package tar.gz
         if: matrix.archive == 'tar.gz'
         shell: bash
@@ -146,6 +152,9 @@ jobs:
           cp docs/font-embedding.md docs/compatibility.md "$stage/docs/"
           cp docs/i18n/README.zh-CN.md "$stage/docs/i18n/"
           cp -R target/rust-runtime-notices "$stage/docs/"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            cp -R target/linux-musl-toolchain-notices "$stage/docs/"
+          fi
           tar -czf "target/dist/${{ matrix.asset }}.tar.gz" -C target/pkg "${{ matrix.asset }}"
 
       - name: Package zip
@@ -183,6 +192,9 @@ jobs:
           fi
           cmp "$built" "$bin"
           python .github/scripts/collect_rust_notices.py verify target/rust-runtime-notices "$root/docs/rust-runtime-notices"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            python .github/scripts/collect_musl_notices.py verify target/linux-musl-toolchain-notices "$root/docs/linux-musl-toolchain-notices"
+          fi
           for f in README.md LICENSE-MIT LICENSE-APACHE THIRD_PARTY_LICENSES.txt docs/font-embedding.md docs/compatibility.md docs/i18n/README.zh-CN.md; do
             cmp "$f" "$root/$f"
           done
@@ -333,7 +345,7 @@ jobs:
           cat SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
 
-      - uses: softprops/action-gh-release@a06a81f299ebfbbd350e29487e944778330ba748 # v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: assets/*
           generate_release_notes: true

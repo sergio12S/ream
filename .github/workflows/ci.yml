@@ -94,8 +94,10 @@ jobs:
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
 
+      # Test the complete suite without repeating expensive release LTO for every test executable.
+      # The separate release build and strict CLI smoke steps retain the actual release-profile gate.
       - name: Unit and integration tests
-        run: cargo test --locked --release --all --no-fail-fast
+        run: cargo test --locked --workspace --no-fail-fast
 
       - name: Build
         run: cargo build --locked --release

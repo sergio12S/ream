@@ -81,16 +81,16 @@ A conversão segue um pipeline linear em `ream-core/src`; `lib.rs` orquestra o c
 
 ### Compilação
 
-Requer Rust stable (edition 2021). Na raiz do repositório:
+CI e builds de release fixam Rust **1.100.1** (edition 2021). Na raiz do repositório:
 
 ```sh
-cargo build --release
+cargo build --release --locked
 # target/release/ream (.exe on Windows)
 ```
 
-O perfil de release define `opt-level="z"`, LTO, `codegen-units=1`, `strip` e `panic="abort"`. No Windows, caminhos de projeto com caracteres não ASCII quebram a linkagem do lld; configure `target-dir` para um diretório ASCII num `.cargo/config.toml` não versionado.
+O perfil de release define `opt-level="z"`, LTO, `codegen-units=1`, `strip` e `panic="abort"`. Se um build Windows GNU/lld local falhar com caminhos não ASCII, configure `target-dir` para um caminho ASCII no `.cargo/config.toml` não rastreado; não é uma limitação geral do MSVC.
 
-Ao enviar uma tag `v*`, os arquivos pré-compilados e `SHA256SUMS.txt` são publicados no [GitHub Releases](https://github.com/tanlei888/ream/releases): `ream-linux-x86_64.tar.gz` (binário estático com musl, executa em qualquer distribuição Linux sem restrição de versão do glibc), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz` (Apple Silicon) e `ream-macos-x86_64.tar.gz` (Intel). O binário não inclui arquivos de fonte: Windows e macOS usam as fontes do sistema; no Linux a busca padrão percorre `/usr/share/fonts`, `/usr/local/share/fonts` e os diretórios de fontes do usuário em busca de Noto Sans CJK ou WenQuanYi (Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`). Em qualquer plataforma, `--font <path>` ou a variável `REAM_FONT` seleciona um arquivo de fonte específico.
+Uma tag `v*` correspondente à versão do workspace publica os arquivos somente após a validação dos quatro builds nativos; o acionamento manual apenas compila. Linux x64 musl, Windows x64 MSVC e macOS ARM64/Intel: consulte [início rápido em inglês](../../README.md#quick-start) e [validação das plataformas](../release-readiness.md) para requisitos e fontes.
 
 ### CLI
 

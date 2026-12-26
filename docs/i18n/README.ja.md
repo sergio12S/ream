@@ -81,16 +81,16 @@ Ream は出力前に、実際に使用するフォントの埋め込み許可を
 
 ### ビルド
 
-Rust stable（edition 2021）が必要。リポジトリのルートで実行する：
+CI とリリースビルドは Rust **1.100.1**（edition 2021）を固定して使用します。リポジトリのルートで実行します：
 
 ```sh
-cargo build --release
+cargo build --release --locked
 # target/release/ream (.exe on Windows)
 ```
 
-リリースプロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic="abort"` を設定します。Windows でプロジェクトパスに非 ASCII 文字が含まれると lld のリンクに失敗するため、追跡対象外の `.cargo/config.toml` で `target-dir` を ASCII のみのディレクトリに設定してください。
+リリースプロファイルは `opt-level="z"`、LTO、`codegen-units=1`、`strip`、`panic="abort"` を設定します。Windows GNU/lld のローカルビルドで非 ASCII パスによる失敗が起きた場合は、追跡対象外の `.cargo/config.toml` で `target-dir` を ASCII パスに設定できます。MSVC 全般の制限ではありません。
 
-`v*` タグをプッシュすると、ビルド済みアーカイブと `SHA256SUMS.txt` が [GitHub Releases](https://github.com/tanlei888/ream/releases) に公開されます：`ream-linux-x86_64.tar.gz`（musl 静的リンクバイナリで、glibc バージョンに依存せず各種 Linux ディストリビューションで実行可能）、`ream-windows-x86_64.zip`、`ream-macos-aarch64.tar.gz`（Apple Silicon）、`ream-macos-x86_64.tar.gz`（Intel）。フォントファイルはバイナリに同梱されていません。Windows と macOS はシステムフォントを使用し、Linux では既定で `/usr/share/fonts`、`/usr/local/share/fonts` およびユーザーフォントディレクトリから Noto Sans CJK または文泉驿（WenQuanYi）を探します（Debian/Ubuntu は `sudo apt-get install -y fonts-noto-cjk` でインストール）。どのプラットフォームでも `--font <path>` または環境変数 `REAM_FONT` でフォントファイルを指定できます。
+ワークスペースのバージョンと一致する `v*` タグは、4 つのネイティブビルドがすべて検証された場合にのみアーカイブを公開します。手動実行はビルドのみです。Linux x64 musl、Windows x64 MSVC、macOS ARM64/Intel の要件やフォントについては[英語のクイックスタート](../../README.md#quick-start)と[プラットフォーム検証](../release-readiness.md)を参照してください。
 
 ### CLI
 

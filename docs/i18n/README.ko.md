@@ -81,16 +81,16 @@ Ream은 출력하기 전에 실제 사용된 글꼴의 임베딩 권한을 확�
 
 ### 빌드
 
-Rust stable(edition 2021)이 필요하다. 저장소 루트에서 실행한다:
+CI 및 릴리스 빌드는 Rust **1.100.1**(edition 2021)을 고정합니다. 저장소 루트에서 실행합니다:
 
 ```sh
-cargo build --release
+cargo build --release --locked
 # target/release/ream (.exe on Windows)
 ```
 
-릴리스 프로필은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic="abort"`를 설정합니다. Windows에서 프로젝트 경로에 비 ASCII 문자가 있으면 lld 링크가 실패하므로 Git 추적 대상이 아닌 `.cargo/config.toml`에서 `target-dir`을 ASCII 전용 디렉터리로 지정하세요.
+릴리스 프로필은 `opt-level="z"`, LTO, `codegen-units=1`, `strip`, `panic="abort"`를 설정합니다. 로컬 Windows GNU/lld 빌드에서 비 ASCII 경로 링크 오류가 발생하면 추적하지 않는 `.cargo/config.toml`의 `target-dir`을 ASCII 경로로 지정할 수 있습니다. 일반적인 MSVC 제한이 아닙니다.
 
-`v*` 태그를 푸시하면 빌드된 아카이브와 `SHA256SUMS.txt`가 [GitHub Releases](https://github.com/tanlei888/ream/releases)에 첨부됩니다: `ream-linux-x86_64.tar.gz`(musl 정적 링크 바이너리로, glibc 버전 제약 없이 모든 Linux 배포판에서 실행 가능), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz`(Apple Silicon), `ream-macos-x86_64.tar.gz`(Intel). 바이너리에 글꼴 파일은 포함되어 있지 않습니다. Windows와 macOS는 시스템 글꼴을 사용하며, Linux에서는 기본적으로 `/usr/share/fonts`, `/usr/local/share/fonts` 및 사용자 글꼴 디렉터리에서 Noto Sans CJK 또는 WenQuanYi를 찾습니다(Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`로 설치). 모든 플랫폼에서 `--font <path>` 또는 환경 변수 `REAM_FONT`로 특정 글꼴 파일을 지정할 수 있습니다.
+워크스페이스 버전과 일치하는 `v*` 태그는 네 가지 네이티브 빌드가 모두 검증된 후에만 아카이브를 게시합니다. 수동 워크플로는 빌드만 수행합니다. Linux x64 musl, Windows x64 MSVC, macOS ARM64/Intel 요구사항과 글꼴은 [영문 빠른 시작](../../README.md#quick-start)과 [플랫폼 검증](../release-readiness.md)을 참조하세요.
 
 ### CLI
 

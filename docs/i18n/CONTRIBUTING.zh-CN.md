@@ -58,7 +58,7 @@ target/release/ream convert samples/manual/zh-10p.docx target/zh-10p.pdf
 - 注释记录约束与原因：Word 的实测行为、字段来源、单位换算、为什么不能用更直观的写法。不复述下一行代码做什么，不出现第三人称，不加装饰性描述。
 - 涉及 Word 行为的常数需要样本与导出 PDF 的实测差值支撑，不接受按印象取值。把样本名与改前改后的测量值写进提交正文和 `CHANGELOG.md`。
 - 解析层把 twips、EMU、half-point 换算成 pt，布局层只用 pt。
-- 明确的非目标列在 `README.md` 的 Capabilities 一节中的 Out of scope（包括 VBA、加密文档包、修订标记原样渲染和正文浮动形状；页眉页脚浮动形状单独支持，不在此列）；已知局限写在 Known gaps。
+- 已验证的功能子集与局限见[兼容性指南](../compatibility.md)。VBA 执行与加密文档包不在范围内，修订后的当前内容及部分正文浮动对象仅有受限支持。
 - 注释、日志与错误信息统一用英文。`font.rs` 中的中文与东亚字体别名表是查找数据而非散文，保留其原生文字。
 
 ## 文档

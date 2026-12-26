@@ -81,16 +81,16 @@ Ream 在寫出 PDF 前會確認實際使用的字型面是否允許嵌入。若�
 
 ### 建置
 
-需要 Rust stable（edition 2021）。在儲存庫根目錄執行：
+CI 與發行建置固定 Rust **1.100.1**（edition 2021）。在儲存庫根目錄執行：
 
 ```sh
-cargo build --release
+cargo build --release --locked
 # target/release/ream (.exe on Windows)
 ```
 
-發行設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic="abort"`。Windows 下專案路徑含非 ASCII 字元會導致 lld 連結失敗，請在不入庫的 `.cargo/config.toml` 中將 `target-dir` 設為純 ASCII 目錄。
+發行設定啟用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 與 `panic="abort"`。若 Windows GNU/lld 本機建置遇到非 ASCII 路徑連結失敗，可在不入庫的 `.cargo/config.toml` 中設定 ASCII 路徑的 `target-dir`；這不是 MSVC 的普遍限制。
 
-推送 `v*` 標籤時會將預編譯套件與 `SHA256SUMS.txt` 發佈到 [GitHub Releases](https://github.com/tanlei888/ream/releases)：`ream-linux-x86_64.tar.gz`（musl 靜態連結二進位，不受目標發行版 glibc 版本限制，可直接在各 Linux 發行版執行）、`ream-windows-x86_64.zip`、`ream-macos-aarch64.tar.gz`（Apple Silicon）與 `ream-macos-x86_64.tar.gz`（Intel）。二進位不內建字型檔：Windows 與 macOS 使用系統字型；Linux 預設在 `/usr/share/fonts`、`/usr/local/share/fonts` 及使用者字型目錄搜尋 Noto Sans CJK 或文泉驛（Debian/Ubuntu 執行 `sudo apt-get install -y fonts-noto-cjk` 安裝）。各平台皆可透過 `--font <path>` 或環境變數 `REAM_FONT` 指定字型檔。
+與 workspace 版本相符的 `v*` 標籤須通過四平台原生建置與檢查才發行封存檔；手動工作流程只建置不發行。Linux x64 musl、Windows x64 MSVC 與 macOS ARM64/Intel 的要求與字型設定見[英文快速開始](../../README.md#quick-start)與[平台驗證](../release-readiness.md)。
 
 ### 命令列
 

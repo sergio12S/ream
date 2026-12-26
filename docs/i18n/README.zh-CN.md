@@ -8,7 +8,7 @@
 
 纯 Rust 排版引擎、TrueType/CFF 子集化器与 PDF 1.7 写出器，不依赖 Office、LibreOffice 或浏览器运行时。
 
-[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速开始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/dev%20binary-1495.5%20KiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
+[![CI](https://github.com/tanlei888/ream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanlei888/ream/actions/workflows/ci.yml) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#快速开始) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](../../LICENSE-MIT) [![Binary size](https://img.shields.io/badge/rehearsal%20binaries-%3C2%20MiB-blue)](#实测数据) [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202021-orange?logo=rust)](https://www.rust-lang.org/) [![Unsafe code](https://img.shields.io/badge/unsafe-forbidden-success)](../../Cargo.toml)
 
 [English](../../README.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)<br>
 [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Português (BR)](README.pt-BR.md)
@@ -19,7 +19,7 @@
 
 ---
 
-Ream 以单个精简原生二进制将 `.docx` 转换为 PDF 1.7。当前 Windows GNU 开发候选为 **1,531,392 B（1495.5 KiB）**，其他平台分别测量。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
+Ream 以单个精简原生二进制将 `.docx` 转换为 PDF 1.7。最近一次私有发行演练的四个平台原生二进制均 **小于 2 MiB**。详见[平台结果与限制](../release-readiness.md)。容器解析、样式层叠、字体解析、排版、子集化与 PDF 写出全部位于 `ream-core`，仅链接 **4 个直接依赖**（`zip` 仅开启 `deflate`、`quick-xml`、`ttf-parser`、`miniz_oxide`；正常依赖树共 16 个外部 crate）。全工作区 `unsafe_code = "forbid"`，配合 `BTreeSet`/`BTreeMap` 有序遍历，相同输入与相同字体文件重复转换得到逐字节一致的 PDF。
 
 ![Word vs Ream on page 1 of zh-10p](../assets/preview-word-vs-ream.png)
 
@@ -92,10 +92,10 @@ cargo build --release --locked
 推送与 workspace 版本一致的 `v*` 标签且四个平台的构建、解包和内容检查全部通过后，发行工作流才会发布 [GitHub Releases](https://github.com/tanlei888/ream/releases) 资产及 `SHA256SUMS.txt`。手动运行工作流仅上传测试归档，不发布 Release。
 
 - `ream-linux-x86_64.tar.gz`：静态 x86-64 musl，仍需兼容的 Linux 内核、架构和字体。
-- `ream-windows-x86_64.zip`：x86-64 MSVC，干净 Windows 系统上的运行库要求仍需独立验证。
-- `ream-macos-aarch64.tar.gz` 与 `ream-macos-x86_64.tar.gz`：Apple Silicon 与 Intel；macOS 最低系统版本尚未确定。当前工作流未包含代码签名或公证。
+- `ream-windows-x86_64.zip`：x86-64 MSVC，实际导入 VCRUNTIME140、UCRT 和系统 DLL；干净 Windows 系统运行库可用性和最低支持版本仍需独立验证。
+- `ream-macos-aarch64.tar.gz` 与 `ream-macos-x86_64.tar.gz`：Apple Silicon 与 Intel；已核二进制声明的部署目标分别为 macOS 11.0 与 10.12，但真实验收在 macOS 15，旧版系统兼容性尚未验证。当前工作流未包含代码签名或公证。
 
-Unix tar.gz 包含与资产同名的顶层目录；Windows zip 在解压根目录放置 `ream.exe`。归档附项目许可证、第三方 crate 许可证、双语 README 和字体嵌入说明；README 其他文档与示例链接以源码仓库为准。2 MiB（2,097,152 字节）限制针对解压后的可执行文件，而非压缩归档。下载后请先比对 `SHA256SUMS.txt`。
+Unix tar.gz 包含与资产同名的顶层目录；Windows zip 在解压根目录放置 `ream.exe`。演练归档附项目许可证、第三方 crate 声明、实际 Rust 工具链标准库许可原文、双语文档和字体嵌入说明；其他目标运行库声明的边界见[发行前核验](../release-readiness.md)。README 其他文档与示例链接以源码仓库为准。2 MiB（2,097,152 字节）限制针对解压后的可执行文件，而非压缩归档。下载后请先比对 `SHA256SUMS.txt`。
 
 字体不随归档分发：Windows/macOS 使用系统字体；Linux 查找 Noto Sans CJK 或文泉驿（Debian/Ubuntu 可安装 `fonts-noto-cjk`）。任何平台均可用 `--font <path>` 或 `REAM_FONT` 指定字体。见[字体嵌入说明](../font-embedding.md)。
 
@@ -193,11 +193,13 @@ fn main() {
 
 ## 实测数据
 
+**原生发行演练（候选10，2026-12-26）：** Windows x64 MSVC **1,521,152 B**、Linux x64 musl **1,987,536 B**、macOS ARM64 **1,351,632 B**、macOS Intel **1,608,080 B**。四个平台的原生 CI 及归档/转换冒烟验证均通过；尚未创建公开 Release。上述均为未压缩的可执行文件大小，不是压缩包体积。详见[平台与发行边界](../release-readiness.md)。
+
 **同机 CLI 吞吐实测（冻结候选9）：** 固定同一批86份文档各3轮交错执行（516次正式测时，另4次预热），两款普通CLI均生成258/258份有效PDF，零超时。Ream中位/P95耗时136.876/201.502 ms，office2pdf为423.803/593.550 ms；有效PDF吞吐6.908/2.303份每秒，约3倍。Ream有6次已知partial，office2pdf无等价诊断。Ream主进程峰值工作集内存中位113.717 MiB，对方43.188 MiB（Ream高2.63倍）；不是进程树或私有内存。这是固定Windows工作负载的预热单文件CLI实测，不代表新独立盲测或服务端吞吐。[协议、全部明细和限制](../../benchmarks/throughput86/README.md)。
 
-**独立剩余经典样本评估（2026-12-26，冻结候选9）：** 转换前固定全部 86 对此前未评估的生成式 DOCX/Word PDF。相同 Windows x86_64 与本机字体，Ream（1,639,936 B）和 office2pdf 0.12.1（72,211,968 B）的严格汇总墨迹 Dice 为 85.672% / 54.570%，SSIM 为 0.95874 / 0.91296，汇总单词召回率为 97.629% / 99.774%。Ream 严格成功 84/86，两份明确 partial 按零分计；office2pdf 86/86 生成 PDF。两者实际页数均与 86 份 Word 参考一致（102 页）。仅代表固定普通文档语料，不能证明全格式保真。[协议、二进制身份及详细结果](../../benchmarks/heldout86/README.md)。两份 partial 后续用于修复，对更新候选而言此组仅为回归资料。
+**独立剩余经典样本评估（2026-12-26，冻结候选9）：** 转换前固定全部 86 对此前未评估的生成式 DOCX/Word PDF。相同 Windows x86_64 与本机字体，Ream（1,639,936 B）和 office2pdf 0.12.1（72,211,968 B）的严格汇总墨迹 Dice 为 85.672% / 54.570%，SSIM 为 0.95874 / 0.91296，逐文档宏平均单词召回率为 97.629% / 99.774%。Ream 严格成功 84/86，两份明确 partial 按零分计；office2pdf 86/86 生成 PDF。两者实际页数均与 86 份 Word 参考一致（102 页）。仅代表固定普通文档语料，不能证明全格式保真。[协议、二进制身份及详细结果](../../benchmarks/heldout86/README.md)。两份 partial 后续用于修复，对更新候选而言此组仅为回归资料。
 
-**开发阶段回归对照（2026-12-26）：** 同一台 Windows 电脑、18 对 SHA 固定的 DOCX/Word PDF、相同本机 Microsoft 字体，串行打乱顺序各跑三轮。Ream 候选2（1,482,240 B，Windows GNU）和 office2pdf 0.12.1（72,211,968 B）均 18/18 转换成功且页数匹配；正文墨迹重合率（Ink Dice）为 83.51%/57.28%，单文件转换墙钟时间中位数 157/485 ms，单词召回率 97.70%/98.08%。此组是参与开发调优的固定回归资料，不是完全独立的泛化评估，也不能证明全面领先。安全升级并增加字体权限检查后的候选为 1,531,392 B，本轮速度测试尚未使用该二进制。
+**开发阶段回归对照（2026-12-26）：** 同一台 Windows 电脑、18 对 SHA 固定的 DOCX/Word PDF、相同本机 Microsoft 字体，串行打乱顺序各跑三轮。Ream 候选2（1,482,240 B，Windows GNU）和 office2pdf 0.12.1（72,211,968 B）均 18/18 转换成功且页数匹配；正文墨迹重合率（Ink Dice）为 83.51%/57.28%，单文件转换墙钟时间中位数 157/485 ms，单词召回率 97.70%/98.08%。此组是参与开发调优的固定回归资料，不是完全独立的泛化评估，也不能证明全面领先。这是历史候选2的回归对照，不代表当前候选版本。
 
 以下详细数据为早期 1,029,632 B 构建的历史 Windows 实测，不代表最新候选或其他平台的表现。
 

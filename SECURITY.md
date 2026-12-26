@@ -21,10 +21,10 @@ Ream is a local command-line/library converter intended to run with the invoking
 
 - ZIP container structure, entry metadata and deflate streams inside `.docx` packages;
 - WordprocessingML, relationships, styles, theme, numbering, glossary and header/footer XML;
-- embedded PNG/JPEG and page-header/footer vector graphics;
+- embedded PNG/JPEG/GIF, supported SVG/EMF/WMF vector subsets, DrawingML/VML shapes, charts, equations and revision/current-content parsing;
 - font files supplied explicitly via `--font` or `REAM_FONT`, and system font files loaded from platform font directories during fallback.
 
-Embedded font parts inside `.docx` packages are currently **not** parsed as font binaries; font names in the document select locally available fonts. VBA macros, ActiveX/OLE payloads, external network retrieval and linked external images are not executed or fetched by Ream.
+Embedded font parts inside `.docx` packages are currently **not** parsed as font binaries; font names in the document select locally available fonts. VBA macros and ActiveX/OLE payloads are not executed. External resources and linked external images are not fetched. PDF URI annotations may preserve a document's external hyperlinks; this is not network retrieval by Ream.
 
 ### Resource limits and sandboxing
 
@@ -35,12 +35,12 @@ To reduce ZIP/XML and PNG memory-amplification attacks, Ream enforces internal b
 - total uncompressed bytes read from one package: **1 GiB** per document conversion;
 - decoded PNG raster: **64 Mi pixels**, with IDAT inflation capped at the exact expected scanline byte count before decoding filters.
 
-These budgets prevent unbounded decompression, but they do not make hostile documents safe to process without OS controls. A document with many large valid parts, extreme nesting or pathological layout can still consume substantial CPU and memory. Ream's release profile uses `panic = "abort"`; an internal panic terminates the whole process, so in-process thread panic isolation is not a security boundary.
+The separately bounded decoded XML preflight and vector/image limits add defense in depth; these budgets are not proof that hostile documents can be handled safely without OS controls. Strict conversion mode reports recognized omissions; it is not a security sandbox. A document with many large valid parts, extreme nesting or pathological layout can still consume substantial CPU and memory. Ream's release profile uses `panic = "abort"`; an internal panic terminates the whole process, so in-process thread panic isolation is not a security boundary.
 
 For batch services, web upload endpoints or other processing of untrusted files, **run each conversion or bounded worker group in an external OS sandbox/container with memory, CPU-time, wall-time and process-count limits**, and treat Ream as untrusted-input code. Do not expose a long-lived host-privileged library process directly to untrusted uploads without isolation.
 
 ## Dependency advisories and font licensing
 
-Dependency audit policy and code-path reachability notes are documented in [`docs/dependency-audit.md`](docs/dependency-audit.md). CI runs `cargo audit` and scheduled weekly checks; The repository includes Dependabot update configuration; verify alerts, security updates and private vulnerability reporting are enabled in repository settings before public release.
+Dependency audit policy and code-path reachability notes are documented in [`docs/dependency-audit.md`](docs/dependency-audit.md). The security workflow runs `cargo audit` on configured push/PR or manual events. Weekly scheduling and automatic Dependabot version-update PRs are temporarily paused to conserve private CI quota. Repository settings for vulnerability alerts, security updates and private reporting must be verified before public release. See [release-readiness](docs/release-readiness.md).
 
-Ream embeds glyph outlines from locally installed fonts into generated PDFs. Font embedding rights depend on each font's license and embedding flags; callers and distributors are responsible for complying with those licenses. The synthetic/manual `.docx` fixtures and tracked Word-exported reference PDFs in this repository were generated for compatibility testing, and their embedded font subsets carry editable-embedding (`fsType = 8`) permissions.
+Ream embeds glyph outlines from locally installed fonts into generated PDFs. Font embedding rights depend on each font's license and embedding flags; callers and distributors are responsible for complying with those licenses. The synthetic/manual `.docx` fixtures and tracked Word-exported reference PDFs in this repository were generated for compatibility testing, and their embedded font subsets have shown editable-embedding (`fsType = 8`) metadata. That metadata alone does not establish distribution or trademark rights.

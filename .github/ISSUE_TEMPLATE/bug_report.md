@@ -5,7 +5,7 @@ labels: rendering
 ---
 
 <!--
-Attach the smallest .docx that shows the difference, and the PDF Word exported from it.
+Attach the smallest redistributable or synthetic .docx that shows the difference, and its Word-exported PDF. Remove confidential and personal information; do not upload documents you cannot share.
 Without a document and a page number the report cannot be acted on.
 -->
 
@@ -24,11 +24,11 @@ Without a document and a page number the report cannot be acted on.
 ## Command and output
 
 ```
-ream convert input.docx output.pdf
+ream convert input.docx output.pdf --strict
 ```
 
 ```
-paste the statistics line here
+paste exit status and the statistics/diagnostic line, including expected partial output
 ```
 
 ## Environment

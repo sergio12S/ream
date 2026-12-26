@@ -5,10 +5,10 @@
 ## Evidence
 
 - [ ] `cargo fmt --all -- --check` passes
-- [ ] `cargo clippy --all-targets -- -D warnings` reports nothing
-- [ ] `cargo test --release --all` passes
-- [ ] Release binary stays within 2 MB
-- [ ] Page counts re-measured if layout changed (18/18 manual samples; corpus page counts if affected)
+- [ ] `cargo clippy --locked --all-targets -- -D warnings` reports nothing
+- [ ] `cargo test --locked --workspace --no-fail-fast` passes
+- [ ] Release executable stays within 2 MiB (2,097,152 bytes)
+- [ ] Affected page counts, text/reading order and geometry checked against fixed references; note expected changes
 
 ## Notes
 

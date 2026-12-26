@@ -81,16 +81,16 @@ La conversion suit un pipeline linéaire dans `ream-core/src` ; `lib.rs` orchest
 
 ### Compilation
 
-Nécessite Rust stable (edition 2021). À la racine du dépôt :
+CI et les builds de publication fixent Rust **1.100.1** (édition 2021). À la racine du dépôt :
 
 ```sh
-cargo build --release
+cargo build --release --locked
 # target/release/ream (.exe on Windows)
 ```
 
-Le profil de publication active `opt-level="z"`, LTO, `codegen-units=1`, `strip` et `panic="abort"`. Sous Windows, un chemin de projet contenant des caractères non ASCII fait échouer l'édition de liens lld ; réglez `target-dir` vers un dossier ASCII dans un `.cargo/config.toml` non suivi par Git.
+Le profil de publication active `opt-level="z"`, LTO, `codegen-units=1`, `strip` et `panic="abort"`. Si une compilation Windows GNU/lld locale échoue avec un chemin non ASCII, configurez `target-dir` dans le fichier non suivi `.cargo/config.toml` ; ce n’est pas une limitation générale de MSVC.
 
-Lors du push d'un tag `v*`, les archives précompilées et `SHA256SUMS.txt` sont publiées sur [GitHub Releases](https://github.com/tanlei888/ream/releases) : `ream-linux-x86_64.tar.gz` (binaire statique musl, s'exécute sur toute distribution Linux sans contrainte de version de glibc), `ream-windows-x86_64.zip`, `ream-macos-aarch64.tar.gz` (Apple Silicon) et `ream-macos-x86_64.tar.gz` (Intel). Aucun fichier de police n'est embarqué dans le binaire : Windows et macOS utilisent les polices système ; sous Linux, la recherche par défaut parcourt `/usr/share/fonts`, `/usr/local/share/fonts` et les dossiers de polices utilisateur à la recherche de Noto Sans CJK ou WenQuanYi (Debian/Ubuntu : `sudo apt-get install -y fonts-noto-cjk`). Sur toute plateforme, `--font <path>` ou la variable `REAM_FONT` permet de choisir un fichier de police précis.
+Un tag `v*` correspondant à la version du workspace publie les archives après validation des quatre builds natifs ; le lancement manuel ne fait que compiler. Linux x64 musl, Windows x64 MSVC et macOS ARM64/Intel : voir [démarrage rapide en anglais](../../README.md#quick-start) et [validation des plateformes](../release-readiness.md) pour les exigences et les polices.
 
 ### CLI
 
