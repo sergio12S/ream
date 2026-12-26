@@ -19,7 +19,7 @@ Pure-Rust layout engine, TrueType/CFF subsetter and PDF 1.7 writer — no Office
 
 ---
 
-Ream converts `.docx` to PDF 1.7 from a single stripped native binary. All four native binaries in the latest private release rehearsal measured **under 2 MiB**. See [platform results and limits](docs/release-readiness.md). Container parsing, style cascade, font resolution, layout, subsetting and PDF writing live in `ream-core`, which links **4 direct crates** (`zip` with only `deflate` enabled, `quick-xml`, `ttf-parser`, `miniz_oxide`; 16 external crates in the normal dependency tree). Workspace-wide `unsafe_code = "forbid"` and ordered (`BTreeSet`/`BTreeMap`) iteration make repeated conversions of the same input with the same fonts byte-identical.
+Ream converts `.docx` to PDF 1.7 from a single stripped native binary. All four native binaries in the verified v0.2.0 release measured **under 2 MiB**. See [platform results and limits](docs/release-readiness.md). Container parsing, style cascade, font resolution, layout, subsetting and PDF writing live in `ream-core`, which links **4 direct crates** (`zip` with only `deflate` enabled, `quick-xml`, `ttf-parser`, `miniz_oxide`; 16 external crates in the normal dependency tree). Workspace-wide `unsafe_code = "forbid"` and ordered (`BTreeSet`/`BTreeMap`) iteration make repeated conversions of the same input with the same fonts byte-identical.
 
 ![Word vs Ream on page 1 of zh-10p](docs/assets/preview-word-vs-ream.png)
 
@@ -77,6 +77,15 @@ Conversion is a straight pipeline through `ream-core/src`, with font loading orc
 - **Small, auditable dependency surface**: 4 direct crates, `zip` with `default-features = false` and only `deflate` enabled, `unsafe_code` forbidden workspace-wide.
 
 ## Quick start
+
+### Install from crates.io
+
+```sh
+cargo install ream-cli --locked
+ream --version
+```
+
+The executable is named `ream`. For library integration, run `cargo add ream-core`. The prebuilt [v0.2.0 release](https://github.com/tanlei888/ream/releases/tag/v0.2.0) binaries passed the 2 MiB gate; local Cargo builds can differ in size and linkage.
 
 ### Build
 

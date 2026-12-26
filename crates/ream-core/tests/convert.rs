@@ -9,7 +9,7 @@ fn converts_sample_to_pdf() {
     let Some(font) = common::font_path() else {
         return;
     };
-    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/manual/zh-10p.docx");
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/zh-10p.docx");
     let out = std::env::temp_dir().join("ream-smoke.pdf");
 
     let st = ream_core::convert(&sample, &out, &font, 10.5, true).expect("convert");

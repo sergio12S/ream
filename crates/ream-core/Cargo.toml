@@ -8,7 +8,8 @@ repository.workspace = true
 description = "DOCX to PDF engine: ZIP/XML parsing, line layout, TrueType subsetting, PDF 1.7 output"
 keywords = ["docx", "pdf", "renderer", "office", "layout"]
 categories = ["text-processing", "encoding"]
-readme = "../../README.md"
+readme = "README.md"
+include = ["Cargo.toml", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "src/**", "tests/**"]
 
 [dependencies]
 zip = { version = "2", default-features = false, features = ["deflate"] }

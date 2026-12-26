@@ -78,6 +78,15 @@ Ream 在写出 PDF 前检查实际使用字体的嵌入权限，旧字体兼容�
 
 ## 快速开始
 
+### 从 crates.io 安装
+
+```sh
+cargo install ream-cli --locked
+ream --version
+```
+
+安装后的可执行文件名为 `ream`；集成 Rust 库可使用 `cargo add ream-core`。[v0.2.0 预构建发行包](https://github.com/tanlei888/ream/releases/tag/v0.2.0) 的可执行文件全部通过 2 MiB 体积门槛；本地 Cargo 构建的体积与链接方式可能不同。
+
 ### 构建
 
 源码构建使用 Rust（edition 2021）；CI 与发行构建固定为 Rust **1.100.1**，其他本地工具链结果需独立验证。在仓库根目录执行：
