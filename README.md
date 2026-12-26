@@ -89,7 +89,7 @@ cargo build --release --locked
 
 The release profile sets `opt-level="z"`, LTO, `codegen-units=1`, `strip` and `panic="abort"`. If a non-ASCII path causes lld linking failures on a local Windows GNU build, set `target-dir` to an ASCII directory in an untracked `.cargo/config.toml`. This is not a general MSVC limitation.
 
-A matching workspace-version `v*` tag publishes archives and `SHA256SUMS.txt` to [GitHub Releases](https://github.com/tanlei888/ream/releases) only after all four native build, unpack and output verification jobs pass. Manual workflow dispatch is a build-only rehearsal; it does not publish a release.
+A matching workspace-version `v*` tag prepares a draft [GitHub Release](https://github.com/tanlei888/ream/releases) with archives and `SHA256SUMS.txt` only after all four native test, build, unpack and output verification jobs pass. Maintainers review the draft and license provenance before publishing. Manual workflow dispatch defaults to a build-and-test rehearsal. An explicit `prepare_release` dispatch on `main` creates the matching tag and draft only after the same four-platform verification.
 
 - `ream-linux-x86_64.tar.gz`: static x86-64 musl binary, requiring a compatible kernel, architecture and fonts, without a glibc version dependency.
 - `ream-windows-x86_64.zip`: x86-64 MSVC binary; imports VCRUNTIME140 and UCRT/system DLLs. Clean-system runtime availability and minimum Windows version have not yet been independently verified.

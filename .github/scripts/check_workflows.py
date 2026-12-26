@@ -65,10 +65,13 @@ def main():
                     checked[step["shell"]] += 1
     release = workflows["release"]
     assert release["on"]["push"]["tags"] == ["v*"] and "workflow_dispatch" in release["on"]
-    assert release["jobs"]["publish"]["if"] == "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+    assert release["on"]["workflow_dispatch"]["inputs"]["prepare_release"]["default"] == "false"
+    assert release["jobs"]["publish"]["if"] == "(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.prepare_release)"
     assert release["jobs"]["publish"]["needs"] == "build"
     assert release["permissions"]["contents"] == "read"
     assert release["jobs"]["publish"]["permissions"]["contents"] == "write"
+    assert release["jobs"]["publish"]["steps"][-1]["with"]["draft"] == "true"
+    assert any(step.get("run") == "cargo test --locked --workspace --no-fail-fast" for step in release["jobs"]["build"]["steps"])
     targets = release["jobs"]["build"]["strategy"]["matrix"]["include"]
     assert {t["target"] for t in targets} == {
         "x86_64-pc-windows-msvc", "x86_64-unknown-linux-musl", "aarch64-apple-darwin", "x86_64-apple-darwin",
@@ -79,7 +82,7 @@ def main():
     dependabot = load(ROOT / ".github/dependabot.yml")
     assert len(dependabot["updates"]) == 2
     print(f"Parsed {len(files)} workflow YAML files; explicit shell syntax checks {checked}.")
-    print("Verified four native targets, tag-only publishing, manual rehearsal and SHA-pinned actions:")
+    print("Verified four native targets, tag or explicit-main draft creation, default manual rehearsal and SHA-pinned actions:")
     for action in sorted(actions):
         print(action)
     print("Static checks only; verify upstream pinned identities and actual target execution separately.")

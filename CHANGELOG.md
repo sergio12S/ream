@@ -6,6 +6,8 @@ Format follows Keep a Changelog; versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
 ### Added
 
 - Extend tested body and header/footer page fields with dynamic width measurement, native positional tabs and same-type inherited stories; preserve partial diagnostics for unverified combinations. Add bounded multi-operand OMML delimiters, Word-compatible operator spacing, supported double paragraph borders, footnote shading and guarded margin-lane fallback. Independently test each change against authored Word exports and retain explicit known-partial controls. Final integrated regression and hosted release rehearsal remain separate gates. Include exact installed Rust standard-library notices and SHA-256 archive round-trip verification in release packaging; target-system/CRT/musl notices still require target-specific review.

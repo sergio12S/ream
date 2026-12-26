@@ -17,3 +17,6 @@
 benchmarks/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 # Upstream license text is preserved verbatim, including a trailing space.
 benchmarks/heldout86/upstream/licenses/Apache-2.0-MiniPdf.txt -whitespace
+
+# Preserve exact upstream runtime copyright texts.
+docs/licenses/*.COPYRIGHT -text -whitespace

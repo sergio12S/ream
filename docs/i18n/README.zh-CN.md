@@ -89,7 +89,7 @@ cargo build --release --locked
 
 发行 profile 使用 `opt-level="z"`、LTO、`codegen-units=1`、`strip` 与 `panic="abort"`。若 Windows GNU/lld 本地构建遇到非 ASCII 路径链接失败，可在不入库的 `.cargo/config.toml` 中将 `target-dir` 指向 ASCII 目录；这不是所有 Windows/MSVC 构建的普遍限制。
 
-推送与 workspace 版本一致的 `v*` 标签且四个平台的构建、解包和内容检查全部通过后，发行工作流才会发布 [GitHub Releases](https://github.com/tanlei888/ream/releases) 资产及 `SHA256SUMS.txt`。手动运行工作流仅上传测试归档，不发布 Release。
+推送与 workspace 版本一致的 `v*` 标签且四个平台的测试、构建、解包和内容检查全部通过后，发行工作流才会创建包含发行归档和 `SHA256SUMS.txt` 的 [GitHub Release](https://github.com/tanlei888/ream/releases) 草稿。维护者确认草稿及许可证来源后再发布。手动运行工作流默认仅做构建和测试演练；如果在 `main` 上明确选择 `prepare_release`，则同一轮全部通过后创建匹配标签及发行草稿。
 
 - `ream-linux-x86_64.tar.gz`：静态 x86-64 musl，仍需兼容的 Linux 内核、架构和字体。
 - `ream-windows-x86_64.zip`：x86-64 MSVC，实际导入 VCRUNTIME140、UCRT 和系统 DLL；干净 Windows 系统运行库可用性和最低支持版本仍需独立验证。
