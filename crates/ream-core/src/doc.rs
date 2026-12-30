@@ -1406,7 +1406,7 @@ impl State {
                             pb.shade = Some(shade);
                         }
                     }
-                } else if !self.in_ppr {
+                } else if !self.in_ppr && self.run.is_none() {
                     if let Some(c) = self.tbls.last_mut().and_then(|t| t.cell.as_mut()) {
                         c.shade_explicit = true;
                         c.shade = if attr(e, b"val").as_deref() == Some("nil") {
