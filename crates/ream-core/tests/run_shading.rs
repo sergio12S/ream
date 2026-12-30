@@ -34,6 +34,13 @@ fn cell(tc_pr: &str, runs: &str) -> String {
     format!(r#"<w:tbl><w:tr><w:tc><w:tcPr>{tc_pr}</w:tcPr><w:p>{runs}</w:p></w:tc></w:tr></w:tbl>"#)
 }
 
+/// One cell in a table with the style `T`.
+fn styled_table(p_pr: &str, runs: &str) -> String {
+    format!(
+        r#"<w:tbl><w:tblPr><w:tblStyle w:val="T"/></w:tblPr><w:tr><w:tc><w:p>{p_pr}{runs}</w:p></w:tc></w:tr></w:tbl>"#
+    )
+}
+
 #[test]
 fn run_shading_leaves_the_table_cell_alone() {
     let shade = |tc_pr| {
@@ -85,6 +92,105 @@ fn cell_paragraph_and_mark_shading_are_not_run_shading() {
     assert_eq!(c.shade, Some(0xffff00));
     assert_eq!(c.paras[0].shade, Some(ParagraphShade::Solid(0xffff00)));
     assert_eq!(c.paras[0].runs[0].format.shade, None);
+}
+
+#[test]
+fn direct_run_shading_wins_over_the_character_style_in_either_order() {
+    let shades = |style: &str, direct: &str| {
+        let shd = |fill: &str| format!(r#"<w:shd w:val="clear" w:fill="{fill}"/>"#);
+        let c = format!(
+            r#"<w:style w:type="character" w:styleId="C"><w:rPr>{}</w:rPr></w:style>"#,
+            shd(style)
+        );
+        let (r, d) = (r#"<w:rStyle w:val="C"/>"#, shd(direct));
+        let run = |pr: String| format!("<w:r><w:rPr>{pr}</w:rPr><w:t>A</w:t></w:r>");
+        let runs = run(format!("{r}{d}")) + &run(format!("{d}{r}"));
+        // The same in a table whose style makes the run formatting apply again.
+        let t = r#"<w:style w:type="table" w:styleId="T"><w:rPr><w:b/></w:rPr></w:style>"#;
+        let d = parse(
+            &format!("<w:p>{runs}</w:p>{}", styled_table("", &runs)),
+            &(c + t),
+        );
+        let body = d.paragraphs().next().unwrap();
+        let cell = &d.tables().next().unwrap().row_items[0].cells[0].paras[0];
+        body.runs
+            .iter()
+            .chain(&cell.runs)
+            .map(|r| r.format.shade)
+            .collect::<Vec<_>>()
+    };
+    let yellow = Some(ParagraphShade::Solid(0xffff00));
+    assert_eq!(shades("auto", "FFFF00"), vec![yellow; 4]);
+    assert_eq!(
+        shades("FFFF00", "auto"),
+        vec![Some(ParagraphShade::Clear); 4]
+    );
+}
+
+#[test]
+fn table_style_run_shading_keeps_toc_ink_suppressed() {
+    let styles = |table: &str| {
+        format!(
+            r#"<w:style w:type="table" w:styleId="T">{table}</w:style>
+            <w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/></w:style>
+            <w:style w:type="character" w:styleId="L"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>"#
+        )
+    };
+    let body = styled_table(
+        r#"<w:pPr><w:pStyle w:val="TOC1"/></w:pPr>"#,
+        r#"<w:r><w:rPr><w:rStyle w:val="L"/></w:rPr><w:t>A</w:t></w:r>"#,
+    );
+    let format = |table: &str| {
+        let d = parse(&body, &styles(table));
+        let cell = &d.tables().next().unwrap().row_items[0].cells[0];
+        cell.paras[0].runs[0].format.clone()
+    };
+    let plain = format("");
+    let shaded = format(r#"<w:rPr><w:shd w:val="clear" w:fill="auto"/></w:rPr>"#);
+    assert_eq!(plain.color, None);
+    assert_eq!(plain.underline, None);
+    assert_eq!(shaded.shade, Some(ParagraphShade::Clear));
+    assert_eq!(
+        Format {
+            shade: None,
+            ..shaded
+        },
+        plain
+    );
+}
+
+#[test]
+fn default_paragraph_style_shading_wins_over_the_table_style() {
+    let shade = |table_rpr: &str, default_rpr: &str, p_pr: &str| {
+        let styles = format!(
+            r#"<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:rPr>{default_rpr}</w:rPr></w:style>
+            <w:style w:type="table" w:styleId="T"><w:rPr>{table_rpr}</w:rPr></w:style>"#
+        );
+        let d = parse(&styled_table(p_pr, "<w:r><w:t>A</w:t></w:r>"), &styles);
+        let cell = &d.tables().next().unwrap().row_items[0].cells[0];
+        cell.paras[0].runs[0].format.shade
+    };
+    let auto = r#"<w:shd w:val="clear" w:fill="auto"/>"#;
+    let yellow = r#"<w:shd w:val="clear" w:fill="FFFF00"/>"#;
+    // Implicit, explicit, and an unknown style, which falls back to the default one.
+    for p_pr in [
+        "",
+        r#"<w:pPr><w:pStyle w:val="Normal"/></w:pPr>"#,
+        r#"<w:pPr><w:pStyle w:val="Missing"/></w:pPr>"#,
+    ] {
+        for more in ["", "<w:b/>"] {
+            assert_eq!(
+                shade(&format!("{more}{auto}"), yellow, p_pr),
+                Some(ParagraphShade::Solid(0xffff00)),
+                "{p_pr} {more}"
+            );
+            assert_eq!(
+                shade(&format!("{more}{yellow}"), "", p_pr),
+                Some(ParagraphShade::Solid(0xffff00)),
+                "{p_pr} {more}"
+            );
+        }
+    }
 }
 
 #[test]
